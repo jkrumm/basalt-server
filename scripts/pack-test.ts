@@ -51,6 +51,15 @@ async function run(command: string[], cwd: string): Promise<void> {
   }
 }
 
+/** The subdirectories only: a stray file such as `.DS_Store` is no package. */
+export async function directories(parent: string): Promise<string[]> {
+  const entries = await readdir(parent, { withFileTypes: true })
+  return entries
+    .filter((entry) => entry.isDirectory())
+    .map((entry) => join(parent, entry.name))
+    .toSorted()
+}
+
 /** Returns the specifiers it imported; throws with every one that failed. */
 export async function packTest(packageDirs: string[]): Promise<string[]> {
   const scratch = await mkdtemp(join(tmpdir(), 'pack-test-'))
@@ -101,10 +110,7 @@ if (failed.length > 0) {
 if (import.meta.main) {
   const root = resolve(import.meta.dir, '..')
   const given = Bun.argv.slice(2)
-  const dirs =
-    given.length > 0
-      ? given
-      : (await readdir(join(root, 'packages'))).toSorted().map((dir) => join(root, 'packages', dir))
+  const dirs = given.length > 0 ? given : await directories(join(root, 'packages'))
   try {
     const imported = await packTest(dirs)
     console.log(`pack test: imported ${imported.join(', ')}`)

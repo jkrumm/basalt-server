@@ -3,7 +3,7 @@ import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
-import { packTest, specifiers } from './pack-test.ts'
+import { directories, packTest, specifiers } from './pack-test.ts'
 
 // Each case packs and installs, which takes seconds on a loaded host.
 const TIMEOUT_MS = 60_000
@@ -63,6 +63,16 @@ describe('packTest', () => {
     },
     TIMEOUT_MS,
   )
+})
+
+describe('directories', () => {
+  test('lists the subdirectories and skips a stray file', async () => {
+    const parent = join(root, 'listing')
+    await Bun.write(join(parent, '.DS_Store'), '')
+    await Bun.write(join(parent, 'b/package.json'), '{}')
+    await Bun.write(join(parent, 'a/package.json'), '{}')
+    expect(await directories(parent)).toEqual([join(parent, 'a'), join(parent, 'b')])
+  })
 })
 
 describe('specifiers', () => {
