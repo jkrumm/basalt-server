@@ -1,0 +1,13 @@
+{
+  "name": "basalt-config",
+  "version": "0.0.0",
+  "description": "Oxlint base, format keys, tsconfig base and the tool versions they were tested with.",
+  "license": "Apache-2.0",
+  "files": [
+    "src"
+  ],
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  }
+}

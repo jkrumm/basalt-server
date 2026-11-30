@@ -1,10 +1,18 @@
 {
   "name": "basalt-server-workspace",
   "private": true,
-  "type": "module",
-  "packageManager": "bun@1.4.5",
   "workspaces": [
     "packages/*",
     "apps/*"
-  ]
+  ],
+  "type": "module",
+  "devDependencies": {
+    "@types/bun": "1.4.4",
+    "changie": "1.26.0",
+    "oxfmt": "0.79.0",
+    "oxlint": "1.94.0",
+    "oxlint-tsgolint": "7.0.2007",
+    "typescript": "7.0.2"
+  },
+  "packageManager": "bun@1.4.5"
 }

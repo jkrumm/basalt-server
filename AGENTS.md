@@ -8,7 +8,33 @@ One public repo for two npm packages and the app that proves them:
 | `packages/server` | `basalt-server`: telemetry bootstrap, lifecycle and health, test kit, Elysia plugins, backend lint preset |
 | `apps/reference` | the reference server, first consumer of both packages |
 
-Status: bootstrap. The paths above do not exist yet; the first Issue builds the workspace, the gate and CI.
+Status: skeleton. Each package exports a placeholder, `apps/reference` has no code, nothing is published or deployed.
+
+## Commands
+
+| Command | What |
+|-|-|
+| `make check` | the whole gate: frozen install, format, lint, types, tests with coverage, pack test, fragment gate |
+| `make fmt` | format every file |
+| `make test` | `bun test` with coverage; JUnit into `$FACTORY_JUNIT_DIR` when it is set |
+| `make pack-test` | pack both packages, install the tarballs outside the workspace, import every `exports` subpath |
+| `make check-fragment` | the fragment gate's own test, then the gate against `origin/master` |
+
+## Layout
+
+- A package ships TypeScript source from `src`; its tests sit in `test/`, outside `files`.
+- A new subpath goes into `exports` and must be covered by `files`; the pack test fails otherwise, and refuses a `*` pattern.
+- `tsconfig.base.json` holds the compiler flags and the root `tsconfig.json` extends it: a new source folder goes into its `include`.
+- The coverage floor in `bunfig.toml` is per file and only rises. Keep the `text` reporter: with `lcov` alone Bun does not enforce it.
+- `ci` is the one CI job. It checks out the full history, because the fragment gate needs `origin/master`.
+
+## Release notes
+
+A `feat` or `fix` commit under `packages/config` or `packages/server` adds one sentence for a user of the package, in the same commit:
+
+`bunx changie new --kind <Added|Changed|Fixed|Removed|Security> --body "<sentence>" --interactive=false`
+
+A commit with no user-visible effect carries the trailer `Changelog: none`. `CHANGELOG.md` is never edited by hand.
 
 ## Rules
 
