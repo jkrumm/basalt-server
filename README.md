@@ -9,7 +9,11 @@ Two packages are built here:
 
 `apps/reference` is a small server that uses every part. Each part is taken from a server that already runs it.
 
-**Status: bootstrap.** Nothing is published yet.
+**Status: skeleton.** The workspace, the gate and CI stand; both packages export a placeholder and nothing is published yet.
+
+## Develop
+
+`make check` is the whole gate, and CI runs that one command. It needs [Bun](https://bun.sh) at the version `package.json` names, git and make.
 
 Sibling: [basalt-ui](https://github.com/jkrumm/basalt-ui), the same idea for frontends.
 

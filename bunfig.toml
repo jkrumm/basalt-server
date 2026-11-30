@@ -1,2 +1,12 @@
 [install]
+# Exact pins on `bun add`, and no version younger than seven days (seconds).
 exact = true
+minimumReleaseAge = 604800
+
+[test]
+coverage = true
+# Keep "text": with "lcov" alone Bun does not enforce the threshold.
+coverageReporter = ["text", "lcov"]
+coverageSkipTestFiles = true
+# The floor is what the skeleton measured, per file; it only rises.
+coverageThreshold = { lines = 0.82, functions = 0.90 }

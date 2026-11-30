@@ -1,0 +1,115 @@
+/**
+ * The pack test: packs every package, installs the tarballs into a scratch project outside the
+ * workspace and imports every subpath of each `exports` map. A subpath that resolves in the
+ * workspace but not from the tarball (a file `files` leaves out, a target that does not exist)
+ * fails here, before a consumer meets it.
+ *
+ * usage: bun scripts/pack-test.ts [package-dir...]   (default: every directory under packages/)
+ */
+import { mkdtemp, readdir, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join, resolve } from 'node:path'
+
+type Manifest = { name: string; exports?: unknown }
+
+/** The import specifiers an `exports` map promises. */
+export function specifiers({ name, exports }: Manifest): string[] {
+  if (exports === undefined) throw new Error(`${name}: no exports map`)
+  const keys =
+    typeof exports === 'object' && exports !== null && !Array.isArray(exports)
+      ? Object.entries(exports)
+      : []
+  // A string, an array or a map of conditions only is the root export in short form.
+  if (!keys.some(([key]) => key.startsWith('.'))) return [name]
+  return keys
+    .filter(([, target]) => target !== null)
+    .map(([key]) => {
+      if (key.includes('*')) {
+        throw new Error(`${name}: the pack test cannot enumerate the pattern export "${key}"`)
+      }
+      return `${name}${key.slice(1)}`
+    })
+}
+
+async function readManifest(dir: string): Promise<Manifest> {
+  const json: unknown = await Bun.file(join(dir, 'package.json')).json()
+  if (typeof json !== 'object' || json === null || !('name' in json)) {
+    throw new Error(`${dir}: package.json has no name`)
+  }
+  return { name: String(json.name), exports: 'exports' in json ? json.exports : undefined }
+}
+
+async function run(command: string[], cwd: string): Promise<void> {
+  const child = Bun.spawn(command, { cwd, stdout: 'pipe', stderr: 'pipe' })
+  const [stdout, stderr, code] = await Promise.all([
+    new Response(child.stdout).text(),
+    new Response(child.stderr).text(),
+    child.exited,
+  ])
+  if (code !== 0) {
+    throw new Error(`${command.join(' ')} exited ${code}\n${stdout}${stderr}`.trim())
+  }
+}
+
+/** Returns the specifiers it imported; throws with every one that failed. */
+export async function packTest(packageDirs: string[]): Promise<string[]> {
+  const scratch = await mkdtemp(join(tmpdir(), 'pack-test-'))
+  try {
+    const tarballs: Record<string, string> = {}
+    const imports: string[] = []
+    for (const [index, dir] of packageDirs.entries()) {
+      const manifest = await readManifest(dir)
+      const out = join(scratch, `tarball-${index}`)
+      await run(['bun', 'pm', 'pack', '--destination', out, '--quiet'], resolve(dir))
+      const [file] = await readdir(out)
+      if (file === undefined) throw new Error(`${manifest.name}: bun pm pack wrote no tarball`)
+      tarballs[manifest.name] = `file:${join(out, file)}`
+      imports.push(...specifiers(manifest))
+    }
+
+    const consumer = join(scratch, 'consumer')
+    await Bun.write(
+      join(consumer, 'package.json'),
+      // `overrides` makes a dependency between these packages resolve to the tarball, not npm.
+      JSON.stringify({ private: true, dependencies: tarballs, overrides: tarballs }),
+    )
+    await run(['bun', 'install'], consumer)
+    await Bun.write(
+      join(consumer, 'import-all.ts'),
+      `const failed: string[] = []
+for (const specifier of ${JSON.stringify(imports)}) {
+  try {
+    await import(specifier)
+  } catch (error) {
+    failed.push(\`\${specifier}: \${error instanceof Error ? error.message : String(error)}\`)
+  }
+}
+if (failed.length > 0) {
+  console.error(failed.join('\\n'))
+  process.exit(1)
+}
+`,
+    )
+    // --no-install: Bun must not fetch from npm what the tarballs fail to provide.
+    await run(['bun', '--no-install', 'import-all.ts'], consumer)
+    return imports
+  } finally {
+    await rm(scratch, { recursive: true, force: true })
+  }
+}
+
+if (import.meta.main) {
+  const root = resolve(import.meta.dir, '..')
+  const given = Bun.argv.slice(2)
+  const dirs =
+    given.length > 0
+      ? given
+      : (await readdir(join(root, 'packages'))).toSorted().map((dir) => join(root, 'packages', dir))
+  try {
+    const imported = await packTest(dirs)
+    console.log(`pack test: imported ${imported.join(', ')}`)
+  } catch (error) {
+    console.error(`pack test failed: ${error instanceof Error ? error.message : String(error)}`)
+    process.exit(1)
+  }
+}

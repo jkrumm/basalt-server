@@ -1,8 +1,16 @@
 # yaml-language-server: $schema=https://raw.githubusercontent.com/jkrumm/software-factory/master/schema/project.schema.json
-# How the factory ships this project (software-factory docs/project.md).
+# How the factory ships this project.
 apiVersion: factory/v2
 name: basalt-server
+deploy:
+  mode: none # nothing runs yet: no package is published and the reference app has no code
 ship:
   - { via: pr } # two published packages: a red master reaches every consumer (dotfiles config/pr-required-repos.json)
 signals:
-  github: { author: jkrumm, since: 2026-11-30 }
+  github: { author: jkrumm, since: 2026-11-30 } # the owner's new GitHub issues come in
+# The one step that takes a test slot. It needs Bun alone (no Mac, secret or service) and passes with no registry and
+# an empty install cache, so it may leave the host the leads run on.
+steps:
+  test: { make: test, remote: true }
+slots: { run: 5m } # the test step ran in under 2 s on the skeleton (2026-11-30): 5m stops a hung run long before the 30m default
+budgets: { peak: 512MiB } # measured 2026-11-30: no process of the gate went over 90 MiB resident
