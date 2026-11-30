@@ -1,0 +1,8 @@
+# yaml-language-server: $schema=https://raw.githubusercontent.com/jkrumm/software-factory/master/schema/project.schema.json
+# How the factory ships this project (software-factory docs/project.md).
+apiVersion: factory/v2
+name: basalt-server
+ship:
+  - { via: pr } # two published packages: a red master reaches every consumer (dotfiles config/pr-required-repos.json)
+signals:
+  github: { author: jkrumm, since: 2026-11-30 }

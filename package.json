@@ -1,0 +1,10 @@
+{
+  "name": "basalt-server-workspace",
+  "private": true,
+  "type": "module",
+  "packageManager": "bun@1.4.5",
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ]
+}
