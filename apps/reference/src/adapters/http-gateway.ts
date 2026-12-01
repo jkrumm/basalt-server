@@ -1,5 +1,5 @@
 /** The Gateway port over HTTP: a bearer token and the message id as the Idempotency-Key. */
-import { errorLine } from '../app/drain.ts'
+import { errorLine } from 'basalt-server/lifecycle'
 import type { Gateway } from '../ports/gateway.ts'
 
 /** One request's limit: under the time a stop waits for a running job. */

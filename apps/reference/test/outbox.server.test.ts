@@ -1,11 +1,11 @@
 /** The outbox on a real Postgres with the real job queue, in a private cluster. */
 import { afterAll, beforeAll, beforeEach, expect, test } from 'bun:test'
 import { sql } from 'drizzle-orm'
+import { createLifecycle } from 'basalt-server/lifecycle'
 import { fileURLToPath } from 'node:url'
 import { postgresNotes } from '../src/adapters/postgres-notes.ts'
 import { postgresOutbox } from '../src/adapters/postgres-outbox.ts'
 import { DELIVERY_QUEUE } from '../src/app/delivery.ts'
-import { drain } from '../src/app/drain.ts'
 import { createNote, NOTE_CREATED_MESSAGE } from '../src/app/notes.ts'
 import { compose } from '../src/compose.ts'
 import { createDb, dbTransactions, type DbClient, type DbTx } from '../src/db/client.ts'
@@ -113,7 +113,17 @@ test('the drain lets the running delivery finish before it closes the pool', asy
   const posted = Promise.withResolvers<void>()
   const answer = Promise.withResolvers<{ ok: true }>()
   const env = parseEnv({ DATABASE_URL: cluster.url, API_TOKENS: `ci:${'a'.repeat(32)}` })
+  const handlers = new Map<string, (cause: unknown) => void>()
+  const exited = Promise.withResolvers<number>()
+  const lines: string[] = []
+  const lifecycle = createLifecycle({
+    version: 'abc',
+    process: { on: (event, listener) => handlers.set(event, listener) },
+    exit: exited.resolve,
+    console: { log: () => {}, error: (line) => lines.push(line) },
+  })
   const composed = await compose(env, {
+    health: lifecycle.health,
     report: () => {},
     log: () => {},
     gateway: {
@@ -125,18 +135,12 @@ test('the drain lets the running delivery finish before it closes the pool', asy
   })
   await createNote(composed.deps.notes, { body: 'in flight' })
   await posted.promise
-  const lines: string[] = []
-  const drained = drain(composed.release, {
-    after: (ms, task) => {
-      const timer = setTimeout(task, ms)
-      return () => clearTimeout(timer)
-    },
-    log: (line) => lines.push(line),
-  })
+  for (const step of composed.release) lifecycle.onDrain(step.name, () => step.run())
+  handlers.get('SIGTERM')?.(undefined)
   await Bun.sleep(200)
   answer.resolve({ ok: true })
 
-  expect(await drained).toBe(0)
+  expect(await exited.promise).toBe(0)
   expect(lines).toEqual([])
   // Delivered: the mark was written, so the pool was still open when the handler ended.
   expect((await rows())[0]).toMatchObject({ status: 'delivered', attempts: 1 })
