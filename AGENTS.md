@@ -45,7 +45,8 @@ It is a dev-host command: no part of `make check` or CI, and a gate that needs a
   `adapters/pgboss-jobs.ts`; a change to the `Jobs` port goes into `test/support/jobs-contract.ts`, which the fake
   and the adapter both run. Tests never reach a real mail gateway.
 - A new subpath goes into `exports` and must be covered by `files`; the pack test fails otherwise, and refuses a `*` pattern.
-- `tsconfig.base.json` holds the compiler flags and the root `tsconfig.json` extends it: a new source folder goes into its `include`.
+- The compiler flags live in `packages/config/tsconfig.base.json`; the root `tsconfig.base.json` extends it with this repo's
+  `lib` and `types`, and the root `tsconfig.json` extends that: a new source folder goes into its `include`.
 - The coverage floor in `bunfig.toml` is per file and only rises; `packages/server/AGENTS.md` says how it is measured.
 - `.github/workflows/check.yml` is the reusable workflow other repos call, and `ci` is its own caller, with the full history the fragment gate needs.
 
