@@ -1,9 +1,5 @@
 {
   "$schema": "./node_modules/oxlint/configuration_schema.json",
-  "plugins": ["typescript", "import", "unicorn", "promise", "oxc"],
-  "categories": {
-    "correctness": "error",
-    "suspicious": "error"
-  },
+  "extends": ["./packages/config/oxlint.json"],
   "ignorePatterns": ["node_modules", "dist", "coverage", ".claude/**", "docs/spikes/**"]
 }
