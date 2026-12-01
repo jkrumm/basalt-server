@@ -1,11 +1,11 @@
 import { SQL } from 'bun'
 import { afterAll, beforeAll, expect, test } from 'bun:test'
 import { existsSync } from 'node:fs'
-import { chmod, mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { chmod, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
-import { findBinDir, launchCluster } from '../../src/test-kit/postgres.ts'
+import { findBinDir, launchCluster, runDir } from '../../src/test-kit/postgres.ts'
 import { freePort, startTestCluster, startTestDatabase, until } from '../../src/test-kit/index.ts'
 
 const KIT = join(import.meta.dir, '../../src/test-kit/index.ts')
@@ -43,6 +43,7 @@ function bun(args: string[], env: Record<string, string> = {}) {
   return Bun.spawn([process.execPath, ...args], {
     cwd: scratch,
     env: { PATH, ...(PG_BIN_DIR ? { PG_BIN_DIR } : {}), ...env },
+    stdin: 'pipe',
     stdout: 'pipe',
     stderr: 'pipe',
   })
@@ -202,6 +203,40 @@ test(
       await query(second.url, `SELECT rolname FROM pg_roles WHERE rolname LIKE '${names[0]}%'`),
     ).toEqual([])
     await second.stop()
+  },
+  TIMEOUT_MS,
+)
+
+// The name is the process's own, so a leftover of a dead run with the same pid is another directory.
+test('the directory of a run is named by its owner and the start of that process', async () => {
+  const mine = await runDir(process.pid)
+  expect(mine).toMatch(new RegExp(`/tmp/basalt-pg-${process.pid}-run-\\w+\\d{4}$`))
+  expect(await runDir(process.pid)).toBe(mine)
+})
+
+test(
+  "a directory of a run that is not this user's own is refused",
+  async () => {
+    await writeFile(
+      join(scratch, 'planted.ts'),
+      `import { startTestDatabase } from ${JSON.stringify(KIT)}
+await Bun.stdin.text()
+await startTestDatabase().then(
+  () => console.log('joined'),
+  (error) => console.log(String(error)),
+)
+`,
+    )
+    const child = bun(['planted.ts'])
+    // A link at the run's path: what another user of /tmp could put there.
+    const planted = await runDir(child.pid)
+    await symlink(scratch, planted)
+    try {
+      void child.stdin.end()
+      expect((await ended(child)).output).toContain("is not this user's directory")
+    } finally {
+      await rm(planted, { force: true })
+    }
   },
   TIMEOUT_MS,
 )
