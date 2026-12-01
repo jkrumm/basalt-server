@@ -1,0 +1,14 @@
+{
+  "name": "basalt-server",
+  "version": "1.0.0",
+  "license": "MIT",
+  "exports": {
+    "./oxlint.json": "./oxlint.json"
+  },
+  "files": [
+    "oxlint.json"
+  ],
+  "dependencies": {
+    "basalt-config": "1.0.0"
+  }
+}

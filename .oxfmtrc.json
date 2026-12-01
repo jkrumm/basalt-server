@@ -4,5 +4,12 @@
   "singleQuote": true,
   "semi": false,
   "trailingComma": "all",
-  "ignorePatterns": ["**/*.md", ".changes/**", "bun.lock", "coverage/**", ".claude/**"]
+  "ignorePatterns": [
+    "**/*.md",
+    ".changes/**",
+    "bun.lock",
+    "coverage/**",
+    ".claude/**",
+    "docs/spikes/**"
+  ]
 }

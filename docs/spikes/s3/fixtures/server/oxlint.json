@@ -1,0 +1,12 @@
+{
+  "extends": [
+    "../basalt-config/oxlint.json"
+  ],
+  "plugins": [
+    "node"
+  ],
+  "rules": {
+    "node/no-process-env": "error",
+    "no-console": "warn"
+  }
+}
