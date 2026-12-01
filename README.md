@@ -40,7 +40,7 @@ All inputs are optional: `runs-on`, `timeout-minutes` (15), `bun-version` (else 
 
 ## Develop
 
-`make check` is the whole gate. It needs [Bun](https://bun.sh) at the version `package.json` names, git, make and the server binaries of PostgreSQL 16 or newer (`initdb`, `pg_ctl`: in `PG_BIN_DIR`, on `PATH`, from Homebrew or under `/usr/lib/postgresql`). CI runs it and then `make image`, which needs Docker.
+`make check` is the whole gate. It needs [Bun](https://bun.sh) at the version `package.json` names, git, make, Node with npm, jq and the server binaries of PostgreSQL 16 or newer (`initdb`, `pg_ctl`: in `PG_BIN_DIR`, on `PATH`, from Homebrew or under `/usr/lib/postgresql`). CI runs it and then `make image`, which needs Docker.
 
 Sibling: [basalt-ui](https://github.com/jkrumm/basalt-ui), the same idea for frontends.
 
