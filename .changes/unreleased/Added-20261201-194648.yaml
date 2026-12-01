@@ -1,3 +1,4 @@
+project: basalt-server
 kind: Added
 body: '`basalt-server/test`: a private Postgres per test run with a database per test file, `freePort`, `until`, a manual clock and a recording `fetch`.'
 time: 2026-12-01T19:46:48.561724+01:00
