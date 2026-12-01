@@ -1,0 +1,4 @@
+project: basalt-config
+kind: Changed
+body: 'The oxlint base also sets `typescript/no-base-to-string` off: two consumers had 39 and 64 findings, each a rewrite of the call site.'
+time: 2026-12-01T22:18:03.480344+01:00

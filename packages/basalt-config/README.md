@@ -43,7 +43,7 @@ A server or an app normally extends its backend or frontend preset instead, and 
 `ignorePatterns`, `env`, `globals` and `settings` are not inherited through `extends`, so each repo writes its own.
 
 The base holds the categories `correctness` and `suspicious` at `error`, type-aware linting, the plugins
-`typescript`, `import`, `unicorn`, `promise` and `oxc`, ten rules, and four rules switched off. Nothing is a warning.
+`typescript`, `import`, `unicorn`, `promise` and `oxc`, ten rules, and five rules switched off. Nothing is a warning.
 
 A frontend preset beside the base goes first in `extends`, the base or a backend preset last: a later entry wins, so the
 base's levels hold. In the other order the preset's `suspicious: "warn"` turns every finding of the category into a
@@ -74,25 +74,30 @@ A rule that a category already holds is still named, so a preset or repo that lo
 ### Left off
 
 The `suspicious` category brings rules that fired in volume on type-aware adoption, where the fix is a runtime guard or a
-rewrite that changes behaviour. The base sets four off, and one off in test files, so no repo needs its own switch. Counts
-are from seven consumer servers and apps on 2026-12-01; "Repos" counts those with about 30 findings or more.
+rewrite that changes behaviour. The base sets five off, and one off in test files, so no repo needs its own switch. Counts
+are from eight consumer servers and apps on 2026-12-01; "Repos" counts those with about 30 findings or more.
 
 | Rule | Repos | Highest | Why it is off |
 |-|-|-|-|
-| `typescript/no-unsafe-type-assertion` | 7 of 7 | 671 | Parsed JSON, test doubles, typed client responses and generic casts; each fix is a schema parse or a guard |
-| `unicorn/consistent-function-scoping` | 4 of 7 | 157 | Hoisting is a rewrite of every site, for no defect |
-| `typescript/no-unnecessary-type-assertion` | 3 of 7 | 128 | The autofix is wrong in a directory without its own `tsconfig`, where the tool reads `Bun` and `Buffer` as error types |
-| `typescript/consistent-return` | 2 of 7 | 57 | An exhaustive `switch` over a closed union that returns from every case counts as a missing return |
-| `typescript/await-thenable` in `*.test.ts` and `*.test.tsx` | 3 of 7 | 59 | `bun-types` types `expect(…).rejects.x()` as `void`, so every awaited rejects assertion is flagged; the rule stays at `error` in source files |
+| `typescript/no-unsafe-type-assertion` | 8 of 8 | 1743 | Parsed JSON, test doubles, typed client responses and generic casts; each fix is a schema parse or a guard |
+| `unicorn/consistent-function-scoping` | 5 of 8 | 528 | Hoisting is a rewrite of every site, for no defect |
+| `typescript/no-unnecessary-type-assertion` | 3 of 8 | 128 | The autofix is wrong in a directory without its own `tsconfig`, where the tool reads `Bun` and `Buffer` as error types |
+| `typescript/consistent-return` | 2 of 8 | 57 | An exhaustive `switch` over a closed union that returns from every case counts as a missing return |
+| `typescript/no-base-to-string` | 2 of 8 | 64 | Each of the 39 to 64 sites in two repos needs its own conversion at the call |
+| `typescript/await-thenable` in `*.test.ts` and `*.test.tsx` | 3 of 8 | 59 | `bun-types` types `expect(…).rejects.x()` as `void`, so every awaited rejects assertion is flagged; the rule stays at `error` in source files |
 
 A repo that wants one back sets it in its own `rules` after `extends` and fixes the sites first.
 
 Left on, though a repo fires them: `typescript/unbound-method` (30 in one repo, 15 in another: a lost `this` is a real
-defect), `typescript/no-base-to-string` (39, 18: it finds `[object Object]` in output), `unicorn/no-array-sort` (11, 10:
-`toSorted` is the fix), `typescript/no-redundant-type-constituents` (4) and `typescript/no-unnecessary-type-conversion`
-(22). A repo for which one is wrong sets it off itself; two Bun `Worker` repos do so for
-`unicorn/require-post-message-target-origin` and `unicorn/prefer-add-event-listener` (3 sites each), where the suggested
-fix does not fit a worker.
+defect), `unicorn/no-array-sort` (199 in one repo, 11 and 10 in two: `toSorted` is the fix), `no-shadow` (81 in one repo, 2 in
+another), `typescript/no-misused-spread` (39 in one repo), `typescript/no-redundant-type-constituents` (5) and
+`typescript/no-unnecessary-type-conversion` (22). Each is over 30 in one repo at most, so it stays a repo's own switch.
+
+A repo for which a rule is wrong sets it off itself, with its count in a comment. One large repo did so for 16 more rules,
+each 2 to 20 findings where the fix changes behaviour (`promise/always-return`, `unicorn/no-array-reverse`,
+`no-unmodified-loop-condition`, `no-underscore-dangle`, `unicorn/prefer-add-event-listener`,
+`unicorn/require-post-message-target-origin` and others); two Bun `Worker` repos did so for the last two, where the
+suggested fix does not fit a worker.
 
 Type-aware rules read the repo's `tsconfig`. A directory without one (a `scripts/` folder) needs a `tsconfig` that
 includes it, or the tool reports Bun and Node types as errors. A `// oxlint-disable` comment may not reach a type-aware
@@ -128,7 +133,7 @@ The base holds the strictness and module flags (`strict`, `noUncheckedIndexedAcc
 `verbatimModuleSyntax`, `isolatedModules`, bundler resolution, no emit). `lib` and `types` stay with the repo: a server
 needs Bun's, an app the DOM's. `include` too.
 
-Two flags are a repo's choice, not the base's: `noPropertyAccessFromIndexSignature` (64 and 111 errors in two repos,
-mostly `process.env.X` reads) and `exactOptionalPropertyTypes` (56 errors in one server). Three repos turned off at least one. A
+Two flags are a repo's choice, not the base's: `noPropertyAccessFromIndexSignature` (64, 111 and 2473 errors in three
+repos, mostly `process.env.X` reads) and `exactOptionalPropertyTypes` (56 and 383 errors in two). Four repos turned off at least one. A
 repo that takes them adds them to its own `compilerOptions` and fixes the sites in the same change: `process.env['X']`
 for the first, `prop?: T | undefined` where a value may be absent for the second.
