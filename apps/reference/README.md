@@ -1,3 +1,72 @@
 # Reference server
 
-A small server that uses every part of both packages, as their first consumer. It has no code yet.
+A small notes server on Elysia 2, Postgres and Drizzle: the first consumer of both packages. A part is
+written here first, by hand, before a package takes it. It is private and nothing publishes it.
+
+## Run it
+
+```sh
+DATABASE_URL=postgres://<user>@127.0.0.1:5432/<database> \
+API_TOKENS=ci:<at least 32 characters> \
+bun src/index.ts
+```
+
+| Variable | Default | What |
+|-|-|-|
+| `PORT` | `3000` | `0` takes a free port; the boot line names it |
+| `HOST` | `127.0.0.1` | |
+| `APP_ENV` | `dev` | `prod` or `dev` |
+| `GIT_SHA` | `unknown` | the version `/health` reports |
+| `DATABASE_URL` | required | the role needs `CREATE` on the database: the migrator creates schema `reference` |
+| `API_TOKENS` | required | `name:token` pairs separated by commas, each token 32 characters or more |
+
+Set `NODE_ENV=production` beside `APP_ENV=prod`: Elysia reads it to leave schema details out of a 422.
+
+| Route | Token | Answer |
+|-|-|-|
+| `GET /health` | no | `{status, version}`, `reasons` when degraded, 503 `draining` |
+| `POST /notes` | yes | 201, the note; `body` is 1 to 2000 characters |
+| `GET /notes` | yes | the newest 100 |
+| `GET /notes/:id` | yes | the note, or a 404 problem document |
+
+Boot is environment, migration, composition, listen; a failed step prints one line and exits 1. SIGTERM and
+SIGINT turn `/health` to 503, stop the listener, close the pool and exit 0; after 20 s the process exits 1 and
+names the step that hung.
+
+## Layout and where each part came from
+
+| Path | What | Taken from |
+|-|-|-|
+| `src/index.ts` | the only reader of `process.env`; boot and signals | free-planning-poker `apps/api/src/main.ts` |
+| `src/env.ts` | the environment, parsed with Zod | free-planning-poker `apps/api/src/env.ts` |
+| `src/compose.ts` | composition: adapters, and what to release | free-planning-poker `apps/api/src/app/compose.ts` |
+| `src/app.ts` | `createApp(deps)`: error answer, guard, routes | iris `server/src/app.ts` |
+| `src/http/` | one route factory per resource, its schemas beside it; the only other place Elysia is imported | iris `server/src/http/` |
+| `src/http/bearer.ts`, `src/app/tokens.ts` | the bearer guard | argo `apps/api/src/lib/auth-guard.ts` |
+| `src/app/` | use cases over ports; no `status()` | iris |
+| `src/app/drain.ts` | the drain and its deadline | software-factory `apps/server/src/shutdown.ts` |
+| `src/ports/` | one interface per dependency, fakes in `fakes.ts` | iris `server/src/ports/` |
+| `src/adapters/` | the ports on Postgres | iris `server/src/adapters/` |
+| `src/db/client.ts` | the Drizzle client and the migration lock | free-planning-poker `apps/api/src/db/client.ts` |
+| `test/migrations.test.ts` | the drift test | free-planning-poker `apps/api/src/db/migrations.test.ts` |
+| `test/support/postgres.ts` | the private Postgres cluster | free-planning-poker `packages/test-kit/src/postgres.ts`; the binary lookup from software-factory `tests/support/pg.ts` |
+
+No classes, no container, and nothing happens at import except in `src/index.ts`.
+
+## Tests
+
+`make test` at the repository root. They need the Postgres server binaries (`initdb`, `pg_ctl`): on `PATH`,
+under `/usr/lib/postgresql`, or in `PG_BIN_DIR`. Every database is a cluster the test starts and removes.
+
+| Shape | File | Runs on |
+|-|-|-|
+| Unit | `test/notes.test.ts` and its neighbours | plain functions, time through a port |
+| Route | `test/app.test.ts` | `createApp` on fakes, through `handle` |
+| Store | `test/postgres-notes.server.test.ts` | a private cluster |
+| Process smoke | `test/smoke.server.test.ts` | the entry file as a process |
+
+## Migrations
+
+Change `src/db/schema.ts`, then `bunx drizzle-kit generate` in this folder and commit `drizzle/`. The drift test
+fails a schema change without one. `0000` was edited to `CREATE SCHEMA IF NOT EXISTS`, because the migrator
+creates the schema for its journal first.

@@ -8,5 +8,8 @@ coverage = true
 # Keep "text": with "lcov" alone Bun does not enforce the threshold.
 coverageReporter = ["text", "lcov"]
 coverageSkipTestFiles = true
-# The floor is what the skeleton measured, per file; it only rises.
-coverageThreshold = { lines = 0.82, functions = 0.90 }
+# The test support (a Postgres launcher) is no product code: its failure paths do not set the floor.
+coveragePathIgnorePatterns = ["**/test/**"]
+# The floor is per file and only rises: functions as the reference app measures (100%), lines as the
+# lowest file does (scripts/pack-test.ts, 87%; every measured file of the app is at 100%).
+coverageThreshold = { lines = 0.87, functions = 1.0 }

@@ -21,4 +21,8 @@ jobs:
     with:
       # The fragment gate compares the branch with origin/master; a shallow clone would skip it.
       fetch-depth: 0
-      timeout-minutes: 5
+      timeout-minutes: 10
+      # The image build stays out of `make check`, which needs no Docker.
+      command: |
+        make check
+        make image
