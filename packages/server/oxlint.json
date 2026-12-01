@@ -8,12 +8,12 @@
       {
         "patterns": [
           {
-            "regex": "^(elysia(/|$)|@elysia/)",
+            "regex": "^(elysia(/|$)|@elysia(js)?/)",
             "message": "Elysia belongs to the edge: app.ts and src/http. A differently named edge folder needs an override."
           },
           {
             "regex": "^@opentelemetry/",
-            "message": "Telemetry comes from basalt-server: import basalt-server/telemetry, not @opentelemetry/*."
+            "message": "Telemetry comes from basalt-server (basalt-server/telemetry): a server imports no @opentelemetry/* package."
           }
         ]
       }
@@ -37,7 +37,7 @@
             "patterns": [
               {
                 "regex": "^@opentelemetry/",
-                "message": "Telemetry comes from basalt-server: import basalt-server/telemetry, not @opentelemetry/*."
+                "message": "Telemetry comes from basalt-server (basalt-server/telemetry): a server imports no @opentelemetry/* package."
               }
             ]
           }

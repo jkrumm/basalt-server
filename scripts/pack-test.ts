@@ -88,8 +88,21 @@ async function lintTools(): Promise<Record<string, string>> {
   return Object.fromEntries(LINT_TOOLS.map((tool) => [tool, String(root.devDependencies[tool])]))
 }
 
-/** oxlint resolves the preset and its base from the installed tarballs and finds what it should. */
-async function lintInstalled(consumer: string): Promise<void> {
+/**
+ * oxlint resolves the preset and its base from the installed tarballs and finds what it should. Its
+ * consumer declares the preset's package alone, as a server does: the base has to come with it.
+ */
+async function lintInstalled(consumer: string, tarballs: Record<string, string>): Promise<void> {
+  await Bun.write(
+    join(consumer, 'package.json'),
+    JSON.stringify({
+      private: true,
+      dependencies: { [PRESET]: tarballs[PRESET] },
+      overrides: tarballs,
+      devDependencies: await lintTools(),
+    }),
+  )
+  await run(['bun', 'install'], consumer)
   const lint = await lintFixtures(consumer, {}, join(consumer, 'node_modules/.bin'))
   if (lint.code !== 1 || !Bun.deepEquals(lint.findings, EXPECTED)) {
     throw new Error(
@@ -113,12 +126,7 @@ export async function packTest(packageDirs: string[]): Promise<string[]> {
     await Bun.write(
       join(consumer, 'package.json'),
       // `overrides` makes a dependency between these packages resolve to the tarball, not npm.
-      JSON.stringify({
-        private: true,
-        dependencies: tarballs,
-        overrides: tarballs,
-        devDependencies: PRESET in tarballs ? await lintTools() : {},
-      }),
+      JSON.stringify({ private: true, dependencies: tarballs, overrides: tarballs }),
     )
     await run(['bun', 'install'], consumer)
     await Bun.write(
@@ -139,7 +147,7 @@ if (failed.length > 0) {
     )
     // --no-install: Bun must not fetch from npm what the tarballs fail to provide.
     await run(['bun', '--no-install', 'import-all.ts'], consumer)
-    if (PRESET in tarballs) await lintInstalled(consumer)
+    if (PRESET in tarballs) await lintInstalled(join(scratch, 'lint-consumer'), tarballs)
     return imports
   } finally {
     await rm(scratch, { recursive: true, force: true })

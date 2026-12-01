@@ -1,6 +1,6 @@
 /**
  * The telemetry bootstrap: traces, logs and metrics on the OpenTelemetry SDK, OTLP over HTTP with protobuf.
- * It registers the global providers, so code reads them through `@opentelemetry/api`. Nothing patches an
+ * It registers the global providers, so the packages read them through `@opentelemetry/api`. Nothing patches an
  * import: that does not run on Bun.
  */
 import { context, logs, metrics, propagation, trace } from '@opentelemetry/api'
