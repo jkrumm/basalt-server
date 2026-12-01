@@ -23,8 +23,11 @@ export type OutboxRow = OutboxMessage & {
 export type OutboxStore<Tx> = {
   insert(tx: Tx, row: OutboxRow): Promise<void>
   find(id: string): Promise<OutboxRow | undefined>
-  /** Counts the attempt and marks a pending row delivered; a row that is not pending stays as it is. */
-  markDelivered(id: string, at: Date): Promise<void>
+  /**
+   * Counts the attempt and marks a pending row delivered; a row that is not pending stays as it is.
+   * Answers whether it did, so of two runs of one attempt only one is counted.
+   */
+  markDelivered(id: string, at: Date): Promise<boolean>
   /**
    * Records a failed attempt on a row that is still pending with `attempts - 1` attempts, and answers
    * whether it did: of two runs of one attempt only one plans the next.

@@ -107,6 +107,15 @@ test('of two runs of one attempt only one plans the next', async () => {
   expect(counted).toEqual(['retried'])
 })
 
+test('of two successful runs of one attempt only one is counted', async () => {
+  const { ports, gateway, counted, row } = await setup()
+  const job = { outboxId: ID, attempt: 0 }
+  await Promise.all([deliver(ports, job), deliver(ports, job)])
+  expect(gateway.sent).toHaveLength(2)
+  expect(row()).toMatchObject({ status: 'delivered', attempts: 1 })
+  expect(counted).toEqual(['delivered'])
+})
+
 test('a job with a payload it cannot read ends at once', async () => {
   const { ports, gateway, lines } = await setup()
   await deliver(ports, { outboxId: 'nope' })
