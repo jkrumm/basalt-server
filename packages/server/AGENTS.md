@@ -41,7 +41,7 @@ Run `oxlint --type-aware --deny-warnings`. On top of the `basalt-config` base:
 
 - Elysia (`elysia`, `@elysia/*`, `@elysiajs/*`) only in `src/app.ts`, `src/http/` and `test/`. The `@opentelemetry/*` ban holds in `test/` too.
 - No `mock.module`: make the dependency a port with a fake.
-- `no-console`, except in the logger path `**/src/index.ts`. Another logger file gets its own override with `"no-console": "off"`.
+- `no-console`, except in the logger path `**/src/index.ts` and under `scripts/`, which print to a terminal. Another logger file gets its own override with `"no-console": "off"`.
 
 An edge folder with another name (`routes`, `api`) needs this beside `extends`; it restates the telemetry ban, because an override replaces the rule's whole list:
 
