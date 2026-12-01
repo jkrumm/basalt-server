@@ -41,6 +41,12 @@ export function memoryNotes(): NoteStore<MemoryTx> {
     async list(limit) {
       return notes.toSorted((a, b) => b.createdAt.getTime() - a.createdAt.getTime()).slice(0, limit)
     },
+    async deleteCreatedBefore(cutoff) {
+      const kept = notes.filter((note) => note.createdAt >= cutoff)
+      const deleted = notes.length - kept.length
+      notes.splice(0, notes.length, ...kept)
+      return deleted
+    },
   }
 }
 

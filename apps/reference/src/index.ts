@@ -19,7 +19,7 @@ const lifecycle = createLifecycle({ version: process.env['GIT_SHA'] })
 const env = await lifecycle.boot('env', () => parseEnv(process.env))
 const telemetry = await lifecycle.boot('telemetry', () => startAppTelemetry(env))
 await lifecycle.boot('migrate', () => migrateOnStart(env.databaseUrl, MIGRATIONS))
-const { release, app } = await lifecycle.boot('compose', async () => {
+const { start, beforeStop, release, app } = await lifecycle.boot('compose', async () => {
   const composed = await compose(env, {
     health: lifecycle.health,
     report: (error) => console.error(`failed: ${errorLine(error)}`),
@@ -33,7 +33,9 @@ const server = await lifecycle.boot('listen', () => {
   return listening
 })
 
-// In drain order. The telemetry flush is last, so it still sends what the steps before it recorded.
+// In drain order. The event streams end first, as the listener waits for them. The telemetry flush is last, so
+// it still sends what the steps before it recorded.
+for (const step of beforeStop) lifecycle.onDrain(step.name, () => step.run())
 lifecycle.onDrain('listener', async () => {
   await drainListener(server)
   await app.stop(true)
@@ -42,3 +44,4 @@ for (const step of release) lifecycle.onDrain(step.name, () => step.run())
 lifecycle.onDrain('telemetry', () => telemetry.shutdown())
 
 console.log(`listening on ${server.url.origin} (${env.appEnv}, ${env.version})`)
+await lifecycle.boot('schedules', start)

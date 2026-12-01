@@ -8,7 +8,7 @@
  */
 import { Elysia } from 'elysia'
 import { matchToken, type NamedToken } from '../app/tokens.ts'
-import { problem } from './problem.ts'
+import { problemResponse } from './problem.ts'
 
 const SCHEME = /^Bearer +/i
 
@@ -30,7 +30,15 @@ export function bearer(options: {
         ? matchToken(options.tokens, header.replace(SCHEME, ''))
         : undefined
       if (caller === undefined) {
-        return problem(401, 'unauthorized', 'Unauthorized', { 'www-authenticate': 'Bearer' })
+        return problemResponse(
+          {
+            status: 401,
+            type: 'unauthorized',
+            title: 'Unauthorized',
+            detail: 'A valid bearer token is required.',
+          },
+          { 'www-authenticate': 'Bearer' },
+        )
       }
       callers.set(request, caller)
       return undefined

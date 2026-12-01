@@ -21,6 +21,8 @@ export type Env = {
   readonly jobsPoolMax: number
   /** where the outbox is delivered; without it no delivery job runs and the rows stay pending */
   readonly gateway?: { readonly url: string; readonly token: string }
+  /** notes older than this are deleted once a night; without it every note is kept */
+  readonly noteRetentionDays?: number
 }
 
 /** Both pools together stay well under a role's session limit, also with two processes (spike S7). */
@@ -73,6 +75,7 @@ const variables = z.object({
   JOBS_POOL_MAX: poolSize,
   EMAIL_GATEWAY_URL: z.url({ protocol: /^https?$/ }).optional(),
   EMAIL_GATEWAY_TOKEN: z.string().regex(/^\S+$/, 'must not contain whitespace').optional(),
+  NOTE_RETENTION_DAYS: z.coerce.number().int().min(1).max(36_500).optional(),
 })
 
 const schema = variables.refine(
@@ -108,6 +111,9 @@ export function parseEnv(source: Readonly<Record<string, string | undefined>>): 
     tokens: env.API_TOKENS,
     databasePoolMax: env.DATABASE_POOL_MAX,
     jobsPoolMax: env.JOBS_POOL_MAX,
+    ...(env.NOTE_RETENTION_DAYS === undefined
+      ? {}
+      : { noteRetentionDays: env.NOTE_RETENTION_DAYS }),
     ...(env.EMAIL_GATEWAY_URL !== undefined && env.EMAIL_GATEWAY_TOKEN !== undefined
       ? { gateway: { url: env.EMAIL_GATEWAY_URL, token: env.EMAIL_GATEWAY_TOKEN } }
       : {}),

@@ -1,5 +1,6 @@
 /** The note ports on fakes, as the route and use case tests wire them. */
 import { manualClock } from 'basalt-server/test'
+import { createNoteFeed } from '../../src/app/note-feed.ts'
 import {
   memoryJobs,
   memoryNotes,
@@ -17,5 +18,6 @@ export function fakeNotePorts() {
     jobs: memoryJobs(clock),
     clock,
     ids: sequentialIds(),
+    feed: createNoteFeed(),
   }
 }

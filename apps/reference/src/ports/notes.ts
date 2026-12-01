@@ -6,4 +6,6 @@ export type NoteStore<Tx> = {
   find(id: string): Promise<Note | undefined>
   /** Newest first, at most `limit`. */
   list(limit: number): Promise<readonly Note[]>
+  /** Deletes every note created before `cutoff` and answers how many. */
+  deleteCreatedBefore(cutoff: Date): Promise<number>
 }

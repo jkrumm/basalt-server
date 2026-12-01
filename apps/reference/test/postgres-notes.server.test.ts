@@ -46,6 +46,20 @@ test('inserts, finds and lists newest first up to the limit', async () => {
   expect(await store.list(1)).toEqual([newer])
 })
 
+test('deletes what was created before the cutoff and counts it', async () => {
+  const store = postgresNotes(client.db)
+  const old = note(3, '2025-01-01T00:00:00.000Z')
+  const atCutoff = note(4, '2025-06-01T00:00:00.000Z')
+  await dbTransactions(client.db).run(async (tx) => {
+    await store.insert(tx, old)
+    await store.insert(tx, atCutoff)
+  })
+  expect(await store.deleteCreatedBefore(atCutoff.createdAt)).toBe(1)
+  expect(await store.find(old.id)).toBeUndefined()
+  expect(await store.find(atCutoff.id)).toEqual(atCutoff)
+  expect(await store.deleteCreatedBefore(atCutoff.createdAt)).toBe(0)
+})
+
 test('the journal lives in the app schema, applied once', async () => {
   const rows = await client.db.execute(
     sql`select count(*)::int as applied from reference.__drizzle_migrations`,

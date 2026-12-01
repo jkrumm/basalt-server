@@ -6,6 +6,7 @@ export default {
   ignorePatterns: [
     '**/*.md',
     '.changes/**',
+    'apps/reference/openapi.json',
     'bun.lock',
     'coverage/**',
     '.claude/**',
