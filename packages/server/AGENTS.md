@@ -39,8 +39,8 @@ await telemetry.shutdown() // the drain's last step: under 2 s, never rejects
 
 Run `oxlint --type-aware --deny-warnings`. On top of the `basalt-config` base:
 
-- Elysia (`elysia`, `@elysia/*`) only in `src/app.ts` and under `src/http/`.
-- No `@opentelemetry/*` import: telemetry comes from this package.
+- Elysia (`elysia`, `@elysia/*`, `@elysiajs/*`) only in `src/app.ts` and under `src/http/`.
+- No `@opentelemetry/*` import: telemetry comes from this package, which has no custom span, metric or log API yet.
 - No `mock.module`: make the dependency a port and pass a fake.
 - `no-console`, except in the logger path `**/src/index.ts`. Another logger file gets its own override with `"no-console": "off"`.
 
