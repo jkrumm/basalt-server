@@ -7,7 +7,7 @@ import { comparePins } from '../src/index.ts'
 import { main } from '../src/pins.ts'
 import manifest from '../package.json' with { type: 'json' }
 
-const peers: Record<string, string> = manifest.peerDependencies
+const peers: Record<string, string> = manifest.toolPins
 
 let root: string
 beforeAll(async () => {
@@ -79,8 +79,8 @@ describe('the pin compare', () => {
 
   test('is red when the manifest cannot be read or the base pins nothing', async () => {
     expect((await run(join(root, 'absent.json'))).output).toContain('pin compare failed: ')
-    const path = await repo('no-peers', {})
+    const path = await repo('no-pins', {})
     const thrown = await comparePins(path, path).catch((error: unknown) => String(error))
-    expect(thrown).toContain('no peerDependencies')
+    expect(thrown).toContain('no toolPins')
   })
 })

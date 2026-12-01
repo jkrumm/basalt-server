@@ -17,7 +17,7 @@
     "./oxfmt.json": "./oxfmt.json",
     "./tsconfig.base.json": "./tsconfig.base.json"
   },
-  "peerDependencies": {
+  "toolPins": {
     "oxfmt": "0.80.0",
     "oxlint": "1.95.0",
     "oxlint-tsgolint": "7.0.2008",

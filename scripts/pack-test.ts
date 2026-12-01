@@ -111,6 +111,36 @@ async function lintInstalled(consumer: string, tarballs: Record<string, string>)
   }
 }
 
+/** The tools basalt-config pins. A server declares them as devDependencies, so a production install must not hold them. */
+const PINNED_TOOLS = ['oxfmt', 'oxlint', 'oxlint-tsgolint', 'typescript']
+
+/**
+ * A production install of a project that depends on the preset's package carries none of the
+ * pinned tools: a peerDependency of basalt-config would be installed through it (about 80 MB).
+ */
+async function productionInstallLacksTools(
+  consumer: string,
+  tarballs: Record<string, string>,
+): Promise<void> {
+  await Bun.write(
+    join(consumer, 'package.json'),
+    JSON.stringify({
+      private: true,
+      dependencies: { [PRESET]: tarballs[PRESET] },
+      overrides: tarballs,
+    }),
+  )
+  await run(['bun', 'install', '--production'], consumer)
+  const present: string[] = []
+  for (const tool of PINNED_TOOLS) {
+    if (await Bun.file(join(consumer, 'node_modules', tool, 'package.json')).exists())
+      present.push(tool)
+  }
+  if (present.length > 0) {
+    throw new Error(`a production install of ${PRESET} holds ${present.join(', ')}`)
+  }
+}
+
 /** Returns the specifiers it imported; throws with every one that failed. */
 export async function packTest(packageDirs: string[]): Promise<string[]> {
   const scratch = await mkdtemp(join(tmpdir(), 'pack-test-'))
@@ -147,7 +177,10 @@ if (failed.length > 0) {
     )
     // --no-install: Bun must not fetch from npm what the tarballs fail to provide.
     await run(['bun', '--no-install', 'import-all.ts'], consumer)
-    if (PRESET in tarballs) await lintInstalled(join(scratch, 'lint-consumer'), tarballs)
+    if (PRESET in tarballs) {
+      await lintInstalled(join(scratch, 'lint-consumer'), tarballs)
+      await productionInstallLacksTools(join(scratch, 'production-consumer'), tarballs)
+    }
     return imports
   } finally {
     await rm(scratch, { recursive: true, force: true })
