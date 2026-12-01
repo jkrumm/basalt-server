@@ -39,7 +39,16 @@ export async function lintFixtures(
   )
   // The directories by name: the scratch project of the pack test holds more than the fixtures.
   const child = Bun.spawn(
-    [join(bin, 'oxlint'), '--type-aware', '--deny-warnings', '-f', 'unix', 'src', 'test'],
+    [
+      join(bin, 'oxlint'),
+      '--type-aware',
+      '--deny-warnings',
+      '-f',
+      'unix',
+      'src',
+      'test',
+      'scripts',
+    ],
     {
       cwd: consumer,
       stdout: 'pipe',

@@ -1,0 +1,4 @@
+project: basalt-server
+kind: Changed
+body: The backend lint preset allows `console` under `scripts/` as it does in `src/index.ts`.
+time: 2026-12-01T21:59:32.194136+01:00
