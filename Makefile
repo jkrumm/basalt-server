@@ -1,5 +1,5 @@
 .DEFAULT_GOAL := help
-.PHONY: help check fmt test pack-test consumer-check check-fragment image bun-version
+.PHONY: help check fmt test pack-test consumer-check check-fragment image bun-version deploy verify version logs
 
 # A step prints its name, and on failure the step that failed, then stops the target.
 step = echo "==> $(1)"; $(2) || { echo "==> FAILED: $(1)"; exit 1; }
@@ -52,6 +52,19 @@ image: ## Build the reference app's image (nothing pushes it) and start it once
 	@out=$$(docker run --rm basalt-reference:local 2>&1); \
 	printf '%s\n' "$$out" | grep -q '^boot failed at "env": ' || { printf '==> FAILED: image start\n%s\n' "$$out"; exit 1; }
 	@echo "==> image ok"
+
+# The reference app on its host (scripts/deploy.sh). `version` prints the sha and nothing else: the factory reads it.
+deploy: ## Release origin/master and switch the reference app to it (DRY_RUN=1 only prints the plan)
+	@./scripts/deploy.sh
+
+verify: ## Read-only probe: the reference app is loaded, healthy on the deployed sha and guards its notes
+	@./scripts/deploy.sh verify
+
+version: ## Print the deployed commit sha
+	@./scripts/deploy.sh version
+
+logs: ## The last lines of the reference app's two log files
+	@tail -n 50 "$$HOME/Library/Logs/basalt-reference.out.log" "$$HOME/Library/Logs/basalt-reference.err.log"
 
 # package.json's packageManager pins Bun for CI and the step image; a different local Bun is a warning.
 bun-version:

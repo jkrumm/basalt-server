@@ -3,7 +3,10 @@
 apiVersion: factory/v2
 name: basalt-server
 deploy:
-  mode: none # nothing runs yet: no package is published and the reference app has no code
+  mode: make # every merge to master deploys the reference app; no package is published yet
+  targets:
+    - { name: mini, host: mini, verify: make verify } # the reference app under launchd
+  hold: 5m # `make deploy` is synchronous; the hold catches a process that dies after its first healthy answer
 ship:
   - { via: pr } # two published packages: a red master reaches every consumer (dotfiles config/pr-required-repos.json)
 signals:

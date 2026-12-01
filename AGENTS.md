@@ -10,7 +10,8 @@ One public repo for two npm packages and the app that proves them:
 
 Status: `basalt-config` holds the base and is not published yet. `apps/reference` is a notes server on Elysia 2 and
 Postgres with an outbox and a delivery job, the pattern the packages will be cut from. `basalt-server` exports
-`./lifecycle` and `./telemetry`; its root export is still a placeholder, and nothing is published or deployed.
+`./lifecycle` and `./telemetry`; its root export is still a placeholder, and nothing is published. The reference app
+is deployed (below).
 
 ## Commands
 
@@ -61,6 +62,27 @@ It is a dev-host command: no part of `make check` or CI, and a gate that needs a
   compare in `make check` fails when the first two differ.
 - The public scan (`scripts/public-scan.ts`) knows shapes only; never give it a list of names. Its tests join their
   red values from parts, so the test file scans clean.
+
+## Deploy
+
+Every merge to `master` deploys the reference app; a package version goes out only on a decision. It is the first server
+to run each new Elysia candidate, and a candidate stays seven days there before any other server takes it.
+
+| Command | What |
+|-|-|
+| `make deploy` | release `origin/master`, switch to it, wait up to 60 s for `/health` to report it, else go back and exit 1 |
+| `DRY_RUN=1 make deploy` | print the plan, change nothing |
+| `make verify` | read-only: loaded, healthy on the deployed sha, `/notes` refuses a request without a token |
+| `make version` | the deployed commit sha |
+| `make logs` | the last lines of both log files |
+
+It runs under launchd (label `com.jkrumm.basalt-reference`, loopback port 7741) from `~/.basalt-reference`:
+`releases/<sha>` (a clean export with its own frozen install, the last three kept), the `current` symlink and the
+`deployed-sha` file, written only after a healthy answer. The plist is installed by the host's setup, not by this repo;
+`make deploy` loads it the first time. `scripts/launch.sh` takes the version from the release directory's name and
+reads `API_TOKEN` through `secrets-run` from `~/.basalt-reference/env.tpl`, a host file, because no tracked file may
+name a secret; a missing token or database ends in one line and exit 78. A migration is not
+undone by going back to an earlier release, so it must still work with the release before it.
 
 ## Release notes
 
