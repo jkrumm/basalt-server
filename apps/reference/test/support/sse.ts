@@ -21,11 +21,3 @@ export function frames(body: ReadableStream<Uint8Array> | null) {
   }
   return { next }
 }
-
-/** Polls a condition the server reaches on its own; fails after two seconds. */
-export async function until(condition: () => boolean, tries = 400): Promise<void> {
-  if (condition()) return
-  if (tries === 0) throw new Error('condition not reached')
-  await Bun.sleep(5)
-  return until(condition, tries - 1)
-}

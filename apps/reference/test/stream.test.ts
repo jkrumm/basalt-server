@@ -3,6 +3,7 @@
  * only when this file passes on it.
  */
 import { createHealth } from 'basalt-server/lifecycle'
+import { until } from 'basalt-server/test'
 import { afterEach, expect, test } from 'bun:test'
 import { sse } from 'elysia'
 import { createApp } from '../src/app.ts'
@@ -10,7 +11,7 @@ import { NOTE_FEED_BACKLOG } from '../src/app/note-feed.ts'
 import { createNote } from '../src/app/notes.ts'
 import { parseTokens } from '../src/app/tokens.ts'
 import { fakeNotePorts } from './support/ports.ts'
-import { frames, until } from './support/sse.ts'
+import { frames } from './support/sse.ts'
 
 const token = 'a'.repeat(32)
 const headers = { authorization: `Bearer ${token}` }
@@ -104,7 +105,7 @@ test('a derived value is still usable after the first yield, and released after 
   gate.resolve()
   expect(await stream.next()).toMatchObject(held)
   expect(await stream.next()).toBeUndefined()
-  await until(() => released)
+  await until(() => released, 'the derived value to be released')
 })
 
 test('a client that aborts leaves no subscription behind', async () => {
@@ -114,7 +115,7 @@ test('a client that aborts leaves no subscription behind', async () => {
   for (const client of clients) await (await open(base, client.signal)).stream.next()
   expect(notes.feed.subscribers()).toBe(3)
   for (const client of clients) client.abort()
-  await until(() => notes.feed.subscribers() === 0)
+  await until(() => notes.feed.subscribers() === 0, 'the subscription to close')
 })
 
 test('closing the feed ends open streams, and later ones at once', async () => {
@@ -127,7 +128,7 @@ test('closing the feed ends open streams, and later ones at once', async () => {
   const late = await open(base)
   expect(await late.stream.next()).toMatchObject({ event: 'ready' })
   expect(await late.stream.next()).toBeUndefined()
-  await until(() => notes.feed.subscribers() === 0)
+  await until(() => notes.feed.subscribers() === 0, 'the subscription to close')
 })
 
 test('a listener that falls behind is ended after its backlog', async () => {

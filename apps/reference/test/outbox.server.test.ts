@@ -150,7 +150,7 @@ test('the drain lets the running delivery finish before it closes the pool', asy
 }, 30_000)
 
 test('compose starts the schedule only when asked and ends the streams before the listener', async () => {
-  const required = { DATABASE_URL: cluster.url, API_TOKENS: `ci:${'a'.repeat(32)}` }
+  const required = { DATABASE_URL: database.url, API_TOKENS: `ci:${'a'.repeat(32)}` }
   for (const [days, line] of [
     [undefined, /^retention is off: /],
     ['30', /^retention: scheduled, next run /],
