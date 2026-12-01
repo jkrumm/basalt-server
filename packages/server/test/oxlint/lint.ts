@@ -14,6 +14,7 @@ export const EXPECTED = [
   'src/app/use-case.ts eslint(no-restricted-imports)',
   'src/http/traced.ts eslint(no-restricted-imports)',
   'test/mocked.ts eslint(no-restricted-properties)',
+  'test/telemetry.ts eslint(no-restricted-imports)',
 ]
 
 const FIXTURES = join(import.meta.dir, 'fixtures')

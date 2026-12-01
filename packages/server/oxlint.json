@@ -9,7 +9,7 @@
         "patterns": [
           {
             "regex": "^(elysia(/|$)|@elysia(js)?/)",
-            "message": "Elysia belongs to the edge: app.ts and src/http. A differently named edge folder needs an override."
+            "message": "Elysia belongs to the edge: app.ts, src/http and test/. A differently named edge folder needs an override."
           },
           {
             "regex": "^@opentelemetry/",
@@ -28,6 +28,22 @@
     ]
   },
   "overrides": [
+    {
+      "files": ["**/test/**"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "regex": "^@opentelemetry/",
+                "message": "Telemetry comes from basalt-server: import trace, metrics and logs from basalt-server/telemetry, not an @opentelemetry/* package."
+              }
+            ]
+          }
+        ]
+      }
+    },
     {
       "files": ["**/src/app.ts", "**/src/http/**"],
       "rules": {
