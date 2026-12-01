@@ -3,20 +3,17 @@ import { expect, test } from 'bun:test'
 import { createApp, type AppDeps } from '../src/app.ts'
 import { createHealth } from '../src/app/health.ts'
 import { parseTokens } from '../src/app/tokens.ts'
-import { manualClock, memoryNotes, sequentialIds } from '../src/ports/fakes.ts'
+import { memoryNotes, type MemoryTx } from '../src/ports/fakes.ts'
+import { fakeNotePorts } from './support/ports.ts'
 
 const token = 'a'.repeat(32)
 
-function setup(overrides: Partial<AppDeps> = {}) {
+function setup(overrides: Partial<AppDeps<MemoryTx>> = {}) {
   const reported: unknown[] = []
-  const deps: AppDeps = {
+  const deps: AppDeps<MemoryTx> = {
     health: createHealth('abc'),
     tokens: parseTokens(`ci:${token}`),
-    notes: {
-      notes: memoryNotes(),
-      clock: manualClock('2026-03-01T10:00:00.000Z'),
-      ids: sequentialIds(),
-    },
+    notes: fakeNotePorts(),
     report: (error) => reported.push(error),
     ...overrides,
   }
@@ -124,11 +121,7 @@ test('an unknown note is a 404 problem, a malformed id a 422', async () => {
 test('an unexpected error is reported and answers a bare 500', async () => {
   const failure = new Error('secret detail')
   const { call, reported } = setup({
-    notes: {
-      notes: { ...memoryNotes(), list: () => Promise.reject(failure) },
-      clock: manualClock('2026-03-01T10:00:00.000Z'),
-      ids: sequentialIds(),
-    },
+    notes: { ...fakeNotePorts(), notes: { ...memoryNotes(), list: () => Promise.reject(failure) } },
   })
   const response = await call('/notes')
   expect(response.status).toBe(500)

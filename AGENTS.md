@@ -8,7 +8,7 @@ One public repo for two npm packages and the app that proves them:
 | `packages/server` | `basalt-server`: telemetry bootstrap, lifecycle and health, test kit, Elysia plugins, backend lint preset |
 | `apps/reference` | the reference server, first consumer of both packages |
 
-Status: `apps/reference` is a notes server on Elysia 2 and Postgres, the pattern the packages will be cut from. Each
+Status: `apps/reference` is a notes server on Elysia 2 and Postgres with an outbox and a delivery job, the pattern the packages will be cut from. Each
 package still exports a placeholder; nothing is published or deployed.
 
 ## Commands
@@ -29,7 +29,9 @@ package still exports a placeholder; nothing is published or deployed.
   Postgres server binaries (on `PATH`, under `/usr/lib/postgresql`, or `PG_BIN_DIR`) and start their own clusters. A test
   that starts a database or a server process is named `*.server.test.ts`.
 - In the reference app Elysia is imported only in `app.ts` and `http/`, only `index.ts` reads `process.env`, and a
-  dependency is a port with its fake in `ports/fakes.ts`: no mocking calls.
+  dependency is a port with its fake in `ports/fakes.ts`: no mocking calls. pg-boss is imported only in
+  `adapters/pgboss-jobs.ts`; a change to the `Jobs` port goes into `test/support/jobs-contract.ts`, which the fake
+  and the adapter both run. Tests never reach a real mail gateway.
 - A new subpath goes into `exports` and must be covered by `files`; the pack test fails otherwise, and refuses a `*` pattern.
 - `tsconfig.base.json` holds the compiler flags and the root `tsconfig.json` extends it: a new source folder goes into its `include`.
 - The coverage floor in `bunfig.toml` is per file and only rises; `packages/server/AGENTS.md` says how it is measured.

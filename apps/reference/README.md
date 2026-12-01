@@ -19,6 +19,10 @@ bun src/index.ts
 | `GIT_SHA` | `unknown` | the version `/health` reports |
 | `DATABASE_URL` | required | the role needs `CREATE` on the database: the migrator creates schema `reference` |
 | `API_TOKENS` | required | `name:token` pairs separated by commas, each token 32 characters or more, without whitespace |
+| `DATABASE_POOL_MAX` | `2` | sessions of the app's pool |
+| `JOBS_POOL_MAX` | `2` | sessions of the job queue's pool |
+| `EMAIL_GATEWAY_URL` | unset | where the outbox is delivered; unset, no delivery job runs and rows stay pending |
+| `EMAIL_GATEWAY_TOKEN` | unset | its bearer token, required with the URL |
 
 Set `NODE_ENV=production` beside `APP_ENV=prod`: Elysia reads it to leave schema details out of a 422.
 
@@ -30,8 +34,20 @@ Set `NODE_ENV=production` beside `APP_ENV=prod`: Elysia reads it to leave schema
 | `GET /notes/:id` | yes | the note, or a 404 problem document |
 
 Boot is environment, migration, composition, listen; a failed step prints one line and exits 1. SIGTERM and
-SIGINT turn `/health` to 503, stop the listener, close the pool and exit 0; after 20 s the process exits 1 and
-names the step that hung.
+SIGINT turn `/health` to 503, stop the listener, stop the job worker, close the pool and exit 0; after 20 s the
+process exits 1 and names the step that hung.
+
+## Outbox
+
+`POST /notes` writes the note, an `outbox` row and a delivery job in one transaction. The job posts the row to
+`<EMAIL_GATEWAY_URL><path>` with the bearer token and `Idempotency-Key: <row id>`; any 2xx marks it delivered.
+Anything else is tried again after 1 min, 5 min, 15 min, 1 h, 3 h, 6 h, 12 h and 24 h; the ninth failure marks
+the row `failed`. Delivery is at least once, always under the same key, so the receiver has to know the key.
+The one message today is email-gateway's `POST /fpp-daily-analytics` with fixed counters.
+
+The row owns that schedule. The job queue (pg-boss, tables in schema `reference`) only runs a job again when its
+handler threw or its process died, after about a minute and a quarter. A job nobody has worked is deleted after
+a year; its row stays pending. A queue keeps the settings it was created with.
 
 ## Layout and where each part came from
 
@@ -46,12 +62,16 @@ names the step that hung.
 | `src/app/` | use cases over ports; no `status()` | iris |
 | `src/app/drain.ts` | the drain and its deadline | software-factory `apps/server/src/shutdown.ts` |
 | `src/ports/` | one interface per dependency, fakes in `fakes.ts` | iris `server/src/ports/` |
-| `src/adapters/` | the ports on Postgres | iris `server/src/adapters/` |
+| `src/adapters/` | the ports on Postgres, pg-boss and HTTP | iris `server/src/adapters/` |
+| `src/app/delivery.ts` | the outbox, its delivery job and the backoff ladder | the ladder from email-gateway `src/db/jobs.ts` |
 | `src/db/client.ts` | the Drizzle client and the migration lock | free-planning-poker `apps/api/src/db/client.ts` |
 | `test/migrations.test.ts` | the drift test | free-planning-poker `apps/api/src/db/migrations.test.ts` |
 | `test/support/postgres.ts` | the private Postgres cluster | free-planning-poker `packages/test-kit/src/postgres.ts`; the binary lookup from software-factory `tests/support/pg.ts` |
 
-No classes, no container, and nothing happens at import except in `src/index.ts`.
+No classes, no container, and nothing happens at import except in `src/index.ts` (and the worker a test spawns).
+
+A port with behaviour of its own has one contract suite that the fake and the adapter both run:
+`test/support/jobs-contract.ts`.
 
 ## Tests
 
@@ -62,7 +82,7 @@ under `/usr/lib/postgresql`, or in `PG_BIN_DIR`. Every database is a cluster the
 |-|-|-|
 | Unit | `test/notes.test.ts` and its neighbours | plain functions, time through a port |
 | Route | `test/app.test.ts` | `createApp` on fakes, through `handle` |
-| Store | `test/postgres-notes.server.test.ts` | a private cluster |
+| Store | `test/*.server.test.ts` | a private cluster |
 | Process smoke | `test/smoke.server.test.ts` | the entry file as a process |
 
 ## Migrations

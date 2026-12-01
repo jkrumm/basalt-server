@@ -24,8 +24,11 @@ async function boot<T>(step: string, run: () => T | Promise<T>): Promise<T> {
 
 const env = await boot('env', () => parseEnv(process.env))
 await boot('migrate', () => migrateOnStart(env.databaseUrl, MIGRATIONS))
-const { deps, release, app } = await boot('compose', () => {
-  const composed = compose(env, (error) => console.error(`request failed: ${errorLine(error)}`))
+const { deps, release, app } = await boot('compose', async () => {
+  const composed = await compose(env, {
+    report: (error) => console.error(`failed: ${errorLine(error)}`),
+    log: (line) => console.log(line),
+  })
   return { ...composed, app: createApp(composed.deps) }
 })
 const server = await boot('listen', () => {

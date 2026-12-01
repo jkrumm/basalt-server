@@ -7,9 +7,13 @@ import { sql } from 'drizzle-orm'
 import { drizzle, type PostgresJsDatabase } from 'drizzle-orm/postgres-js'
 import { migrate } from 'drizzle-orm/postgres-js/migrator'
 import postgres from 'postgres'
+import type { Transactions } from '../ports/transactions.ts'
 import * as schema from './schema.ts'
 
 export type Db = PostgresJsDatabase<typeof schema>
+
+/** The client inside a transaction of its own. */
+export type DbTx = Parameters<Parameters<Db['transaction']>[0]>[0]
 
 export type DbClient = { readonly db: Db; readonly close: () => Promise<void> }
 
@@ -41,6 +45,10 @@ function open(url: string, max: number, limits: Record<string, number>): DbClien
 /** The serving pool. Nothing connects before the first query. */
 export function createDb(url: string, options: { readonly max?: number } = {}): DbClient {
   return open(url, options.max ?? 10, SERVING_LIMITS)
+}
+
+export function dbTransactions(db: Db): Transactions<DbTx> {
+  return { run: (work) => db.transaction(work) }
 }
 
 /** The two-integer key of the migration lock: this application, then the job. */

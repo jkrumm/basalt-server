@@ -31,14 +31,14 @@ function start(env: Record<string, string>) {
   return child
 }
 
-/** Reads stdout up to the line that says where the process listens. */
-async function origin(stream: ReadableStream<Uint8Array>): Promise<string> {
+/** Reads stdout up to the line that says where the process listens; `boot` is everything up to it. */
+async function listening(stream: ReadableStream<Uint8Array>) {
   const decoder = new TextDecoder()
   let seen = ''
   for await (const chunk of stream) {
     seen += decoder.decode(chunk, { stream: true })
     const url = /listening on (\S+)/.exec(seen)?.[1]
-    if (url) return url
+    if (url) return { base: url, boot: seen }
   }
   throw new Error(`the process ended before it listened: ${seen}`)
 }
@@ -56,7 +56,10 @@ async function untilRefused(base: string): Promise<void> {
 
 test('boots, serves each route group and exits 0 on SIGTERM', async () => {
   const child = start({ DATABASE_URL: cluster.url })
-  const base = await origin(child.stdout)
+  const { base, boot } = await listening(child.stdout)
+  expect(boot.split('\n').filter((line) => line.startsWith('delivery'))).toEqual([
+    'delivery is off: EMAIL_GATEWAY_URL is unset, outbox rows stay pending',
+  ])
 
   const health = await fetch(`${base}/health`)
   expect([health.status, await health.json()]).toEqual([200, { status: 'ok', version: 'smoke' }])
@@ -83,7 +86,7 @@ test('boots, serves each route group and exits 0 on SIGTERM', async () => {
 
 test('a request in flight at the signal is answered before the exit', async () => {
   const child = start({ DATABASE_URL: cluster.url })
-  const base = new URL(await origin(child.stdout))
+  const base = new URL((await listening(child.stdout)).base)
   const body = JSON.stringify({ body: 'in flight' })
   let answered = ''
   const seen = Promise.withResolvers<void>()

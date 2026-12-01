@@ -4,10 +4,12 @@
   "private": true,
   "type": "module",
   "dependencies": {
+    "@opentelemetry/api": "1.10.0",
     "drizzle-orm": "0.45.4",
     "elysia": "2.0.0-rc.5",
     "exact-mirror": "1.2.8",
     "openapi-types": "12.1.3",
+    "pg-boss": "12.39.0",
     "postgres": "3.4.9",
     "typebox": "1.4.7",
     "zod": "4.6.7"

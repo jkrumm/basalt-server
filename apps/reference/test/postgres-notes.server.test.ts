@@ -3,7 +3,7 @@ import { afterAll, beforeAll, expect, test } from 'bun:test'
 import { fileURLToPath } from 'node:url'
 import { sql } from 'drizzle-orm'
 import { postgresNotes } from '../src/adapters/postgres-notes.ts'
-import { createDb, migrateOnStart, type DbClient } from '../src/db/client.ts'
+import { createDb, dbTransactions, migrateOnStart, type DbClient } from '../src/db/client.ts'
 import { startPostgres, type PostgresCluster } from './support/postgres.ts'
 
 const MIGRATIONS = fileURLToPath(new URL('../drizzle', import.meta.url))
@@ -36,8 +36,10 @@ test('inserts, finds and lists newest first up to the limit', async () => {
   const store = postgresNotes(client.db)
   const older = note(1, '2026-03-01T10:00:00.123Z')
   const newer = note(2, '2026-03-02T10:00:00.000Z')
-  await store.insert(older)
-  await store.insert(newer)
+  await dbTransactions(client.db).run(async (tx) => {
+    await store.insert(tx, older)
+    await store.insert(tx, newer)
+  })
   expect(await store.find(older.id)).toEqual(older)
   expect(await store.find(note(9, '2026-03-01T00:00:00Z').id)).toBeUndefined()
   expect(await store.list(10)).toEqual([newer, older])
@@ -48,7 +50,7 @@ test('the journal lives in the app schema, applied once', async () => {
   const rows = await client.db.execute(
     sql`select count(*)::int as applied from reference.__drizzle_migrations`,
   )
-  expect(rows[0]?.['applied']).toBe(1)
+  expect(rows[0]?.['applied']).toBe(2)
 })
 
 test('a serving connection carries the limits', async () => {
