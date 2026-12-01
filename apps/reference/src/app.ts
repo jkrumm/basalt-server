@@ -1,4 +1,5 @@
 /** The Elysia root: the error answer, the guard, the routes. Everything arrives as an argument. */
+import type { Tracer } from '@opentelemetry/api'
 import { Elysia } from 'elysia'
 import type { Health } from './app/health.ts'
 import type { NotePorts } from './app/notes.ts'
@@ -7,6 +8,7 @@ import { bearer } from './http/bearer.ts'
 import { healthRoutes } from './http/health.ts'
 import { noteRoutes } from './http/notes.ts'
 import { problem } from './http/problem.ts'
+import { requestSpan } from './telemetry/request-span.ts'
 
 export type AppDeps = {
   readonly health: Health
@@ -14,6 +16,8 @@ export type AppDeps = {
   readonly notes: NotePorts
   /** where an unexpected error is told; the answer says nothing about it */
   report(error: unknown): void
+  /** spike S1: where the request span goes; absent, no span */
+  readonly tracer?: Tracer
 }
 
 /** The only paths that need no token; each is compared whole. */
@@ -27,6 +31,8 @@ function isClientError(error: unknown): boolean {
 export function createApp(deps: AppDeps) {
   return (
     new Elysia()
+      // First: its hook must run before anything that answers.
+      .use(deps.tracer ? requestSpan(deps.tracer) : new Elysia())
       // Elysia's own 500 names the error's message unless NODE_ENV says production.
       .onError(({ error }) => {
         // A refused request keeps Elysia's own problem document.
