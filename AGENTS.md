@@ -70,7 +70,7 @@ to run each new Elysia candidate, and a candidate stays seven days there before 
 
 | Command | What |
 |-|-|
-| `make deploy` | release `origin/master`, switch to it, wait up to 60 s for `/health` to report it, else go back and exit 1 |
+| `make deploy` | release `origin/master`, switch to it, wait up to 60 s for `/health` to report it, else go back and exit 1; with no earlier healthy release the service is unloaded |
 | `DRY_RUN=1 make deploy` | print the plan, change nothing |
 | `make verify` | read-only: loaded, healthy on the deployed sha, `/notes` refuses a request without a token |
 | `make version` | the deployed commit sha |
