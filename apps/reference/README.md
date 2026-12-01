@@ -46,7 +46,7 @@ the row `failed`. Delivery is at least once, always under the same key, so the r
 The one message today is email-gateway's `POST /fpp-daily-analytics` with fixed counters.
 
 The row owns that schedule. The job queue (pg-boss, tables in schema `reference`) only runs a job again when its
-handler threw or its process died, after about a minute and a quarter. A job nobody has worked is deleted after
+handler threw (a minute later) or its process died (about 75 s later). A job nobody has worked is deleted after
 a year; its row stays pending. A queue keeps the settings it was created with.
 
 ## Layout and where each part came from

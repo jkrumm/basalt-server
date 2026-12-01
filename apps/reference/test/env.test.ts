@@ -26,6 +26,9 @@ test('the gateway is a URL with its token, or nothing', () => {
   expect(() => parseEnv({ ...required, EMAIL_GATEWAY_URL: gateway.url })).toThrow(
     /^EMAIL_GATEWAY_TOKEN: required when EMAIL_GATEWAY_URL is set$/,
   )
+  expect(() =>
+    parseEnv({ ...required, API_TOKENS: 'ci:x', EMAIL_GATEWAY_URL: gateway.url }),
+  ).toThrow(/^API_TOKENS: .*; EMAIL_GATEWAY_TOKEN: required when/)
   expect(() => parseEnv({ ...set, EMAIL_GATEWAY_URL: 'ftp://secret' })).toThrow(
     /^EMAIL_GATEWAY_URL: (?!.*secret)/,
   )
