@@ -34,8 +34,11 @@ export function createNoteFeed(): NoteFeed {
       for (const listener of listeners) listener.push(note)
     },
     subscribe(signal) {
-      const { readable, writable } = backlog()
       let ended = false
+      // A reader that cancels has ended the stream itself: nothing may be written to it afterwards.
+      const { readable, writable } = backlog(() => {
+        ended = true
+      })
       const end = () => {
         if (ended) return
         ended = true
@@ -69,13 +72,14 @@ export function createNoteFeed(): NoteFeed {
   }
 }
 
-function backlog() {
+function backlog(cancelled: () => void) {
   let writable: ReadableStreamDefaultController<Note> | undefined
   const readable = new ReadableStream<Note>(
     {
       start(controller) {
         writable = controller
       },
+      cancel: cancelled,
     },
     new CountQueuingStrategy({ highWaterMark: NOTE_FEED_BACKLOG }),
   )
