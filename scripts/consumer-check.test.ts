@@ -272,7 +272,7 @@ describe('consumer check', () => {
     async () => {
       const marker = join(root, 'leftover.marker')
       const { name } = await server('leftover', {
-        Makefile: `check:\n\t@sleep 30 >/dev/null 2>&1 & echo $$! > "${marker}"\n`,
+        Makefile: `check:\n\t@sleep 300 >/dev/null 2>&1 & echo $$! > "${marker}"\n`,
       })
 
       const { code } = await consumerCheck([name])
@@ -280,7 +280,8 @@ describe('consumer check', () => {
       expect(code).toBe(0)
       const pid = Number(await Bun.file(marker).text())
       // The kill is delivered at once; reaping the orphan takes a moment.
-      while (alive(pid)) await Bun.sleep(20)
+      for (let waited = 0; alive(pid) && waited < 5000; waited += 20) await Bun.sleep(20)
+      expect(alive(pid)).toBe(false)
     },
     TIMEOUT_MS,
   )
