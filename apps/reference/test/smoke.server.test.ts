@@ -4,6 +4,7 @@ import { DRAIN_DEADLINE_MS } from 'basalt-server/lifecycle'
 import { afterAll, beforeAll, expect, test } from 'bun:test'
 import { fileURLToPath } from 'node:url'
 import { z } from 'zod'
+import { frames } from './support/sse.ts'
 
 const ENTRY = fileURLToPath(new URL('../src/index.ts', import.meta.url))
 const token = 'a'.repeat(32)
@@ -31,13 +32,16 @@ function start(env: Record<string, string>) {
   return child
 }
 
-/** Reads stdout up to the line that says where the process listens; `boot` is everything up to it. */
+/**
+ * Reads stdout up to the line about the schedule, which follows the one that says where the process
+ * listens; `boot` is everything up to there.
+ */
 async function listening(stream: ReadableStream<Uint8Array>) {
   const decoder = new TextDecoder()
   let seen = ''
   for await (const chunk of stream) {
     seen += decoder.decode(chunk, { stream: true })
-    const url = /listening on (\S+)/.exec(seen)?.[1]
+    const url = /listening on (\S+)[^]*\nretention[^\n]*\n/.exec(seen)?.[1]
     if (url) return { base: url, boot: seen }
   }
   throw new Error(`the process ended before it listened: ${seen}`)
@@ -51,11 +55,13 @@ const drainingAnswer = (base: string) =>
   }, 'the drain to begin')
 
 test('boots, serves each route group and exits 0 on SIGTERM', async () => {
-  const child = start({ DATABASE_URL: database.url })
+  const child = start({ DATABASE_URL: database.url, NOTE_RETENTION_DAYS: '30' })
   const { base, boot } = await listening(child.stdout)
   expect(boot.split('\n').filter((line) => line.startsWith('delivery'))).toEqual([
     'delivery is off: EMAIL_GATEWAY_URL is unset, outbox rows stay pending',
   ])
+
+  expect(boot).toMatch(/\nretention: scheduled, next run \d{4}-\d{2}-\d{2}T0[12]:00:00\.000Z\n/)
 
   const health = await fetch(`${base}/health`)
   expect([health.status, await health.json()]).toEqual([
@@ -76,8 +82,36 @@ test('boots, serves each route group and exits 0 on SIGTERM', async () => {
   const read = await fetch(`${base}/notes/${note.id}`, { headers: { authorization } })
   expect([read.status, await read.json()]).toEqual([200, note])
 
+  const spec = await fetch(`${base}/openapi.json`, { headers: { authorization } })
+  expect(await spec.json()).toMatchObject({ openapi: '3.1.2' })
+
+  const client = new AbortController()
+  const events = await fetch(`${base}/notes/events`, {
+    headers: { authorization },
+    signal: client.signal,
+  })
+  expect(await frames(events.body).next()).toEqual({ event: 'ready', data: {} })
+  client.abort()
+
   const stopped = performance.now()
   child.kill('SIGTERM')
+  expect(await child.exited).toBe(0)
+  expect(performance.now() - stopped).toBeLessThan(DRAIN_DEADLINE_MS)
+  expect(await new Response(child.stderr).text()).toBe('')
+}, 60_000)
+
+test('a drain with an open stream ends the stream and exits 0', async () => {
+  const child = start({ DATABASE_URL: cluster.url })
+  const { base } = await listening(child.stdout)
+  const events = await fetch(`${base}/notes/events`, {
+    headers: { authorization: `Bearer ${token}` },
+  })
+  const stream = frames(events.body)
+  expect(await stream.next()).toMatchObject({ event: 'ready' })
+  const stopped = performance.now()
+  child.kill('SIGTERM')
+  expect(await stream.next()).toBeUndefined()
+  // A stream left open would hold the listener to the deadline, which exits 1.
   expect(await child.exited).toBe(0)
   expect(performance.now() - stopped).toBeLessThan(DRAIN_DEADLINE_MS)
   expect(await new Response(child.stderr).text()).toBe('')

@@ -1,35 +1,99 @@
-/** The notes resource. Route schemas are Zod until the contract moves them to Elysia's `t`. */
-import { Elysia } from 'elysia'
-import { z } from 'zod'
+/** The notes resource and its event stream. Route schemas are Elysia's `t`. */
+import { Elysia, sse, t } from 'elysia'
+import type { Static } from 'typebox'
 import { createNote, getNote, listNotes, NOTE_BODY_MAX, type NotePorts } from '../app/notes.ts'
 import type { Note } from '../ports/notes.ts'
-import { problem } from './problem.ts'
+import { guardedProblems, Problem, problem } from './problem.ts'
 
-const newNote = z.object({
-  body: z
-    .string()
-    .min(1)
-    .max(NOTE_BODY_MAX)
-    // Postgres text holds no NUL: refuse it here, not as a failed insert.
-    .refine((body) => !body.includes('\u0000'), 'must not contain a NUL character'),
+const newNote = t.Object({
+  body: t.String({
+    minLength: 1,
+    maxLength: NOTE_BODY_MAX,
+    // `maxLength` counts graphemes here, the pattern code points, which bounds what is stored. Postgres
+    // text holds no NUL: refused here, not as a failed insert.
+    pattern: `^[^\\x00]{1,${NOTE_BODY_MAX}}$`,
+  }),
 })
 
-const noteParams = z.object({ id: z.uuid() })
+const noteParams = t.Object({ id: t.String({ format: 'uuid' }) })
 
-const answer = (note: Note) => ({
-  id: note.id,
-  body: note.body,
-  createdAt: note.createdAt.toISOString(),
+const note = t.Object({
+  id: t.String({ format: 'uuid' }),
+  body: t.String(),
+  createdAt: t.String({ format: 'date-time' }),
+})
+
+const noteList = t.Object({ notes: t.Array(note) })
+
+/**
+ * One frame of the stream. The schema describes the whole frame, not its data: one for the data alone
+ * silently strips it. The title gives it the event stream content type in `openapi.ts`.
+ */
+const noteEvent = t.Union(
+  [
+    t.Object({ event: t.Literal('ready'), data: t.Object({}) }),
+    t.Object({ event: t.Literal('note'), data: note }),
+  ],
+  { title: 'NoteEvent' },
+)
+
+/**
+ * The same schema, typed as the stream it describes: a response schema's type wins over the generator's,
+ * so Eden would otherwise read the answer as one frame.
+ */
+const noteEvents = t.Unsafe<AsyncGenerator<Static<typeof noteEvent>>>(noteEvent)
+
+const answer = (stored: Note) => ({
+  id: stored.id,
+  body: stored.body,
+  createdAt: stored.createdAt.toISOString(),
 })
 
 export function noteRoutes<Tx>(ports: NotePorts<Tx>) {
-  return new Elysia({ prefix: '/notes' })
-    .post('/', { body: newNote }, async ({ body, status }) =>
-      status(201, answer(await createNote(ports, body))),
+  // Full paths, not a prefix: a prefix would put `/notes/` in the document.
+  return new Elysia()
+    .post(
+      '/notes',
+      {
+        // JSON only, so the document does not offer form encodings.
+        parse: 'json',
+        body: newNote,
+        response: { 201: note, 400: Problem, 422: Problem, ...guardedProblems },
+      },
+      async ({ body, status }) => status(201, answer(await createNote(ports, body))),
     )
-    .get('/', async () => ({ notes: (await listNotes(ports)).map(answer) }))
-    .get('/:id', { params: noteParams }, async ({ params }) => {
-      const note = await getNote(ports, params.id)
-      return 'error' in note ? problem(404, note.error, 'Note not found') : answer(note)
-    })
+    .get('/notes', { response: { 200: noteList, ...guardedProblems } }, async () => ({
+      notes: (await listNotes(ports)).map(answer),
+    }))
+    .get(
+      '/notes/events',
+      { response: { 200: noteEvents, ...guardedProblems } },
+      async function* ({ request, server }) {
+        // Bun closes a connection that is quiet for 10 s.
+        server?.timeout(request, 0)
+        const subscription = ports.feed.subscribe(request.signal)
+        try {
+          // Elysia sends no headers before the first frame: this one says the stream is subscribed.
+          yield sse({ event: 'ready' as const, data: {} })
+          for await (const created of subscription.notes) {
+            yield sse({ event: 'note' as const, data: answer(created) })
+          }
+        } finally {
+          subscription.close()
+        }
+      },
+    )
+    .get(
+      '/notes/:id',
+      {
+        params: noteParams,
+        response: { 200: note, 404: Problem, 422: Problem, ...guardedProblems },
+      },
+      async ({ params }) => {
+        const found = await getNote(ports, params.id)
+        return 'error' in found
+          ? problem(404, found.error, 'Not Found', 'No note has this id.')
+          : answer(found)
+      },
+    )
 }

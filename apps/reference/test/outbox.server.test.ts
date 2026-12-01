@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url'
 import { postgresNotes } from '../src/adapters/postgres-notes.ts'
 import { postgresOutbox } from '../src/adapters/postgres-outbox.ts'
 import { DELIVERY_QUEUE } from '../src/app/delivery.ts'
+import { createNoteFeed } from '../src/app/note-feed.ts'
 import { createNote, NOTE_CREATED_MESSAGE } from '../src/app/notes.ts'
 import { compose } from '../src/compose.ts'
 import { createDb, dbTransactions, type DbClient, type DbTx } from '../src/db/client.ts'
@@ -48,6 +49,7 @@ const ports = (queue: Jobs<DbTx> = jobs) => ({
   jobs: queue,
   clock: systemClock,
   ids: systemIds,
+  feed: createNoteFeed(),
 })
 
 async function counts() {
@@ -144,7 +146,29 @@ test('the drain lets the running delivery finish before it closes the pool', asy
   expect(lines).toEqual([])
   // Delivered: the mark was written, so the pool was still open when the handler ended.
   expect((await rows())[0]).toMatchObject({ status: 'delivered', attempts: 1 })
-  expect(composed.release.map((step) => step.name)).toEqual(['jobs', 'database'])
+  expect(composed.release.map((step) => step.name)).toEqual(['retention', 'jobs', 'database'])
+}, 30_000)
+
+test('compose starts the schedule only when asked and ends the streams before the listener', async () => {
+  const required = { DATABASE_URL: cluster.url, API_TOKENS: `ci:${'a'.repeat(32)}` }
+  for (const [days, line] of [
+    [undefined, /^retention is off: /],
+    ['30', /^retention: scheduled, next run /],
+  ] as const) {
+    const lines: string[] = []
+    const composed = await compose(parseEnv({ ...required, NOTE_RETENTION_DAYS: days }), {
+      health: createLifecycle({ version: 'abc', process: { on: () => {} } }).health,
+      report: () => {},
+      log: (text) => lines.push(text),
+    })
+    lines.length = 0
+    composed.start()
+    expect(lines).toEqual([expect.stringMatching(line)])
+    const { notes } = composed.deps.notes.feed.subscribe(new AbortController().signal)
+    for (const step of composed.beforeStop) await step.run()
+    expect(await Array.fromAsync(notes)).toEqual([])
+    for (const step of composed.release) await step.run()
+  }
 }, 30_000)
 
 function worker(mode: 'hang' | 'ok') {

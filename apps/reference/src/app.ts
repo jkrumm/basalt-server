@@ -4,37 +4,31 @@ import { Elysia } from 'elysia'
 import type { NotePorts } from './app/notes.ts'
 import type { NamedToken } from './app/tokens.ts'
 import { bearer } from './http/bearer.ts'
+import { healthRoutes } from './http/health.ts'
 import { noteRoutes } from './http/notes.ts'
-import { problem } from './http/problem.ts'
+import { openApiRoutes } from './http/openapi.ts'
+import { errorProblem } from './http/problem.ts'
 
 export type AppDeps<Tx> = {
   readonly health: Health
   readonly tokens: readonly NamedToken[]
   readonly notes: NotePorts<Tx>
   /** where an unexpected error is told; the answer says nothing about it */
-  report(error: unknown): void
+  readonly report: (error: unknown) => void
 }
 
 /** The only paths that need no token; each is compared whole. */
 export const PUBLIC_PATHS = ['/health'] as const
 
-function isClientError(error: unknown): boolean {
-  if (typeof error !== 'object' || error === null || !('status' in error)) return false
-  return typeof error.status === 'number' && error.status < 500
+export function createApp<Tx>(deps: AppDeps<Tx>) {
+  const app = new Elysia()
+    // Every error answers one shape; Elysia's own would name the message and the schema outside production.
+    .onError(({ error }) => errorProblem(error, deps.report))
+    .use(bearer({ tokens: deps.tokens, publicPaths: PUBLIC_PATHS }))
+    .use(healthRoutes(deps.health))
+    .use(noteRoutes(deps.notes))
+  return app.use(openApiRoutes(() => app))
 }
 
-export function createApp<Tx>(deps: AppDeps<Tx>) {
-  return (
-    new Elysia()
-      // Elysia's own 500 names the error's message unless NODE_ENV says production.
-      .onError(({ error }) => {
-        // A refused request keeps Elysia's own problem document.
-        if (isClientError(error)) return undefined
-        deps.report(error)
-        return problem(500, 'internal_server_error', 'Internal Server Error')
-      })
-      .use(bearer({ tokens: deps.tokens, publicPaths: PUBLIC_PATHS }))
-      .get('/health', () => deps.health.response())
-      .use(noteRoutes(deps.notes))
-  )
-}
+/** What a same-repo TypeScript caller builds its Eden client from. */
+export type App = ReturnType<typeof createApp<unknown>>

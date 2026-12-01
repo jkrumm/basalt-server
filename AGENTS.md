@@ -17,8 +17,9 @@ published. The reference app is deployed (below).
 
 | Command | What |
 |-|-|
-| `make check` | the whole gate: frozen install, format, lint, types, pin compare, public scan, tests with coverage, pack test, fragment gate, changie fragment parse |
+| `make check` | the whole gate: frozen install, format, lint, types, pin compare, public scan, openapi.json compare, tests with coverage, pack test, fragment gate, changie fragment parse |
 | `make fmt` | format every file |
+| `make spec` | rewrite `apps/reference/openapi.json` from the routes; `make check` fails while it differs |
 | `make image` | build the reference app's Docker image and start it once; CI runs it after `check` |
 | `make test` | `bun test` with coverage; JUnit into `$FACTORY_JUNIT_DIR` when it is set |
 | `make pack-test` | pack both packages, install the tarballs outside the workspace, import every `exports` subpath |
@@ -42,10 +43,13 @@ It is a dev-host command: no part of `make check` or CI, and a gate that needs a
   Its fixtures in `packages/server/test/oxlint/` also run in the pack test.
 - A package ships TypeScript source from `src`; its tests sit in `test/`, outside `files`. The config files of
   `basalt-config` sit at its package root, because oxlint reads paths and ignores `exports` (`docs/spikes/s3.md`).
-- `apps/reference/README.md` is the map of the server's layout, its sources and its four test shapes. A test that starts
+- `apps/reference/README.md` is the map of the server's layout, its sources and its test shapes. A test that starts
   a database or a process of the server is named `*.server.test.ts`; the database comes from `basalt-server/test`, which
   needs the PostgreSQL 16+ server binaries and starts its own cluster (`packages/server/AGENTS.md`, "Test kit").
-- In the reference app Elysia is imported only in `app.ts` and `http/`, only `index.ts` reads `process.env`, and a
+- A reference app route takes Elysia `t` schemas, one response schema per status it answers, and answers errors as
+  problem documents (`http/problem.ts`); a changed route goes into the same commit as `make spec`. Eden is imported
+  in tests only, croner only in `jobs/`.
+- In the reference app Elysia and its plugins are imported only in `app.ts` and `http/` (and their tests), only `index.ts` reads `process.env`, and a
   dependency is a port with its fake in `ports/fakes.ts`: no mocking calls. pg-boss is imported only in
   `adapters/pgboss-jobs.ts`; a change to the `Jobs` port goes into `test/support/jobs-contract.ts`, which the fake
   and the adapter both run. Tests never reach a real mail gateway.

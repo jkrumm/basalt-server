@@ -93,6 +93,8 @@ test.each([
   ['an empty body', '{"body":""}'],
   ['a body over the limit', JSON.stringify({ body: 'x'.repeat(2001) })],
   ['a NUL character', JSON.stringify({ body: 'a\u0000b' })],
+  // One grapheme to `maxLength`, 2002 code points to store.
+  ['one grapheme of too many code points', JSON.stringify({ body: `e${'\u0301'.repeat(2001)}` })],
 ])('refuses %s with 422', async (_name, body) => {
   const { call } = setup()
   const response = await call('/notes', { body })
@@ -112,10 +114,42 @@ test('an unknown note is a 404 problem, a malformed id a 422', async () => {
   expect(missing.headers.get('content-type')).toBe('application/problem+json')
   expect([missing.status, await missing.json()]).toEqual([
     404,
-    { type: 'note_not_found', code: 'note_not_found', title: 'Note not found', status: 404 },
+    { type: 'note_not_found', title: 'Not Found', status: 404, detail: 'No note has this id.' },
   ])
   expect((await call('/notes/nope')).status).toBe(422)
-  expect((await call('/nothing')).status).toBe(404)
+  expect(await (await call('/nothing')).json()).toMatchObject({ type: 'not_found', status: 404 })
+})
+
+test.each([
+  ['a body that does not match', '{"body":1}', 422, 'validation', 'Unprocessable Content'],
+  ['a body that is no JSON', '{', 400, 'bad_request', 'Bad Request'],
+])(
+  'answers %s with exactly type, title, status and detail',
+  async (_name, body, status, type, title) => {
+    const { call, reported } = setup()
+    const response = await call('/notes', { body })
+    expect([response.status, response.headers.get('content-type')]).toEqual([
+      status,
+      'application/problem+json',
+    ])
+    const detail =
+      status === 422
+        ? 'The request body does not match its schema.'
+        : 'The request could not be read.'
+    // Nothing of the schema or the input, with or without NODE_ENV=production.
+    expect(await response.json()).toEqual({ type, title, status, detail })
+    expect(reported).toEqual([])
+  },
+)
+
+test('a degraded health report keeps its reasons', async () => {
+  const { deps, call } = setup()
+  deps.health.setReason('queue', 'queue_stalled')
+  const response = await call('/health', { as: null })
+  expect([response.status, await response.json()]).toEqual([
+    200,
+    { status: 'degraded', version: 'abc', reasons: ['queue_stalled'] },
+  ])
 })
 
 test('an unexpected error is reported and answers a bare 500', async () => {
@@ -127,9 +161,20 @@ test('an unexpected error is reported and answers a bare 500', async () => {
   expect(response.status).toBe(500)
   expect(await response.json()).toEqual({
     type: 'internal_server_error',
-    code: 'internal_server_error',
     title: 'Internal Server Error',
     status: 500,
+    detail: 'The server could not complete the request.',
   })
   expect(reported).toEqual([failure])
+})
+
+test('an answer that breaks its response schema is a bare 500', async () => {
+  const stored = { id: 'not-a-uuid', body: 'secret detail', createdAt: new Date(0) }
+  const { call, reported } = setup({
+    notes: { ...fakeNotePorts(), notes: { ...memoryNotes(), list: async () => [stored] } },
+  })
+  const response = await call('/notes')
+  expect(response.status).toBe(500)
+  expect(await response.text()).not.toContain('secret')
+  expect(reported).toHaveLength(1)
 })

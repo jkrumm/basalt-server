@@ -17,6 +17,16 @@ test('defaults to loopback, dev and an unknown version', () => {
   })
 })
 
+test('retention is off unless a whole number of days is set', () => {
+  expect(parseEnv(required).noteRetentionDays).toBeUndefined()
+  expect(parseEnv({ ...required, NOTE_RETENTION_DAYS: '30' }).noteRetentionDays).toBe(30)
+  for (const days of ['0', '1.5', 'week']) {
+    expect(() => parseEnv({ ...required, NOTE_RETENTION_DAYS: days })).toThrow(
+      /^NOTE_RETENTION_DAYS: /,
+    )
+  }
+})
+
 test('the gateway is a URL with its token, or nothing', () => {
   expect(parseEnv(required).gateway).toBeUndefined()
   expect(parseEnv({ ...required, EMAIL_GATEWAY_TOKEN: 'unused' }).gateway).toBeUndefined()

@@ -1,6 +1,6 @@
 # Reference server
 
-A small notes server on Elysia 2, Postgres and Drizzle: the first consumer of both packages. A part is
+A small notes server on Elysia 2, Postgres and Drizzle, with an event stream and a nightly job: the first consumer of both packages. A part is
 written here first, by hand, before a package takes it. It is private and nothing publishes it.
 
 ## Run it
@@ -27,19 +27,48 @@ bun src/index.ts
 | `OTEL_EXPORTER_OTLP_ENDPOINT` | unset | OTLP base URL, for example `https://otel.example.com`; unset sends nothing |
 | `OTEL_EXPORTER_OTLP_HEADERS` | unset | `name=value` pairs separated by commas, values percent-encoded, sent with every export |
 
-Set `NODE_ENV=production` beside `APP_ENV=prod`: Elysia reads it to leave schema details out of a 422.
+| `NOTE_RETENTION_DAYS` | unset | notes older than this are deleted nightly at 03:00 Europe/Berlin; unset, every note is kept |
+
+Set `NODE_ENV=production` beside `APP_ENV=prod`: Elysia reads it to keep internals out of its own answers.
 
 | Route | Token | Answer |
 |-|-|-|
 | `GET /health` | no | `{status, version, reasons}`, 503 `draining` |
-| `POST /notes` | yes | 201, the note; `body` is 1 to 2000 characters |
+| `POST /notes` | yes | 201, the note; `body` is JSON, 1 to 2000 characters |
 | `GET /notes` | yes | the newest 100 |
 | `GET /notes/:id` | yes | the note, or a 404 problem document |
+| `GET /notes/events` | yes | an event stream: `ready`, then one `note` frame per new note |
+| `GET /openapi.json` | yes | the OpenAPI 3.1 document of the routes above |
 
-Boot is environment, telemetry, migration, composition, listen; a failed step prints one line and exits 1. SIGTERM and
-SIGINT turn `/health` to 503, stop the listener, stop the job worker, close the pool and exit 0; after 20 s the
-process exits 1 and names the step that hung. All of that is `basalt-server/lifecycle`. The listener stays open while
-requests are in flight, at most 5 s, so a probe reads the 503 instead of a refused connection.
+## Contract
+
+- A route declares Elysia `t` schemas for what it takes and for every status it answers. Zod stays for the
+  environment and rows.
+- Every error is an RFC 9457 problem document, `application/problem+json` with `type`, `title`, `status` and
+  `detail`. None carries schema internals, input or an error message.
+- `openapi.json` in this folder is what `GET /openapi.json` answers. `make spec` rewrites it, and `make check`
+  fails when it differs from the routes. Callers in other languages read this file; TypeScript in this repository
+  uses Eden on the type `App`, imported in tests only.
+- The document comes from `@elysia/openapi`'s generator, as Elysia 2's core makes none. The plugin is not
+  mounted, so no documentation page is served.
+
+## Event stream
+
+`GET /notes/events` stays open until the client leaves or the server drains, and drops a client that is 100
+notes behind. Nothing is replayed: a client that reconnects reads `GET /notes`. The feed lives in the process,
+so a second replica would announce only its own notes.
+
+`test/stream.test.ts` is what a new Elysia 2 candidate has to pass before a server with such a route moves to
+it. Two things it holds that Elysia does not do alone: `server.timeout(request, 0)`, or Bun cuts a stream that
+is quiet for 10 s, and a first `ready` frame, because headers are sent with the first one. On 2.0.0-rc.5 the
+response schema of a stream describes the whole frame (one for the data alone strips it), and the schema is
+typed as the stream (`t.Unsafe`) so that Eden reads it as one.
+
+Boot is environment, telemetry, migration, composition, listen, schedules; a failed step prints one line and exits
+1. SIGTERM and SIGINT turn `/health` to 503, end the event streams, stop the listener, stop the scheduled job and
+the job worker, close the pool, flush telemetry and exit 0; after 20 s the process exits 1 and names the step that
+hung. All of that is `basalt-server/lifecycle`. The listener stays open while requests are in flight, at most 5 s,
+so a probe reads the 503 instead of a refused connection.
 
 ## Outbox
 
@@ -53,6 +82,13 @@ The row owns that schedule. The job queue (pg-boss, tables in schema `reference`
 handler threw (a minute later) or its process died (about 75 s later). A job nobody has worked is deleted after
 a year; its row stays pending. A queue keeps the settings it was created with.
 
+## Schedules
+
+`src/jobs/` holds croner jobs, for work that may miss a run while the process is down; work that must survive a
+restart goes through the `Jobs` port. A job takes a time zone, is started after the listener and stopped in the
+drain. `protect` covers only the runs croner's own timer starts, not `trigger()`, so a job also keeps its own
+single run.
+
 ## Layout and where each part came from
 
 | Path | What | Taken from |
@@ -61,11 +97,14 @@ a year; its row stays pending. A queue keeps the settings it was created with.
 | `src/env.ts` | the environment, parsed with Zod | free-planning-poker `apps/api/src/env.ts` |
 | `src/telemetry.ts` | this app's call of `basalt-server/telemetry`; `compose.ts` takes `metrics` from it for the counter `outbox.attempts` | the package |
 | `src/compose.ts` | composition: adapters, and what to release | free-planning-poker `apps/api/src/app/compose.ts` |
-| `src/app.ts` | `createApp(deps)`: error answer, guard, routes | iris `server/src/app.ts` |
+| `src/app.ts` | `createApp(deps)`: error answer, guard, routes, the type `App` | iris `server/src/app.ts` |
 | `src/http/` | one route factory per resource, its schemas beside it; the only other place Elysia is imported | iris `server/src/http/` |
 | `src/http/bearer.ts`, `src/app/tokens.ts` | the bearer guard | argo `apps/api/src/lib/auth-guard.ts` |
 | `src/app/` | use cases over ports; no `status()` | iris |
 | `src/listener.ts` | the listener's drain step | software-factory `apps/server/src/shutdown.ts` |
+| `src/app/note-feed.ts` | new notes, told to the open streams | written here |
+| `src/jobs/` | croner jobs | written here |
+| `src/http/openapi.ts` | the OpenAPI document and its route | written here |
 | `src/ports/` | one interface per dependency, fakes in `fakes.ts` | iris `server/src/ports/` |
 | `src/adapters/` | the ports on Postgres, pg-boss and HTTP | iris `server/src/adapters/` |
 | `src/app/delivery.ts` | the outbox, its delivery job and the backoff ladder | the ladder from email-gateway `src/db/jobs.ts` |
@@ -87,7 +126,8 @@ A port with behaviour of its own has one contract suite that the fake and the ad
 | Shape | File | Runs on |
 |-|-|-|
 | Unit | `test/notes.test.ts` and its neighbours | plain functions, time through a port |
-| Route | `test/app.test.ts` | `createApp` on fakes, through `handle` |
+| Route | `test/app.test.ts`, `test/eden.test.ts` | `createApp` on fakes, through `handle` or Eden |
+| Stream | `test/stream.test.ts` | `createApp` on fakes behind a real listener |
 | Store | `test/*.server.test.ts` | a database of the run's private cluster |
 | Process smoke | `test/smoke.server.test.ts` | the entry file as a process, on a test database |
 

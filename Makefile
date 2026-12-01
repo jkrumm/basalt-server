@@ -1,5 +1,5 @@
 .DEFAULT_GOAL := help
-.PHONY: help check fmt test pack-test consumer-check check-fragment image bun-version deploy verify version logs
+.PHONY: help check fmt spec test pack-test consumer-check check-fragment image bun-version deploy verify version logs
 
 # A step prints its name, and on failure the step that failed, then stops the target.
 step = echo "==> $(1)"; $(2) || { echo "==> FAILED: $(1)"; exit 1; }
@@ -22,6 +22,7 @@ check: ## The whole gate; CI runs it, then `make image`
 	@$(call step,types (tsc),bunx --no-install tsc -p tsconfig.json)
 	@$(call step,pin compare,bun packages/basalt-config/src/pins.ts package.json)
 	@$(call step,public scan,bun scripts/public-scan.ts)
+	@$(call step,openapi.json (make spec),bun scripts/openapi.ts)
 	@$(call step,tests (bun test with coverage),$(call slot,test) $(MAKE) --no-print-directory test)
 	@$(call step,pack test,$(MAKE) --no-print-directory pack-test)
 	@$(call step,fragment gate,$(MAKE) --no-print-directory check-fragment)
@@ -30,6 +31,9 @@ check: ## The whole gate; CI runs it, then `make image`
 
 fmt: ## Format every file in place
 	@bunx --no-install oxfmt
+
+spec: ## Rewrite apps/reference/openapi.json from the routes
+	@bun scripts/openapi.ts --write
 
 test: ## bun test with coverage
 	@bun test $(JUNIT)
