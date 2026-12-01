@@ -14,7 +14,7 @@ Status: skeleton. Each package exports a placeholder, `apps/reference` has no co
 
 | Command | What |
 |-|-|
-| `make check` | the whole gate: frozen install, format, lint, types, tests with coverage, pack test, fragment gate |
+| `make check` | the whole gate: frozen install, format, lint, types, tests with coverage, pack test, fragment gate, changie fragment parse |
 | `make fmt` | format every file |
 | `make test` | `bun test` with coverage; JUnit into `$FACTORY_JUNIT_DIR` when it is set |
 | `make pack-test` | pack both packages, install the tarballs outside the workspace, import every `exports` subpath |

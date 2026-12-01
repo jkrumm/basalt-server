@@ -23,6 +23,7 @@ check: ## The whole gate; CI runs this one command
 	@$(call step,tests (bun test with coverage),$(call slot,test) $(MAKE) --no-print-directory test)
 	@$(call step,pack test,$(MAKE) --no-print-directory pack-test)
 	@$(call step,fragment gate,$(MAKE) --no-print-directory check-fragment)
+	@$(call step,changie fragments parse,bunx --no-install changie batch 999.0.0 --dry-run >/dev/null)
 	@echo "==> check passed"
 
 fmt: ## Format every file in place
