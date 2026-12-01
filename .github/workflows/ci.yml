@@ -15,17 +15,10 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  # The reusable workflow, called by its own repo. Public repo: the default hosted runner.
   ci:
-    # Public repo: hosted runners only.
-    runs-on: ubuntu-24.04
-    timeout-minutes: 5
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          # The fragment gate compares the branch with origin/master; a shallow clone would skip it.
-          fetch-depth: 0
-          persist-credentials: false
-      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
-        with:
-          bun-version-file: package.json
-      - run: make check
+    uses: ./.github/workflows/check.yml
+    with:
+      # The fragment gate compares the branch with origin/master; a shallow clone would skip it.
+      fetch-depth: 0
+      timeout-minutes: 5

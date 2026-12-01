@@ -26,7 +26,7 @@ Status: skeleton. Each package exports a placeholder, `apps/reference` has no co
 - A new subpath goes into `exports` and must be covered by `files`; the pack test fails otherwise, and refuses a `*` pattern.
 - `tsconfig.base.json` holds the compiler flags and the root `tsconfig.json` extends it: a new source folder goes into its `include`.
 - The coverage floor in `bunfig.toml` is per file and only rises. Keep the `text` reporter: with `lcov` alone Bun does not enforce it.
-- `ci` is the one CI job. It checks out the full history, because the fragment gate needs `origin/master`.
+- `.github/workflows/check.yml` is the reusable workflow other repos call, and `ci` is its own caller, with the full history the fragment gate needs.
 
 ## Release notes
 
