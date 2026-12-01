@@ -1,5 +1,6 @@
 /** The notes resource and its event stream. Route schemas are Elysia's `t`. */
-import { Elysia, sse, t } from 'elysia'
+import { sseResponse } from 'basalt-server/elysia'
+import { Elysia, t } from 'elysia'
 import type { Static } from 'typebox'
 import { createNote, getNote, listNotes, NOTE_BODY_MAX, type NotePorts } from '../app/notes.ts'
 import type { Note } from '../ports/notes.ts'
@@ -68,19 +69,24 @@ export function noteRoutes<Tx>(ports: NotePorts<Tx>) {
     .get(
       '/notes/events',
       { response: { 200: noteEvents, ...guardedProblems } },
-      async function* ({ request, server }) {
+      ({ request, server }) => {
         // Bun closes a connection that is quiet for 10 s.
         server?.timeout(request, 0)
-        const subscription = ports.feed.subscribe(request.signal)
-        try {
-          // Elysia sends no headers before the first frame: this one says the stream is subscribed.
-          yield sse({ event: 'ready' as const, data: {} })
-          for await (const created of subscription.notes) {
-            yield sse({ event: 'note' as const, data: answer(created) })
-          }
-        } finally {
-          subscription.close()
-        }
+        return sseResponse(
+          async function* (signal) {
+            const subscription = ports.feed.subscribe(signal)
+            try {
+              // The first frame says the stream is subscribed.
+              yield { event: 'ready', data: {} }
+              for await (const created of subscription.notes) {
+                yield { event: 'note', data: answer(created) }
+              }
+            } finally {
+              subscription.close()
+            }
+          },
+          { signal: request.signal },
+        )
       },
     )
     .get(

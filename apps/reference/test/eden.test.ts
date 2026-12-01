@@ -2,12 +2,12 @@
  * A same-repo TypeScript caller: Eden infers every call from the app's type, so `tsc` is half of this
  * test. Eden is imported in tests only.
  */
+import { parseTokens } from 'basalt-server/elysia'
 import { createHealth } from 'basalt-server/lifecycle'
 import { expect, test } from 'bun:test'
 import { treaty } from '@elysia/eden'
 import { createApp, type App } from '../src/app.ts'
 import { createNote } from '../src/app/notes.ts'
-import { parseTokens } from '../src/app/tokens.ts'
 import { fakeNotePorts } from './support/ports.ts'
 
 const token = 'a'.repeat(32)

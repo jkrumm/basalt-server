@@ -48,12 +48,14 @@ Set `NODE_ENV=production` beside `APP_ENV=prod`: Elysia reads it to keep interna
 - `openapi.json` in this folder is what `GET /openapi.json` answers. `make spec` rewrites it, and `make check`
   fails when it differs from the routes. Callers in other languages read this file; TypeScript in this repository
   uses Eden on the type `App`, imported in tests only.
-- The document comes from `@elysia/openapi`'s generator, as Elysia 2's core makes none. The plugin is not
-  mounted, so no documentation page is served.
+- The document comes from `@elysia/openapi`'s generator, as Elysia 2's core makes none, through `checkContract` of
+  `basalt-server/elysia`, which also fails a route with no 2xx schema and an error answer that is no problem
+  document (`GET /health` 503 is the one listed exception). The plugin is not mounted, so no documentation page
+  is served.
 
 ## Event stream
 
-`GET /notes/events` stays open until the client leaves or the server drains, and drops a client that is 100
+`GET /notes/events` is `sseResponse` of `basalt-server/elysia` over the feed; it stays open until the client leaves or the server drains, and drops a client that is 100
 notes behind. Nothing is replayed: a client that reconnects reads `GET /notes`. The feed lives in the process,
 so a second replica would announce only its own notes.
 
@@ -98,12 +100,12 @@ single run.
 | `src/compose.ts` | composition: adapters, and what to release | free-planning-poker `apps/api/src/app/compose.ts` |
 | `src/app.ts` | `createApp(deps)`: error answer, guard, routes, the type `App` | iris `server/src/app.ts` |
 | `src/http/` | one route factory per resource, its schemas beside it; the only other place Elysia is imported | iris `server/src/http/` |
-| `src/http/bearer.ts`, `src/app/tokens.ts` | the bearer guard | argo `apps/api/src/lib/auth-guard.ts` |
+| `src/app.ts`, `src/env.ts` | the bearer guard, the request span and the token parser come from `basalt-server/elysia` | argo `apps/api/src/lib/auth-guard.ts`; spike S1 |
 | `src/app/` | use cases over ports; no `status()` | iris |
 | `src/listener.ts` | the listener's drain step | software-factory `apps/server/src/shutdown.ts` |
 | `src/app/note-feed.ts` | new notes, told to the open streams | written here |
 | `src/jobs/` | croner jobs | written here |
-| `src/http/openapi.ts` | the OpenAPI document and its route | written here |
+| `src/http/openapi.ts` | the document's route and what the contract check is told about this app | written here |
 | `src/ports/` | one interface per dependency, fakes in `fakes.ts` | iris `server/src/ports/` |
 | `src/adapters/` | the ports on Postgres, pg-boss and HTTP | iris `server/src/adapters/` |
 | `src/app/delivery.ts` | the outbox, its delivery job and the backoff ladder | the ladder from email-gateway `src/db/jobs.ts` |

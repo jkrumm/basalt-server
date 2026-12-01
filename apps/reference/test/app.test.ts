@@ -1,8 +1,8 @@
 /** The route shape: the whole app on fakes, through `handle`. No port, no database. */
+import { parseTokens } from 'basalt-server/elysia'
 import { createHealth } from 'basalt-server/lifecycle'
 import { expect, test } from 'bun:test'
 import { createApp, type AppDeps } from '../src/app.ts'
-import { parseTokens } from '../src/app/tokens.ts'
 import { memoryNotes, type MemoryTx } from '../src/ports/fakes.ts'
 import { fakeNotePorts } from './support/ports.ts'
 

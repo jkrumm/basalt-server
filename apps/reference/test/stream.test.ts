@@ -2,6 +2,7 @@
  * The event stream through a real listener. A server with such a route moves to a new Elysia candidate
  * only when this file passes on it.
  */
+import { parseTokens } from 'basalt-server/elysia'
 import { createHealth } from 'basalt-server/lifecycle'
 import { until } from 'basalt-server/test'
 import { afterEach, expect, test } from 'bun:test'
@@ -9,7 +10,6 @@ import { sse } from 'elysia'
 import { createApp } from '../src/app.ts'
 import { NOTE_FEED_BACKLOG } from '../src/app/note-feed.ts'
 import { createNote } from '../src/app/notes.ts'
-import { parseTokens } from '../src/app/tokens.ts'
 import { fakeNotePorts } from './support/ports.ts'
 import { frames } from './support/sse.ts'
 

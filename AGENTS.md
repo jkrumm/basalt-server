@@ -10,7 +10,7 @@ One public repo for two npm packages and the app that proves them:
 
 Status: `basalt-config` holds the base and releases with `make release`. `apps/reference` is a notes server on Elysia 2 and
 Postgres with an outbox and a delivery job, the pattern the packages will be cut from. `basalt-server` exports
-`./lifecycle`, `./telemetry`, `./test` and `./oxlint.json`; its root export is still a placeholder, and it is `private` until its
+`./elysia`, `./lifecycle`, `./telemetry`, `./test`, `./versions.json` and `./oxlint.json`; its root export is still a placeholder, and it is `private` until its
 first release. The reference app is deployed (below).
 
 ## Commands
@@ -49,7 +49,9 @@ It is a dev-host command: no part of `make check` or CI, and a gate that needs a
   a database or a process of the server is named `*.server.test.ts`; the database comes from `basalt-server/test`, which
   needs the PostgreSQL 16+ server binaries and starts its own cluster (`packages/server/AGENTS.md`, "Test kit").
 - A reference app route takes Elysia `t` schemas, one response schema per status it answers, and answers errors as
-  problem documents (`http/problem.ts`); a changed route goes into the same commit as `make spec`. Eden is imported
+  problem documents (`http/problem.ts`); a changed route goes into the same commit as `make spec`.
+  `packages/server/versions.json` names the one Elysia release (and `@elysia/*` release) the peers, the dev pins and the
+  reference app take; a test holds them equal, so a candidate moves in one commit. Eden is imported
   in tests only, croner only in `jobs/`.
 - In the reference app Elysia and its plugins are imported only in `app.ts` and `http/` (and their tests), only `index.ts` reads `process.env`, and a
   dependency is a port with its fake in `ports/fakes.ts`: no mocking calls. pg-boss is imported only in
