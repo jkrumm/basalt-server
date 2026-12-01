@@ -5,5 +5,5 @@
     "correctness": "error",
     "suspicious": "error"
   },
-  "ignorePatterns": ["node_modules", "dist", "coverage", ".claude/**"]
+  "ignorePatterns": ["node_modules", "dist", "coverage", ".claude/**", "docs/spikes/**"]
 }

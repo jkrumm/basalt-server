@@ -1,0 +1,14 @@
+{
+  "name": "basalt-config",
+  "version": "1.0.0",
+  "private": false,
+  "license": "MIT",
+  "exports": {
+    "./oxlint.json": "./oxlint.json",
+    "./oxfmt.json": "./oxfmt.json"
+  },
+  "files": [
+    "oxlint.json",
+    "oxfmt.json"
+  ]
+}
