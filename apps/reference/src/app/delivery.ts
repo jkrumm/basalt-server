@@ -79,8 +79,7 @@ export async function deliver<Tx>(ports: DeliveryPorts<Tx>, data: unknown): Prom
 
   const result = await ports.gateway.post({ id: row.id, path: row.path, body: row.body })
   if (result.ok) {
-    await ports.outbox.markDelivered(row.id, ports.clock.now())
-    ports.count('delivered')
+    if (await ports.outbox.markDelivered(row.id, ports.clock.now())) ports.count('delivered')
     return
   }
 

@@ -57,8 +57,9 @@ export function memoryOutbox(): OutboxStore<MemoryTx> & { rows(): readonly Outbo
     },
     async markDelivered(id, at) {
       const row = rows.get(id)
-      if (row?.status !== 'pending') return
+      if (row?.status !== 'pending') return false
       rows.set(id, { ...row, status: 'delivered', attempts: row.attempts + 1, deliveredAt: at })
+      return true
     },
     async recordFailure(tx, id, failure) {
       const row = rows.get(id)

@@ -5,6 +5,9 @@ import {
   logs,
   metrics,
   propagation,
+  SeverityNumber,
+  SpanKind,
+  SpanStatusCode,
   startTelemetry,
   trace,
   type Telemetry,
@@ -81,8 +84,10 @@ test("a server's own span, metric and log leave through what the package exports
   })
   servers.push(server)
   const started = start({ endpoint: server.url.href })
-  tracer.startSpan('server.span').end()
-  logger.emit({ body: 'server.log' })
+  const span = tracer.startSpan('server.span', { kind: SpanKind.SERVER })
+  span.setStatus({ code: SpanStatusCode.ERROR })
+  span.end()
+  logger.emit({ severityNumber: SeverityNumber.WARN, body: 'server.log' })
   metrics.getMeter('server').createCounter('server.count').add(1)
   tooEarly.add(1)
   await started.shutdown()

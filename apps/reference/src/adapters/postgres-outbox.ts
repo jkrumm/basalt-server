@@ -13,10 +13,12 @@ export function postgresOutbox(db: Db): OutboxStore<DbTx> {
       return row
     },
     async markDelivered(id, at) {
-      await db
+      const updated = await db
         .update(outbox)
         .set({ status: 'delivered', attempts: sql`${outbox.attempts} + 1`, deliveredAt: at })
         .where(and(eq(outbox.id, id), eq(outbox.status, 'pending')))
+        .returning({ id: outbox.id })
+      return updated.length > 0
     },
     async recordFailure(tx, id, failure) {
       const updated = await tx
