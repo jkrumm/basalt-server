@@ -1,0 +1,3 @@
+kind: Added
+body: basalt-config gives a repo one oxlint base, the shared format keys, a tsconfig base and exact tool versions to extend by path, plus a pin compare that fails when an installed tool differs.
+time: 2026-12-01T19:30:35.791418+01:00

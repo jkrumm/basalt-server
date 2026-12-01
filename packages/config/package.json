@@ -4,10 +4,23 @@
   "description": "Oxlint base, format keys, tsconfig base and the tool versions they were tested with.",
   "license": "Apache-2.0",
   "files": [
+    "oxlint.json",
+    "oxfmt.json",
+    "tsconfig.base.json",
     "src"
   ],
   "type": "module",
   "exports": {
-    ".": "./src/index.ts"
+    ".": "./src/index.ts",
+    "./pins": "./src/pins.ts",
+    "./oxlint.json": "./oxlint.json",
+    "./oxfmt.json": "./oxfmt.json",
+    "./tsconfig.base.json": "./tsconfig.base.json"
+  },
+  "peerDependencies": {
+    "oxfmt": "0.80.0",
+    "oxlint": "1.95.0",
+    "oxlint-tsgolint": "7.0.2008",
+    "typescript": "7.0.2"
   }
 }

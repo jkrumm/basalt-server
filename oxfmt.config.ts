@@ -1,0 +1,14 @@
+// oxfmt has no `extends`: the shared keys are spread here (docs/spikes/s3.md).
+import base from './packages/config/oxfmt.json' with { type: 'json' }
+
+export default {
+  ...base,
+  ignorePatterns: [
+    '**/*.md',
+    '.changes/**',
+    'bun.lock',
+    'coverage/**',
+    '.claude/**',
+    'docs/spikes/**',
+  ],
+}

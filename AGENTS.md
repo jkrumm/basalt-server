@@ -8,14 +8,15 @@ One public repo for two npm packages and the app that proves them:
 | `packages/server` | `basalt-server`: telemetry bootstrap, lifecycle and health, test kit, Elysia plugins, backend lint preset |
 | `apps/reference` | the reference server, first consumer of both packages |
 
-Status: `apps/reference` is a notes server on Elysia 2 and Postgres with an outbox and a delivery job, the pattern the packages will be cut from. `basalt-server`
-exports its first part, `./telemetry`; each root export is still a placeholder, and nothing is published or deployed.
+Status: `basalt-config` holds the base and is not published yet. `apps/reference` is a notes server on Elysia 2 and Postgres
+with an outbox and a delivery job, the pattern the packages will be cut from. `basalt-server` exports its first part,
+`./telemetry`; its root export is still a placeholder, and nothing is published or deployed.
 
 ## Commands
 
 | Command | What |
 |-|-|
-| `make check` | the whole gate: frozen install, format, lint, types, tests with coverage, pack test, fragment gate, changie fragment parse |
+| `make check` | the whole gate: frozen install, format, lint, types, pin compare, public scan, tests with coverage, pack test, fragment gate, changie fragment parse |
 | `make fmt` | format every file |
 | `make image` | build the reference app's Docker image and start it once; CI runs it after `check` |
 | `make test` | `bun test` with coverage; JUnit into `$FACTORY_JUNIT_DIR` when it is set |
@@ -34,7 +35,8 @@ It is a dev-host command: no part of `make check` or CI, and a gate that needs a
 
 ## Layout
 
-- A package ships TypeScript source from `src`; its tests sit in `test/`, outside `files`.
+- A package ships TypeScript source from `src`; its tests sit in `test/`, outside `files`. The config files of
+  `basalt-config` sit at its package root, because oxlint reads paths and ignores `exports` (`docs/spikes/s3.md`).
 - `apps/reference/README.md` is the map of the server's layout, its sources and its four test shapes. Its tests need the
   Postgres server binaries (on `PATH`, under `/usr/lib/postgresql`, or `PG_BIN_DIR`) and start their own clusters. A test
   that starts a database or a server process is named `*.server.test.ts`.
@@ -46,6 +48,18 @@ It is a dev-host command: no part of `make check` or CI, and a gate that needs a
 - `tsconfig.base.json` holds the compiler flags and the root `tsconfig.json` extends it: a new source folder goes into its `include`.
 - The coverage floor in `bunfig.toml` is per file and only rises; `packages/server/AGENTS.md` says how it is measured.
 - `.github/workflows/check.yml` is the reusable workflow other repos call, and `ci` is its own caller, with the full history the fragment gate needs.
+
+## Changing the base
+
+- The base is `packages/config/{oxlint,oxfmt,tsconfig.base}.json`; the root `.oxlintrc.json`, `oxfmt.config.ts` and
+  `tsconfig.base.json` extend them by relative path and hold only what this repo adds.
+- The oxlint base takes only what backends and frontends share, nothing at warning level. A new rule goes into the
+  count table of `packages/config/README.md`; `packages/config/test/presets.test.ts` holds what a consumer receives.
+- A tool version changes in `packages/config/package.json` (`peerDependencies`), the root `devDependencies` and the
+  README together: an exact version at least seven days old (`npm view <pkg> time`) whose peer ranges agree. The pin
+  compare in `make check` fails when the first two differ.
+- The public scan (`scripts/public-scan.ts`) knows shapes only; never give it a list of names. Its tests join their
+  red values from parts, so the test file scans clean.
 
 ## Release notes
 
