@@ -7,7 +7,7 @@
 import { SQL } from 'bun'
 import { randomBytes } from 'node:crypto'
 import { existsSync } from 'node:fs'
-import { mkdir, mkdtemp, readdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
+import { lstat, mkdir, mkdtemp, readdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { freePort } from './port.ts'
 import { until } from './until.ts'
@@ -168,6 +168,12 @@ async function serves(data: string): Promise<boolean> {
   return (await run(['ps', '-ww', '-o', 'command=', '-p', pid])).output.includes(data)
 }
 
+/** Whether the path is a directory of this user: `/tmp` is everybody's, and a link is not one. */
+async function ours(path: string): Promise<boolean> {
+  const found = await lstat(path)
+  return found.isDirectory() && found.uid === process.getuid?.()
+}
+
 /**
  * Removes the clusters whose owning process is gone, which their shell did not (a reboot, a kill that
  * took both). A leaked server holds a shared memory segment, and macOS has only 32.
@@ -178,10 +184,11 @@ async function sweep(bin: string): Promise<void> {
     if (!owner || alive(Number(owner))) continue
     const dir = join(ROOT, name)
     try {
+      if (!(await ours(dir))) continue
       if (await serves(join(dir, 'data'))) await stopServer(bin, dir)
       await rm(dir, { recursive: true, force: true })
     } catch {
-      // Another user's directory, or another run's sweep was first.
+      // Another run's sweep was first.
     }
   }
 }
@@ -285,10 +292,19 @@ async function joinCluster(dir: string): Promise<number> {
   return port
 }
 
+/**
+ * The directory of the cluster of the run that `owner` is: named by the process's start time too, so
+ * that a later process with the same pid does not join what a dead run left.
+ */
+export async function runDir(owner: number): Promise<string> {
+  const started = (await run(['ps', '-o', 'lstart=', '-p', String(owner)])).output
+  return join(ROOT, `${PREFIX}${owner}-run-${started.replace(/\W/g, '')}`)
+}
+
 /** The run's one cluster: whoever makes its directory starts it, the other workers and files join. */
 async function runCluster(bin: string): Promise<{ dir: string; port: number }> {
   const owner = ownerPid()
-  const dir = join(ROOT, `${PREFIX}${owner}-run`)
+  const dir = await runDir(owner)
   const state = join(dir, 'state')
   const publish = async (text: string) => {
     await writeFile(`${state}.tmp`, text)
@@ -298,6 +314,7 @@ async function runCluster(bin: string): Promise<{ dir: string; port: number }> {
     await mkdir(dir, { mode: 0o700 })
   } catch (error) {
     if (codeOf(error) !== 'EEXIST') throw error
+    if (!(await ours(dir))) throw new Error(`${dir} is not this user's directory`, { cause: error })
     return { dir, port: await joinCluster(dir) }
   }
   try {
