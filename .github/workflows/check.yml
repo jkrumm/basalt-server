@@ -74,4 +74,5 @@ jobs:
         shell: bash
         env:
           CHECK_COMMAND: ${{ inputs.command }}
-        run: bash -eo pipefail -c "$CHECK_COMMAND"
+        # An empty command would run nothing and report a passing gate.
+        run: bash -eo pipefail -c "${CHECK_COMMAND:?the command input is empty}"
