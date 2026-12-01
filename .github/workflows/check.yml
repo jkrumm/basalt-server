@@ -76,3 +76,14 @@ jobs:
           CHECK_COMMAND: ${{ inputs.command }}
         # An empty command would run nothing and report a passing gate.
         run: bash -eo pipefail -c "${CHECK_COMMAND:?the command input is empty}"
+      # A red run keeps its report. A command that writes none uploads nothing.
+      - name: upload coverage/lcov.info
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: coverage-lcov
+          path: coverage/lcov.info
+          if-no-files-found: ignore
+          retention-days: 7
+          # A second call in one run replaces the first report instead of failing on the taken name.
+          overwrite: true

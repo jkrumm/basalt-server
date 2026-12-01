@@ -32,7 +32,7 @@ jobs: # keep the one that fits
     with: { runs-on: '"macos-26"' }
 ```
 
-All inputs are optional: `runs-on`, `timeout-minutes` (15), `bun-version` (else `packageManager`), `fetch-depth` (1), `setup` (bash before the check) and `command` (`make check`). Unless the repo is private, `runs-on` is one `ubuntu-`, `macos-` or `windows-` label as a JSON string; anything else fails on a hosted runner. This catches a mistake, not a hostile pull request, which can edit the caller.
+All inputs are optional: `runs-on`, `timeout-minutes` (15), `bun-version` (else `packageManager`), `fetch-depth` (1), `setup` (bash before the check) and `command` (`make check`). A run that leaves `coverage/lcov.info` has it uploaded as the artifact `coverage-lcov`, kept 7 days. Unless the repo is private, `runs-on` is one `ubuntu-`, `macos-` or `windows-` label as a JSON string; anything else fails on a hosted runner. This catches a mistake, not a hostile pull request, which can edit the caller.
 
 ## Develop
 
