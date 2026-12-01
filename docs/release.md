@@ -12,6 +12,8 @@ commits that ask for it and the notes. It changes no file.
 `publish.yml` and polls npm for up to an hour. It needs `gh` signed in with write access, `npm` and `jq`, and a
 finished green `ci` run on the head of master.
 
+The codes are those of `scripts/release.sh`; `make` shows a failing recipe as `Error N` and exits 2 itself.
+
 | Exit | Meaning |
 |-|-|
 | 0 | npm serves the version, or nothing is due |
@@ -66,5 +68,6 @@ guess.
   `make release` again.
 - `publish.yml` red, or `release.yml` red at its last step: the tag and the GitHub release exist, npm lacks the
   version. While master has no newer releasing commit, `make release` publishes that tag again.
-- A publish that fails because of the tagged code needs a `fix` commit. The next release carries it as a new
-  version, and the failed tag stays off npm: its notes are in its GitHub release only.
+- A publish that fails because of the tagged code needs a `fix` commit that touches `packages/<dir>` (with its
+  fragment), also when the broken file is `publish.yml` or `scripts/release-pack.sh`: no other change makes a version due. The
+  next release carries it as a new version, and the failed tag stays off npm: its notes are in its GitHub release only.
