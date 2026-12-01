@@ -1,23 +1,23 @@
 /** The process shape: the real entry file against a private cluster, from boot to exit. */
+import { freePort, startTestDatabase, until, type TestDatabase } from 'basalt-server/test'
 import { DRAIN_DEADLINE_MS } from 'basalt-server/lifecycle'
 import { afterAll, beforeAll, expect, test } from 'bun:test'
 import { fileURLToPath } from 'node:url'
 import { z } from 'zod'
-import { startPostgres, type PostgresCluster } from './support/postgres.ts'
 
 const ENTRY = fileURLToPath(new URL('../src/index.ts', import.meta.url))
 const token = 'a'.repeat(32)
 
-let cluster: PostgresCluster
+let database: TestDatabase
 const children: Bun.Subprocess[] = []
 
 beforeAll(async () => {
-  cluster = await startPostgres()
+  database = await startTestDatabase()
 }, 60_000)
 
 afterAll(async () => {
   for (const child of children) child.kill('SIGKILL')
-  await cluster?.stop()
+  await database?.stop()
 })
 
 /** Only what is listed reaches the process: no variable of the host's. */
@@ -44,15 +44,14 @@ async function listening(stream: ReadableStream<Uint8Array>) {
 }
 
 /** The first answer of `/health` that is not a 200: the drain has begun. */
-async function untilDraining(base: string): Promise<Response> {
-  const response = await fetch(`${base}/health`, { headers: { connection: 'close' } })
-  if (response.status !== 200) return response
-  await Bun.sleep(10)
-  return untilDraining(base)
-}
+const drainingAnswer = (base: string) =>
+  until(async () => {
+    const response = await fetch(`${base}/health`, { headers: { connection: 'close' } })
+    return response.status === 200 ? undefined : response
+  }, 'the drain to begin')
 
 test('boots, serves each route group and exits 0 on SIGTERM', async () => {
-  const child = start({ DATABASE_URL: cluster.url })
+  const child = start({ DATABASE_URL: database.url })
   const { base, boot } = await listening(child.stdout)
   expect(boot.split('\n').filter((line) => line.startsWith('delivery'))).toEqual([
     'delivery is off: EMAIL_GATEWAY_URL is unset, outbox rows stay pending',
@@ -86,7 +85,7 @@ test('boots, serves each route group and exits 0 on SIGTERM', async () => {
 
 // The request in flight makes the listener step slow, and the listener stays open for it.
 test('while a request in flight drains, /health answers 503, and it is answered before the exit', async () => {
-  const child = start({ DATABASE_URL: cluster.url })
+  const child = start({ DATABASE_URL: database.url })
   const base = new URL((await listening(child.stdout)).base)
   const body = JSON.stringify({ body: 'in flight' })
   let answered = ''
@@ -119,7 +118,7 @@ test('while a request in flight drains, /health answers 503, and it is answered 
   )
   await seen.promise
   child.kill('SIGTERM')
-  const draining = await untilDraining(base.origin)
+  const draining = await drainingAnswer(base.origin)
   expect([draining.status, await draining.json()]).toEqual([
     503,
     { status: 'draining', version: 'smoke', reasons: [] },
@@ -133,7 +132,7 @@ test('while a request in flight drains, /health answers 503, and it is answered 
 test('a taken port fails the listen step', async () => {
   const holder = Bun.serve({ port: 0, hostname: '127.0.0.1', fetch: () => new Response() })
   try {
-    const child = start({ DATABASE_URL: cluster.url, PORT: String(holder.port) })
+    const child = start({ DATABASE_URL: database.url, PORT: String(holder.port) })
     const [stderr, code] = await Promise.all([new Response(child.stderr).text(), child.exited])
     expect(code).not.toBe(0)
     expect(stderr).toStartWith('boot failed at "listen": ')
@@ -142,13 +141,15 @@ test('a taken port fails the listen step', async () => {
   }
 }, 60_000)
 
-test.each([
-  ['env', { DATABASE_URL: 'postgres://postgres@127.0.0.1:1/postgres', API_TOKENS: 'ci:short' }],
-  ['migrate', { DATABASE_URL: 'postgres://postgres@127.0.0.1:1/postgres' }],
+test.each<[string, Record<string, string>]>([
+  ['env', { API_TOKENS: 'ci:short' }],
+  ['migrate', {}],
 ])(
   'a failed %s step prints one line and exits non-zero',
   async (step, env) => {
-    const child = start(env)
+    // Nothing listens on a port that was free a moment ago.
+    const unreachable = `postgres://postgres@127.0.0.1:${await freePort()}/postgres`
+    const child = start({ DATABASE_URL: unreachable, ...env })
     const [stderr, code] = await Promise.all([new Response(child.stderr).text(), child.exited])
     expect(code).not.toBe(0)
     expect(stderr.trimEnd().split('\n')).toHaveLength(1)

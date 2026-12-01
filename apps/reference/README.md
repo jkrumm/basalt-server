@@ -71,7 +71,7 @@ a year; its row stays pending. A queue keeps the settings it was created with.
 | `src/app/delivery.ts` | the outbox, its delivery job and the backoff ladder | the ladder from email-gateway `src/db/jobs.ts` |
 | `src/db/client.ts` | the Drizzle client and the migration lock | free-planning-poker `apps/api/src/db/client.ts` |
 | `test/migrations.test.ts` | the drift test | free-planning-poker `apps/api/src/db/migrations.test.ts` |
-| `test/support/postgres.ts` | the private Postgres cluster | free-planning-poker `packages/test-kit/src/postgres.ts`; the binary lookup from software-factory `tests/support/pg.ts` |
+| `basalt-server/test` | the test database, `freePort`, `until`, the manual clock, the recording `fetch` | the package |
 
 No classes, no container, and nothing happens at import except in `src/index.ts` (and the worker a test spawns).
 
@@ -80,15 +80,16 @@ A port with behaviour of its own has one contract suite that the fake and the ad
 
 ## Tests
 
-`make test` at the repository root. They need the Postgres server binaries (`initdb`, `pg_ctl`): on `PATH`,
-under `/usr/lib/postgresql`, or in `PG_BIN_DIR`. Every database is a cluster the test starts and removes.
+`make test` at the repository root. The database, the clock, the recorded `fetch` and the waits come from
+`basalt-server/test`, which starts one private cluster per run and gives every test file a database of its own
+(`packages/server/AGENTS.md` says what it needs on the host).
 
 | Shape | File | Runs on |
 |-|-|-|
 | Unit | `test/notes.test.ts` and its neighbours | plain functions, time through a port |
 | Route | `test/app.test.ts` | `createApp` on fakes, through `handle` |
-| Store | `test/*.server.test.ts` | a private cluster |
-| Process smoke | `test/smoke.server.test.ts` | the entry file as a process |
+| Store | `test/*.server.test.ts` | a database of the run's private cluster |
+| Process smoke | `test/smoke.server.test.ts` | the entry file as a process, on a test database |
 
 ## Migrations
 
