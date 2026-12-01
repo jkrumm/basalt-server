@@ -3,3 +3,6 @@ dist
 coverage
 .DS_Store
 *.tgz
+# Lead worktrees nest inside the main checkout. oxlint loads each one's own .oxlintrc.json, which the root
+# ignorePatterns do not reach, and type-checks them all (over 1 GiB); it does honour this file.
+.claude/worktrees/

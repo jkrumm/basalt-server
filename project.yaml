@@ -13,4 +13,4 @@ signals:
 steps:
   test: { make: test, remote: false }
 slots: { run: 5m } # the test step ran in 4 s with the reference app (2026-12-01): 5m stops a hung run long before the 30m default
-budgets: { peak: 512MiB } # measured 2026-12-01: no process of the gate went over 215 MiB resident
+budgets: { peak: 512MiB } # a step's whole process tree, summed; 2026-12-01: `make check` peaked at 320 to 431 MiB
