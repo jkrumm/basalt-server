@@ -70,7 +70,7 @@ sent.add(1, { outcome: 'ok' })
 
 Run `oxlint --type-aware --deny-warnings`. On top of the `basalt-config` base:
 
-- Elysia (`elysia`, `@elysia/*`, `@elysiajs/*`) only in `src/app.ts` and under `src/http/`.
+- Elysia (`elysia`, `@elysia/*`, `@elysiajs/*`) only in `src/app.ts`, under `src/http/`, and in `test/` (Eden callers, `sse()` probes). The telemetry ban below still holds in `test/`.
 - No `@opentelemetry/*` import: a server records its own span, metric or log through `basalt-server/telemetry` (above), with no disable comment.
 - No `mock.module`: make the dependency a port and pass a fake.
 - `no-console`, except in the logger path `**/src/index.ts`. Another logger file gets its own override with `"no-console": "off"`.
