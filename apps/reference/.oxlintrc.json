@@ -1,4 +1,12 @@
 {
   "extends": ["./node_modules/basalt-server/oxlint.json"],
+  "overrides": [
+    {
+      "files": ["test/eden.test.ts", "test/stream.test.ts"],
+      "rules": {
+        "no-restricted-imports": ["error", { "patterns": [{ "regex": "^@opentelemetry/" }] }]
+      }
+    }
+  ],
   "ignorePatterns": ["node_modules", "dist", "coverage"]
 }
