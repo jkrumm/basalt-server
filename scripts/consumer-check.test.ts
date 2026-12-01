@@ -118,6 +118,14 @@ async function until(path: string): Promise<void> {
   while (!existsSync(path)) await Bun.sleep(20)
 }
 
+function alive(pid: number): boolean {
+  try {
+    return process.kill(pid, 0)
+  } catch {
+    return false
+  }
+}
+
 describe('consumer check', () => {
   test(
     'runs the gate of the default branch in a scratch worktree with both packages installed',
@@ -255,6 +263,24 @@ describe('consumer check', () => {
         expect(lines.at(-1)).toEndWith('; scratch worktree removed')
         expect(await state(repo)).toEqual(before)
       }
+    },
+    TIMEOUT_MS,
+  )
+
+  test(
+    'kills what the gate left running',
+    async () => {
+      const marker = join(root, 'leftover.marker')
+      const { name } = await server('leftover', {
+        Makefile: `check:\n\t@sleep 30 >/dev/null 2>&1 & echo $$! > "${marker}"\n`,
+      })
+
+      const { code } = await consumerCheck([name])
+
+      expect(code).toBe(0)
+      const pid = Number(await Bun.file(marker).text())
+      // The kill is delivered at once; reaping the orphan takes a moment.
+      while (alive(pid)) await Bun.sleep(20)
     },
     TIMEOUT_MS,
   )
