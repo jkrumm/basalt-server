@@ -89,12 +89,14 @@ async function entries(dir: string): Promise<string[]> {
 
 const versionOf = (entry: string) => Number(entry.replace(/\D/g, ''))
 
+/** Version directories as `18` or `postgresql@18`, the newest first; one without a number is last. */
+export const newestFirst = (names: string[]) =>
+  names.toSorted((a, b) => versionOf(b) - versionOf(a))
+
 /** `<parent>/<version>/bin` of every installed version, the newest first. */
 async function versionedBins(parent: string, name: RegExp): Promise<string[]> {
   const names = (await entries(parent)).filter((entry) => name.test(entry))
-  return names
-    .toSorted((a, b) => versionOf(b) - versionOf(a))
-    .map((entry) => join(parent, entry, 'bin'))
+  return newestFirst(names).map((entry) => join(parent, entry, 'bin'))
 }
 
 const holdsServer = (dir: string) =>
