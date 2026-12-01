@@ -1,3 +1,4 @@
+project: basalt-server
 kind: Changed
 body: 'The backend lint preset allows Elysia imports under `test/`, for Eden callers and `sse()` probes; the telemetry ban still holds there, so a server no longer restates it in an override for its test files.'
 time: 2026-12-01T21:00:00.000000+01:00
