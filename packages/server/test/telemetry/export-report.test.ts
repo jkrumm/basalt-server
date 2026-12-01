@@ -1,7 +1,7 @@
-import { expect, test } from 'bun:test'
+import { expect, spyOn, test } from 'bun:test'
 import { ExportResultCode } from '@opentelemetry/core'
 
-import { exportReport } from '../../src/telemetry/export-report.ts'
+import { exportReport, reportExports } from '../../src/telemetry/export-report.ts'
 
 const ok = { code: ExportResultCode.SUCCESS }
 const failed = (error?: Error) => ({ code: ExportResultCode.FAILED, ...(error ? { error } : {}) })
@@ -49,4 +49,17 @@ test('a failure without an error still gets a line', () => {
   const { lines, send } = report()
   send(failed())
   expect(lines).toEqual(['telemetry: traces export failed: unknown error'])
+})
+
+test('the SDK gets a result even when saying it throws', () => {
+  using stderr = spyOn(console, 'error').mockImplementation(() => {
+    throw new Error('stderr is closed')
+  })
+  const exporter = reportExports('logs', {
+    export: (_items: string, done: (result: ReturnType<typeof failed>) => void) => done(failed()),
+  })
+  const results: unknown[] = []
+  expect(() => exporter.export('', (result) => results.push(result))).toThrow('stderr is closed')
+  expect(results).toEqual([failed()])
+  expect(stderr).toHaveBeenCalledTimes(1)
 })
