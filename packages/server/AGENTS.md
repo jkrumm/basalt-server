@@ -102,7 +102,7 @@ await database.stop() // in afterAll
 
 - One private cluster per `bun test` run, a database and a non-superuser role per call. It is removed when the run ends.
 - `startTestCluster()` is a cluster of your own with a superuser URL: for transaction ids or snapshots, server settings, untrusted extensions, fixed role names, a restart or signalling backends.
-- Needs PostgreSQL 16 or newer: `PG_BIN_DIR`, else `initdb` on `PATH`, Homebrew or `/usr/lib/postgresql`. Without it the run fails; do not skip around it.
+- Needs PostgreSQL 16 or newer: `PG_BIN_DIR`, else the `initdb` on `PATH`, else the newest of Homebrew's or `/usr/lib/postgresql`'s. A first match of an older version fails. Without it the run fails; do not skip around it.
 - Name a test file that starts a database or a process `*.server.test.ts`.
 - `await freePort()`: free at the moment of the call. A server you start yourself does better with port 0.
 - `await until(check, label, timeoutMs = 5000)` returns the first truthy value; use it instead of a sleep.
