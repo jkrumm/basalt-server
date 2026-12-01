@@ -1,0 +1,4 @@
+project: basalt-config
+kind: Changed
+body: The oxlint base sets `typescript/no-unsafe-type-assertion`, `typescript/no-unnecessary-type-assertion`, `typescript/consistent-return` and `unicorn/consistent-function-scoping` off, and `typescript/await-thenable` off in `*.test.ts` and `*.test.tsx`; seven consumers had switched them off, each with 30 to 671 findings.
+time: 2026-12-01T21:59:31.73173+01:00

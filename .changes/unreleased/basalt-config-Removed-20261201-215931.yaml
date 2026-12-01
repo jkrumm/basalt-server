@@ -1,0 +1,4 @@
+project: basalt-config
+kind: Removed
+body: The tsconfig base no longer sets `noPropertyAccessFromIndexSignature` or `exactOptionalPropertyTypes`; a repo that wants them adds them to its own `compilerOptions`.
+time: 2026-12-01T21:59:31.969094+01:00
