@@ -8,10 +8,10 @@ import { healthRoutes } from './http/health.ts'
 import { noteRoutes } from './http/notes.ts'
 import { problem } from './http/problem.ts'
 
-export type AppDeps = {
+export type AppDeps<Tx> = {
   readonly health: Health
   readonly tokens: readonly NamedToken[]
-  readonly notes: NotePorts
+  readonly notes: NotePorts<Tx>
   /** where an unexpected error is told; the answer says nothing about it */
   report(error: unknown): void
 }
@@ -24,7 +24,7 @@ function isClientError(error: unknown): boolean {
   return typeof error.status === 'number' && error.status < 500
 }
 
-export function createApp(deps: AppDeps) {
+export function createApp<Tx>(deps: AppDeps<Tx>) {
   return (
     new Elysia()
       // Elysia's own 500 names the error's message unless NODE_ENV says production.

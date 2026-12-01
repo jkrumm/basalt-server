@@ -22,7 +22,7 @@ const answer = (note: Note) => ({
   createdAt: note.createdAt.toISOString(),
 })
 
-export function noteRoutes(ports: NotePorts) {
+export function noteRoutes<Tx>(ports: NotePorts<Tx>) {
   return new Elysia({ prefix: '/notes' })
     .post('/', { body: newNote }, async ({ body, status }) =>
       status(201, answer(await createNote(ports, body))),

@@ -2,29 +2,58 @@
  * The composition root: builds the adapters from the parsed environment and says what to release at
  * shutdown. Source: free-planning-poker, `apps/api/src/app/compose.ts`.
  */
+import { httpGateway } from './adapters/http-gateway.ts'
+import { startPgBossJobs } from './adapters/pgboss-jobs.ts'
 import { postgresNotes } from './adapters/postgres-notes.ts'
+import { postgresOutbox } from './adapters/postgres-outbox.ts'
 import type { AppDeps } from './app.ts'
+import { startDelivery } from './app/delivery.ts'
 import type { DrainStep } from './app/drain.ts'
 import { createHealth } from './app/health.ts'
-import { createDb } from './db/client.ts'
+import { createDb, dbTransactions, type DbTx } from './db/client.ts'
 import type { Env } from './env.ts'
 import { systemClock, systemIds } from './ports/clock.ts'
+import type { Gateway } from './ports/gateway.ts'
 
 export type Composed = {
-  readonly deps: AppDeps
+  readonly deps: AppDeps<DbTx>
   /** In the order to release them, after the listener has stopped. */
   readonly release: readonly DrainStep[]
 }
 
-export function compose(env: Env, report: (error: unknown) => void): Composed {
-  const database = createDb(env.databaseUrl)
+export type ComposeOptions = {
+  readonly report: (error: unknown) => void
+  readonly log: (line: string) => void
+  /** replaces the gateway the environment describes; for tests */
+  readonly gateway?: Gateway
+}
+
+/** The schema must be migrated: the job queue installs its tables into it. */
+export async function compose(env: Env, options: ComposeOptions): Promise<Composed> {
+  const database = createDb(env.databaseUrl, { max: env.databasePoolMax })
+  const jobs = await startPgBossJobs({
+    url: env.databaseUrl,
+    schema: 'reference',
+    poolMax: env.jobsPoolMax,
+    report: options.report,
+  })
+  const notes = {
+    notes: postgresNotes(database.db),
+    outbox: postgresOutbox(database.db),
+    transactions: dbTransactions(database.db),
+    jobs,
+    clock: systemClock,
+    ids: systemIds,
+  }
+  const gateway = options.gateway ?? (env.gateway && httpGateway(env.gateway))
+  if (gateway) await startDelivery({ ...notes, gateway, log: options.log })
+  else options.log('delivery is off: EMAIL_GATEWAY_URL is unset, outbox rows stay pending')
   return {
-    deps: {
-      health: createHealth(env.version),
-      tokens: env.tokens,
-      notes: { notes: postgresNotes(database.db), clock: systemClock, ids: systemIds },
-      report,
-    },
-    release: [{ name: 'database', run: database.close }],
+    deps: { health: createHealth(env.version), tokens: env.tokens, notes, report: options.report },
+    // The worker first: its running job still needs the database.
+    release: [
+      { name: 'jobs', run: () => jobs.stop() },
+      { name: 'database', run: database.close },
+    ],
   }
 }

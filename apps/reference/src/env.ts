@@ -10,9 +10,18 @@ export type Env = {
   readonly version: string
   readonly databaseUrl: string
   readonly tokens: readonly NamedToken[]
+  /** sessions of the app's own pool */
+  readonly databasePoolMax: number
+  /** sessions of the job queue's pool */
+  readonly jobsPoolMax: number
+  /** where the outbox is delivered; without it no delivery job runs and the rows stay pending */
+  readonly gateway?: { readonly url: string; readonly token: string }
 }
 
-const schema = z.object({
+/** Both pools together stay well under a role's session limit, also with two processes (spike S7). */
+const poolSize = z.coerce.number().int().min(1).max(50).default(2)
+
+const variables = z.object({
   PORT: z.coerce.number().int().min(0).max(65_535).default(3000),
   HOST: z.string().default('127.0.0.1'),
   APP_ENV: z.enum(['prod', 'dev']).default('dev'),
@@ -26,7 +35,16 @@ const schema = z.object({
       return z.NEVER
     }
   }),
+  DATABASE_POOL_MAX: poolSize,
+  JOBS_POOL_MAX: poolSize,
+  EMAIL_GATEWAY_URL: z.url({ protocol: /^https?$/ }).optional(),
+  EMAIL_GATEWAY_TOKEN: z.string().regex(/^\S+$/, 'must not contain whitespace').optional(),
 })
+
+const schema = variables.refine(
+  (env) => env.EMAIL_GATEWAY_URL === undefined || env.EMAIL_GATEWAY_TOKEN !== undefined,
+  { path: ['EMAIL_GATEWAY_TOKEN'], message: 'required when EMAIL_GATEWAY_URL is set' },
+)
 
 /** Throws one line that names every wrong variable and never quotes a value. */
 export function parseEnv(source: Readonly<Record<string, string | undefined>>): Env {
@@ -46,5 +64,10 @@ export function parseEnv(source: Readonly<Record<string, string | undefined>>): 
     version: env.GIT_SHA,
     databaseUrl: env.DATABASE_URL,
     tokens: env.API_TOKENS,
+    databasePoolMax: env.DATABASE_POOL_MAX,
+    jobsPoolMax: env.JOBS_POOL_MAX,
+    ...(env.EMAIL_GATEWAY_URL !== undefined && env.EMAIL_GATEWAY_TOKEN !== undefined
+      ? { gateway: { url: env.EMAIL_GATEWAY_URL, token: env.EMAIL_GATEWAY_TOKEN } }
+      : {}),
   }
 }

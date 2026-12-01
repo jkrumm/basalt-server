@@ -12,7 +12,26 @@ test('defaults to loopback, dev and an unknown version', () => {
     host: '127.0.0.1',
     appEnv: 'dev',
     version: 'unknown',
+    databasePoolMax: 2,
+    jobsPoolMax: 2,
   })
+})
+
+test('the gateway is a URL with its token, or nothing', () => {
+  expect(parseEnv(required).gateway).toBeUndefined()
+  expect(parseEnv({ ...required, EMAIL_GATEWAY_TOKEN: 'unused' }).gateway).toBeUndefined()
+  const gateway = { url: 'https://gateway.example.com', token: 'secret' }
+  const set = { ...required, EMAIL_GATEWAY_URL: gateway.url, EMAIL_GATEWAY_TOKEN: gateway.token }
+  expect(parseEnv(set).gateway).toEqual(gateway)
+  expect(() => parseEnv({ ...required, EMAIL_GATEWAY_URL: gateway.url })).toThrow(
+    /^EMAIL_GATEWAY_TOKEN: required when EMAIL_GATEWAY_URL is set$/,
+  )
+  expect(() => parseEnv({ ...set, EMAIL_GATEWAY_URL: 'ftp://secret' })).toThrow(
+    /^EMAIL_GATEWAY_URL: (?!.*secret)/,
+  )
+  expect(() => parseEnv({ ...set, EMAIL_GATEWAY_TOKEN: 'two words' })).toThrow(
+    /^EMAIL_GATEWAY_TOKEN: must not contain whitespace$/,
+  )
 })
 
 test('reads what is set', () => {
@@ -22,7 +41,10 @@ test('reads what is set', () => {
     HOST: '0.0.0.0',
     APP_ENV: 'prod',
     GIT_SHA: 'abc1234',
+    DATABASE_POOL_MAX: '4',
+    JOBS_POOL_MAX: '3',
   })
+  expect(env).toMatchObject({ databasePoolMax: 4, jobsPoolMax: 3 })
   expect(env).toMatchObject({ port: 8080, host: '0.0.0.0', appEnv: 'prod', version: 'abc1234' })
   expect(env.tokens.map((token) => token.name)).toEqual(['ci'])
 })
