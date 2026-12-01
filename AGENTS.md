@@ -8,10 +8,10 @@ One public repo for two npm packages and the app that proves them:
 | `packages/server` | `basalt-server`: telemetry bootstrap, lifecycle and health, test kit, Elysia plugins, backend lint preset |
 | `apps/reference` | the reference server, first consumer of both packages |
 
-Status: `basalt-config` holds the base and is not published yet. `apps/reference` is a notes server on Elysia 2 and
+Status: `basalt-config` holds the base and releases with `make release`. `apps/reference` is a notes server on Elysia 2 and
 Postgres with an outbox and a delivery job, the pattern the packages will be cut from. `basalt-server` exports
-`./lifecycle`, `./telemetry`, `./test` and `./oxlint.json`; its root export is still a placeholder, and nothing is
-published. The reference app is deployed (below).
+`./lifecycle`, `./telemetry`, `./test` and `./oxlint.json`; its root export is still a placeholder, and it is `private` until its
+first release. The reference app is deployed (below).
 
 ## Commands
 
@@ -25,6 +25,8 @@ published. The reference app is deployed (below).
 | `make pack-test` | pack both packages, install the tarballs outside the workspace, import every `exports` subpath |
 | `make check-fragment` | the fragment gate's own test, then the gate against `origin/master` |
 | `make consumer-check REPO=<name> [PKG=<dir>]` | pack both packages and run a server's own `make check` against them |
+| `make release-dry PKG=<package>` | preview a release from `origin/master`: last tag, next version, bump, notes; changes nothing |
+| `make release PKG=<package>` | cut it: confirm the version, publish from CI, wait for npm; how it works and fails in `docs/release.md` |
 
 ## Consumer check
 
@@ -94,11 +96,11 @@ undone by going back to an earlier release, so it must still work with the relea
 
 ## Release notes
 
-A `feat` or `fix` commit under `packages/basalt-config` or `packages/server` adds one sentence for a user of the package, in the same commit:
+A `feat` or `fix` commit under `packages/basalt-config` or `packages/server` adds one sentence for a user of the package, in the same commit, one fragment per package it touches:
 
-`bunx changie new --kind <Added|Changed|Fixed|Removed|Security> --body "<sentence>" --interactive=false`
+`bunx changie new --projects <basalt-config|basalt-server> --kind <Added|Changed|Fixed|Removed|Security> --body "<sentence>" --interactive=false`
 
-A commit with no user-visible effect carries the trailer `Changelog: none`. `CHANGELOG.md` is never edited by hand.
+A commit with no user-visible effect carries the trailer `Changelog: none`. A minor or major also needs one to three sentences in `.changes/unreleased/<package>.lead.md`. There is no `CHANGELOG.md`: the GitHub releases are the changelog.
 
 ## Rules
 
@@ -108,5 +110,5 @@ A commit with no user-visible effect carries the trailer `Changelog: none`. `CHA
 - **Nothing is scaffolded or synced into a consumer.** A consumer imports, extends by path, or calls.
 - **Every dependency is pinned exactly.** A new version waits seven days before it is taken.
 - **A change a user of a package can notice adds one changie fragment in the same commit.** No release text is derived from commit subjects.
-- **Publishing runs in CI only.** No token lives in the repo.
+- **Publishing runs in CI only**, through `make release`. No token lives in the repo, and `publish.yml` keeps its name (npm trusts that file).
 - **This repo is public.** No hostname, address, token, user name or private repo name in any file.

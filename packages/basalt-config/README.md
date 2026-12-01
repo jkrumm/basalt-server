@@ -3,7 +3,8 @@
 Oxlint base, format keys, tsconfig base and the tool versions they were tested with. Backend and frontend lint presets
 extend this base; nothing in it is specific to either.
 
-**Status: not published yet** (version 0.0.0). Part of the `basalt-server` repo. License: Apache-2.0.
+Part of the [`basalt-server`](https://github.com/jkrumm/basalt-server) repo, where its
+[releases](https://github.com/jkrumm/basalt-server/releases) say what changed. License: Apache-2.0.
 
 A repo declares `basalt-config` and the four tools below, and extends each file by path. Nothing is copied into it.
 

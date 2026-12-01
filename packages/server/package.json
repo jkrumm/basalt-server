@@ -1,8 +1,14 @@
 {
   "name": "basalt-server",
   "version": "0.0.0",
+  "private": true,
   "description": "Telemetry bootstrap, lifecycle and health, test kit, Elysia plugins and a backend lint preset for Bun servers.",
   "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/jkrumm/basalt-server.git",
+    "directory": "packages/server"
+  },
   "files": [
     "src",
     "AGENTS.md",
@@ -15,6 +21,10 @@
     "./oxlint.json": "./oxlint.json",
     "./telemetry": "./src/telemetry/index.ts",
     "./test": "./src/test-kit/index.ts"
+  },
+  "publishConfig": {
+    "access": "public",
+    "provenance": true
   },
   "dependencies": {
     "@opentelemetry/api": "1.10.0",

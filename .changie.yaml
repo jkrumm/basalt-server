@@ -1,13 +1,19 @@
-# Release notes: one fragment per user-visible change (repo-standards release.md).
-# semantic-release computes the version; changie is always given it, never "auto".
+# Release notes: one fragment per user-visible change of a package (repo-standards release.md). Nothing is batched
+# into the tree: a release batches the fragments added since the package's last tag in a scratch copy
+# (scripts/release-notes.ts), and its GitHub release is the changelog. scripts/release-plan.ts computes the
+# version; changie is always given it, never "auto".
 changesDir: .changes
 unreleasedDir: unreleased
-headerPath: header.tpl.md
 changelogPath: CHANGELOG.md
 versionExt: md
 versionFormat: '## {{.Version}} - {{.Time.Format "2006-01-02"}}'
 kindFormat: '### {{.Kind}}'
 changeFormat: '* {{.Body}}'
+projects:
+  - label: basalt-config
+    key: basalt-config
+  - label: basalt-server
+    key: basalt-server
 kinds:
   - label: Added
   - label: Changed
@@ -16,7 +22,6 @@ kinds:
   - label: Security
 # afterVersion 0 puts a release's lead directly under its heading, as release.md shows it.
 newlines:
-  afterChangelogHeader: 1
   afterVersion: 0
   afterKind: 1
   beforeKind: 1

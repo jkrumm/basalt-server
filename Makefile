@@ -26,7 +26,7 @@ check: ## The whole gate; CI runs it, then `make image`
 	@$(call step,tests (bun test with coverage),$(call slot,test) $(MAKE) --no-print-directory test)
 	@$(call step,pack test,$(MAKE) --no-print-directory pack-test)
 	@$(call step,fragment gate,$(MAKE) --no-print-directory check-fragment)
-	@$(call step,changie fragments parse,bunx --no-install changie batch 999.0.0 --dry-run >/dev/null)
+	@$(call step,changie fragments parse,bunx --no-install changie batch 999.0.0 --project basalt-config --dry-run >/dev/null && bunx --no-install changie batch 999.0.0 --project basalt-server --dry-run >/dev/null)
 	@echo "==> check passed"
 
 fmt: ## Format every file in place
@@ -48,6 +48,14 @@ consumer-check: ## Run a server's own gate against the packed packages: REPO=<na
 check-fragment: ## A feat or fix commit on a package path needs a changie fragment (plus the gate's own test)
 	@bash scripts/check-fragment.test.sh
 	@bash scripts/check-fragment.sh origin/master
+
+# PKG has no default here: a release names its package.
+.PHONY: release release-dry
+release-dry: ## Preview the next release of PKG=<package> from origin/master; changes nothing
+	@bash scripts/release.sh dry "$(PKG)"
+
+release: ## Release PKG=<package>: preview, confirm the version, publish from CI, wait for npm
+	@bash scripts/release.sh release "$(PKG)"
 
 # Not part of `check`, which needs no Docker; CI runs it after. Without an environment the process must get as
 # far as refusing it, which proves the modules resolve and the image's user can read them.
