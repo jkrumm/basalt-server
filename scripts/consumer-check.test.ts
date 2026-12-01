@@ -1,0 +1,358 @@
+import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
+import { existsSync } from 'node:fs'
+import { EventEmitter } from 'node:events'
+import { chmod, mkdir, mkdtemp, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join, resolve } from 'node:path'
+
+import { main, onSignals, serverRepo, type Options } from './consumer-check.ts'
+
+// Each case packs, adds a worktree and installs, which takes seconds on a loaded host.
+const TIMEOUT_MS = 60_000
+
+// The gate passes only inside a checkout that has both packages installed.
+const GATE = `check:
+\t@pwd > "$(MARKER)"
+\t@test -d node_modules/basalt-server
+\t@test -d node_modules/basalt-config
+\t@test ! -f FAIL
+`
+
+let root: string
+let sources: string
+let packageDirs: string[]
+
+beforeAll(async () => {
+  root = await mkdtemp(join(tmpdir(), 'consumer-check-fixture-'))
+  sources = join(root, 'sources')
+  // Stand-ins for the two packages: the real ones will have peers, and this test runs offline.
+  packageDirs = [
+    await fixturePackage('basalt-config', {}),
+    // A version that exists nowhere: it installs only when the override picks the tarball.
+    await fixturePackage('basalt-server', { 'basalt-config': '9999.0.0' }),
+  ]
+})
+afterAll(async () => {
+  await rm(root, { recursive: true, force: true })
+})
+
+async function fixturePackage(name: string, dependencies: object): Promise<string> {
+  const dir = join(root, 'packages', name)
+  const manifest = { name, version: '0.0.0', exports: './index.js', dependencies }
+  await Bun.write(join(dir, 'package.json'), JSON.stringify(manifest))
+  await Bun.write(join(dir, 'index.js'), 'export {}\n')
+  return dir
+}
+
+async function git(repo: string, ...args: string[]): Promise<string> {
+  const env = { ...process.env }
+  for (const key of ['GIT_DIR', 'GIT_WORK_TREE', 'GIT_INDEX_FILE']) delete env[key]
+  const config = [
+    'user.name=fixture',
+    'user.email=fixture@example.com',
+    'commit.gpgsign=false',
+    'core.hooksPath=/dev/null',
+  ].flatMap((entry) => ['-c', entry])
+  const child = Bun.spawn(['git', '-C', repo, ...config, ...args], { env, stdout: 'pipe' })
+  const [stdout, code] = await Promise.all([new Response(child.stdout).text(), child.exited])
+  if (code !== 0) throw new Error(`git ${args.join(' ')} exited ${code}`)
+  return stdout.trim()
+}
+
+type Server = { name: string; repo: string; marker: string }
+
+/** A committed server repo. `files` adds to or replaces its package.json and Makefile. */
+async function server(
+  name: string,
+  files: Record<string, string> = {},
+  branch = 'master',
+): Promise<Server> {
+  const repo = join(sources, name)
+  const marker = join(root, `${name}.marker`)
+  await mkdir(repo, { recursive: true })
+  await git(repo, 'init', '--quiet', `--initial-branch=${branch}`)
+  const all: Record<string, string> = {
+    'package.json': JSON.stringify({ name, private: true }),
+    Makefile: `MARKER = ${marker}\n${GATE}`,
+    // Nothing listens there: an install that needs a registry fails.
+    'bunfig.toml': '[install]\nregistry = "http://127.0.0.1:1/"\n',
+    ...files,
+  }
+  for (const [path, content] of Object.entries(all)) await Bun.write(join(repo, path), content)
+  await git(repo, 'add', '--all')
+  await git(repo, 'commit', '--quiet', '--message', 'fixture')
+  return { name, repo, marker }
+}
+
+/** Everything the check must leave as it found it. */
+async function state(repo: string): Promise<string[]> {
+  return Promise.all([
+    git(repo, 'worktree', 'list', '--porcelain'),
+    git(repo, 'status', '--porcelain'),
+    git(repo, 'for-each-ref'),
+    git(repo, 'symbolic-ref', 'HEAD'),
+    git(repo, 'stash', 'list'),
+  ])
+}
+
+async function consumerCheck(
+  argv: string[],
+  options: Options = {},
+): Promise<{ code: number; lines: string[] }> {
+  const lines: string[] = []
+  const code = await main(argv, {
+    sources,
+    packageDirs,
+    output: 'ignore',
+    log: (line) => lines.push(line),
+    signals: new EventEmitter(),
+    ...options,
+  })
+  return { code, lines }
+}
+
+/** Where the gate ran. */
+const gateDir = async (marker: string): Promise<string> => (await Bun.file(marker).text()).trim()
+
+async function until(path: string): Promise<void> {
+  while (!existsSync(path)) await Bun.sleep(20)
+}
+
+describe('consumer check', () => {
+  test(
+    'runs the gate of the default branch in a scratch worktree with both packages installed',
+    async () => {
+      const { name, repo, marker } = await server('clean')
+      // A half-edited checkout: neither file may reach the verdict, and both stay.
+      await Bun.write(join(repo, 'FAIL'), '')
+      await Bun.write(join(repo, 'package.json'), 'not json')
+      const before = await state(repo)
+
+      const { code, lines } = await consumerCheck([name])
+
+      expect(lines.at(-1)).toBe('consumer check: pass; scratch worktree removed')
+      expect(code).toBe(0)
+      const dir = await gateDir(marker)
+      expect(dir).not.toStartWith(repo)
+      expect(existsSync(dir)).toBe(false)
+      expect(await state(repo)).toEqual(before)
+      expect(await Bun.file(join(repo, 'package.json')).text()).toBe('not json')
+    },
+    TIMEOUT_MS,
+  )
+
+  test(
+    'is red with the exit code of a failing gate and still cleans up',
+    async () => {
+      const { name, repo, marker } = await server('red', { FAIL: '' })
+      const before = await state(repo)
+
+      const { code, lines } = await consumerCheck([name])
+
+      expect(code).toBe(2)
+      expect(lines.at(-1)).toBe(
+        'consumer check: fail (make check exited 2); scratch worktree removed',
+      )
+      expect(existsSync(await gateDir(marker))).toBe(false)
+      expect(await state(repo)).toEqual(before)
+    },
+    TIMEOUT_MS,
+  )
+
+  test(
+    'adds the tarballs to the workspace package PKG names and formats what it edited',
+    async () => {
+      const marker = join(root, 'workspace.marker')
+      const { name } = await server('workspace', {
+        'package.json': JSON.stringify({
+          private: true,
+          workspaces: ['apps/*'],
+          devDependencies: { oxfmt: 'file:./tools/oxfmt' },
+        }),
+        'tools/oxfmt/package.json': JSON.stringify({
+          name: 'oxfmt',
+          version: '0.0.0',
+          bin: 'bin.sh',
+        }),
+        'tools/oxfmt/bin.sh': '#!/bin/sh\nfor file in "$@"; do echo >> "$file"; done\n',
+        'apps/api/package.json': JSON.stringify({
+          name: 'api',
+          devDependencies: { 'basalt-config': '9999.0.0' },
+        }),
+        // The edited manifests: the specifier stays in its section, and each file was formatted.
+        Makefile: `check:
+\t@pwd > "${marker}"
+\t@grep -A2 devDependencies apps/api/package.json | grep -q '"basalt-config": "file:'
+\t@grep -A2 '"dependencies"' apps/api/package.json | grep -q '"basalt-server": "file:'
+\t@grep -q overrides package.json
+\t@test -z "$$(tail -n 1 package.json)"
+\t@test -z "$$(tail -n 1 apps/api/package.json)"
+`,
+      })
+      await chmod(join(sources, name, 'tools/oxfmt/bin.sh'), 0o755)
+      await git(join(sources, name), 'commit', '--quiet', '--all', '--allow-empty', '-m', 'mode')
+
+      const { code, lines } = await consumerCheck([name, 'apps/api'])
+
+      expect(lines.at(-1)).toBe('consumer check: pass; scratch worktree removed')
+      expect(code).toBe(0)
+    },
+    TIMEOUT_MS,
+  )
+
+  test(
+    'takes the branch origin/HEAD names over a local master',
+    async () => {
+      const { name, repo } = await server('tracked')
+      await git(repo, 'update-ref', 'refs/remotes/origin/trunk', 'HEAD')
+      await git(repo, 'symbolic-ref', 'refs/remotes/origin/HEAD', 'refs/remotes/origin/trunk')
+      await Bun.write(join(repo, 'FAIL'), '')
+      await git(repo, 'add', 'FAIL')
+      await git(repo, 'commit', '--quiet', '--message', 'only on the local branch')
+
+      const { code, lines } = await consumerCheck([name])
+
+      expect(lines[0]).toContain('refs/remotes/origin/trunk')
+      expect(code).toBe(0)
+    },
+    TIMEOUT_MS,
+  )
+
+  test(
+    'takes main without origin/HEAD and master',
+    async () => {
+      const { name } = await server('on-main', {}, 'main')
+      const { code, lines } = await consumerCheck([name])
+      expect(lines[0]).toContain('refs/heads/main')
+      expect(code).toBe(0)
+    },
+    TIMEOUT_MS,
+  )
+
+  test('is red for a repo without a default branch', async () => {
+    const { name } = await server('elsewhere', {}, 'work')
+    const { code, lines } = await consumerCheck([name])
+    expect(code).toBe(1)
+    expect(lines).toEqual([expect.stringContaining('has no default branch')])
+  })
+
+  test(
+    'is red and cleans up when the check cannot reach the gate',
+    async () => {
+      const broken = await server('uninstallable', {
+        'package.json': JSON.stringify({ dependencies: { gone: 'file:./gone' } }),
+      })
+      const bare = await server('no-package')
+      for (const [argv, reason] of [
+        [[broken.name], 'bun install exited'],
+        [[bare.name, 'apps/none'], 'no apps/none/package.json on the default branch'],
+      ] as const) {
+        const repo = join(sources, argv[0])
+        const before = await state(repo)
+        const { code, lines } = await consumerCheck([...argv])
+        expect(code).toBe(1)
+        expect(lines.at(-1)).toContain(`fail (${reason}`)
+        expect(lines.at(-1)).toEndWith('; scratch worktree removed')
+        expect(await state(repo)).toEqual(before)
+      }
+    },
+    TIMEOUT_MS,
+  )
+
+  // `make` waits for its recipe, so a recipe that ignores SIGTERM needs the SIGKILL.
+  test.each([
+    ['obeys', '', 'SIGINT', 130],
+    ['ignores', "trap '' TERM; ", 'SIGTERM', 143],
+  ])(
+    'stops a gate that %s SIGTERM when a signal arrives, and cleans up',
+    async (kind, trap, signal, expected) => {
+      const marker = join(root, `${kind}.marker`)
+      const { name, repo } = await server(kind, {
+        Makefile: `check:\n\t@${trap}pwd > "${marker}"; sleep 30\n`,
+      })
+      const before = await state(repo)
+      const signals = new EventEmitter()
+
+      const running = consumerCheck([name], { signals, graceMs: 200 })
+      await until(marker)
+      signals.emit(signal)
+      const { code, lines } = await running
+
+      expect(code).toBe(expected)
+      expect(lines.at(-1)).toBe(
+        `consumer check: fail (stopped by ${signal}); scratch worktree removed`,
+      )
+      expect(await state(repo)).toEqual(before)
+    },
+    TIMEOUT_MS,
+  )
+
+  test(
+    'cleans up when the process itself gets a signal',
+    async () => {
+      const marker = join(root, 'process.marker')
+      const { name, repo } = await server('process', {
+        Makefile: `check:\n\t@pwd > "${marker}"; sleep 30\n`,
+      })
+      const before = await state(repo)
+      const driver = join(root, 'driver.ts')
+      await Bun.write(
+        driver,
+        `import { main } from ${JSON.stringify(resolve(import.meta.dir, 'consumer-check.ts'))}
+process.exit(await main([${JSON.stringify(name)}], ${JSON.stringify({ sources, packageDirs, output: 'ignore' })}))
+`,
+      )
+      const child = Bun.spawn([process.execPath, driver], { stdout: 'pipe' })
+      await until(marker)
+      child.kill('SIGTERM')
+
+      expect(await child.exited).toBe(143)
+      expect(await new Response(child.stdout).text()).toEndWith(
+        'fail (stopped by SIGTERM); scratch worktree removed\n',
+      )
+      expect(await state(repo)).toEqual(before)
+    },
+    TIMEOUT_MS,
+  )
+})
+
+describe('refusals', () => {
+  test('refuses what is not the name of a repository, in one line', async () => {
+    await mkdir(join(sources, 'plain'), { recursive: true })
+    for (const [argv, reason] of [
+      [[], 'REPO is missing'],
+      [['a/b'], 'not a path'],
+      [['a\\b'], 'not a path'],
+      [['..'], 'not a path'],
+      [['.'], 'not a path'],
+      [['absent'], 'is not a git repository'],
+      [['plain'], 'is not a git repository'],
+    ] as const) {
+      const { code, lines } = await consumerCheck([...argv])
+      expect(code).toBe(1)
+      expect(lines).toEqual([expect.stringContaining(reason)])
+    }
+    expect(() => serverRepo(sources, '../sources')).toThrow('not a path')
+  })
+
+  test('refuses a PKG outside the repo', async () => {
+    const { name } = await server('outside')
+    for (const pkg of ['..', '../elsewhere', 'apps/../../elsewhere', '/tmp']) {
+      const { code, lines } = await consumerCheck([name, pkg])
+      expect(code).toBe(1)
+      expect(lines).toEqual([expect.stringContaining('PKG must be a directory inside the repo')])
+    }
+  })
+})
+
+describe('onSignals', () => {
+  test('aborts with the signal name and detaches every listener', () => {
+    const source = new EventEmitter()
+    const controller = new AbortController()
+    const detach = onSignals(controller, source)
+    source.emit('SIGHUP')
+    expect(controller.signal.reason).toBe('SIGHUP')
+    detach()
+    expect(source.eventNames()).toEqual([])
+  })
+})

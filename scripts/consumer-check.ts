@@ -1,0 +1,308 @@
+/**
+ * The consumer check: packs every package, installs the tarballs into a scratch worktree of a
+ * server that sits beside this repo and runs that server's own `make check` there. A peer pin that
+ * clashes, a preset the server's lint cannot resolve or an import that fails from a tarball shows
+ * before the release. The server's working tree, index, stashes and branches stay as they are.
+ *
+ * A dev-host tool: it needs the server checked out under $HOME/SourceRoot.
+ *
+ * usage: bun scripts/consumer-check.ts <name> [package-dir]   (package-dir: default the root)
+ */
+import { existsSync } from 'node:fs'
+import { mkdtemp, realpath, rm } from 'node:fs/promises'
+import { constants, homedir, tmpdir } from 'node:os'
+import { isAbsolute, join, relative, resolve, sep } from 'node:path'
+
+import { directories, packPackages, type Packed } from './pack-test.ts'
+
+const USAGE = 'make consumer-check REPO=<name> [PKG=<dir>]'
+const SIGNALS = ['SIGINT', 'SIGTERM', 'SIGHUP'] as const
+type Signal = (typeof SIGNALS)[number]
+type Manifest = Record<string, unknown>
+
+export type Options = {
+  /** The directory the server names are read from. */
+  sources?: string
+  /** The packages to pack; default every directory under packages/. */
+  packageDirs?: string[]
+  log?: (line: string) => void
+  /** Where the install and the gate write. */
+  output?: 'inherit' | 'ignore'
+  /** How long a stopped gate gets after SIGTERM before SIGKILL. */
+  graceMs?: number
+  /** Where the signals arrive. */
+  signals?: SignalSource
+}
+
+export type SignalSource = {
+  on(signal: Signal, listener: () => void): unknown
+  off(signal: Signal, listener: () => void): unknown
+}
+
+/** Aborts with the signal's name. The listeners stay until detached, so a second Ctrl-C cannot cut the cleanup short. */
+export function onSignals(controller: AbortController, source: SignalSource): () => void {
+  const listeners = SIGNALS.map((signal) => {
+    const listener = () => controller.abort(signal)
+    source.on(signal, listener)
+    return () => source.off(signal, listener)
+  })
+  return () => {
+    for (const detach of listeners) detach()
+  }
+}
+
+/** What an outer `make`, a git hook or a factory step set for this repo and the server must not see. */
+function childEnv(): Record<string, string | undefined> {
+  const env = { ...process.env }
+  for (const key of [
+    'MAKEFLAGS',
+    'MFLAGS',
+    'MAKELEVEL',
+    'MAKEOVERRIDES',
+    'GIT_DIR',
+    'GIT_WORK_TREE',
+    'GIT_INDEX_FILE',
+    'FACTORY_JUNIT_DIR',
+    'REPO',
+    'PKG',
+  ]) {
+    delete env[key]
+  }
+  return env
+}
+
+// `detached` gives git its own process group: a Ctrl-C at the terminal must not cut a worktree
+// command in half, which would leave a locked entry in the server that `prune` skips.
+async function git(repo: string, ...args: string[]): Promise<{ code: number; output: string }> {
+  const child = Bun.spawn(['git', '-C', repo, ...args], {
+    env: childEnv(),
+    stdout: 'pipe',
+    stderr: 'pipe',
+    detached: true,
+  })
+  const [stdout, stderr, code] = await Promise.all([
+    new Response(child.stdout).text(),
+    new Response(child.stderr).text(),
+    child.exited,
+  ])
+  return { code, output: (code === 0 ? stdout : stderr).trim() }
+}
+
+/** The whole group, so a signal reaches what `make` started. A group that is gone is no error. */
+function signalGroup(pid: number, signal: Signal | 'SIGKILL'): void {
+  try {
+    process.kill(-pid, signal)
+  } catch (error) {
+    if (!(error instanceof Error && 'code' in error && error.code === 'ESRCH')) throw error
+  }
+}
+
+type RunOptions = { signal: AbortSignal; output: 'inherit' | 'ignore'; graceMs: number }
+
+/** Runs a command in its own process group and stops that group when the check is aborted. */
+async function run(command: string[], cwd: string, options: RunOptions): Promise<number> {
+  const { signal, output, graceMs } = options
+  signal.throwIfAborted()
+  const child = Bun.spawn(command, {
+    cwd,
+    env: childEnv(),
+    stdin: 'ignore',
+    stdout: output,
+    stderr: output,
+    detached: true,
+  })
+  let force: ReturnType<typeof setTimeout> | undefined
+  const stop = () => {
+    signalGroup(child.pid, 'SIGTERM')
+    force = setTimeout(() => signalGroup(child.pid, 'SIGKILL'), graceMs)
+  }
+  signal.addEventListener('abort', stop, { once: true })
+  try {
+    const code = await child.exited
+    // What outlives its `make` would keep writing into the directory about to be removed.
+    if (signal.aborted) signalGroup(child.pid, 'SIGKILL')
+    signal.throwIfAborted()
+    return code
+  } finally {
+    signal.removeEventListener('abort', stop)
+    clearTimeout(force)
+  }
+}
+
+/** The server's repository; throws for anything that is not a plain name of one under `sources`. */
+export function serverRepo(sources: string, name: string): string {
+  if (name === '') throw new Error(`REPO is missing: ${USAGE}`)
+  if (name.includes('/') || name.includes('\\') || name.includes('..') || name === '.') {
+    throw new Error(`REPO must be a directory name under ${sources}, not a path: "${name}"`)
+  }
+  const repo = join(sources, name)
+  if (!existsSync(join(repo, '.git'))) throw new Error(`${repo} is not a git repository`)
+  return repo
+}
+
+function insideRoot(root: string, dir: string): boolean {
+  const path = relative(root, resolve(root, dir))
+  return path !== '..' && !path.startsWith(`..${sep}`) && !isAbsolute(path)
+}
+
+/** The commit at the tip of the default branch: what origin/HEAD names, else master, else main. */
+async function defaultTip(repo: string): Promise<{ ref: string; sha: string }> {
+  const head = await git(repo, 'symbolic-ref', '--quiet', 'refs/remotes/origin/HEAD')
+  const candidates = [
+    ...(head.code === 0 ? [head.output] : []),
+    'refs/heads/master',
+    'refs/heads/main',
+  ]
+  for (const ref of candidates) {
+    const commit = await git(repo, 'rev-parse', '--verify', '--quiet', `${ref}^{commit}`)
+    if (commit.code === 0) return { ref, sha: commit.output }
+  }
+  throw new Error(`${repo} has no default branch: no origin/HEAD, master or main`)
+}
+
+async function readManifest(path: string): Promise<Manifest> {
+  const json: unknown = await Bun.file(path).json()
+  if (!isRecord(json)) throw new Error(`${path} is not a JSON object`)
+  return json
+}
+
+function isRecord(value: unknown): value is Manifest {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
+
+/** The section that already declares the package, so a dev dependency stays one; else `dependencies`. */
+function declare(manifest: Manifest, name: string, specifier: string): void {
+  const sections = ['dependencies', 'devDependencies', 'optionalDependencies']
+  const section =
+    sections.find((key) => {
+      const entries = manifest[key]
+      return isRecord(entries) && name in entries
+    }) ?? 'dependencies'
+  const entries = manifest[section]
+  manifest[section] = { ...(isRecord(entries) ? entries : {}), [name]: specifier }
+}
+
+/** Points the server at the tarballs and returns the manifests it changed. */
+async function useTarballs(worktree: string, pkg: string, packed: Packed[]): Promise<string[]> {
+  const rootPath = join(worktree, 'package.json')
+  const pkgPath = join(resolve(worktree, pkg), 'package.json')
+  for (const path of [rootPath, pkgPath]) {
+    if (!existsSync(path)) throw new Error(`no ${relative(worktree, path)} on the default branch`)
+  }
+  const root = await readManifest(rootPath)
+  const target = pkgPath === rootPath ? root : await readManifest(pkgPath)
+  const overrides = isRecord(root['overrides']) ? { ...root['overrides'] } : {}
+  for (const { manifest, tarball } of packed) {
+    declare(target, manifest.name, `file:${tarball}`)
+    // Bun reads overrides from the root only; they make a dependency between the packages resolve
+    // to the tarball, not npm.
+    overrides[manifest.name] = `file:${tarball}`
+  }
+  root['overrides'] = overrides
+  await Bun.write(rootPath, `${JSON.stringify(root, null, 2)}\n`)
+  if (target === root) return [rootPath]
+  await Bun.write(pkgPath, `${JSON.stringify(target, null, 2)}\n`)
+  return [rootPath, pkgPath]
+}
+
+/** Returns the exit code of the server's gate. Throws when it could not be run. */
+async function gate(
+  worktree: string,
+  pkg: string,
+  packed: Packed[],
+  options: RunOptions,
+): Promise<number> {
+  const manifests = await useTarballs(worktree, pkg, packed)
+  const installed = await run(['bun', 'install'], worktree, options)
+  if (installed !== 0) throw new Error(`bun install exited ${installed}`)
+  // The edit must not turn the server's own format check red: sort the keys the way it does.
+  const formatter = join(worktree, 'node_modules/.bin/oxfmt')
+  if (existsSync(formatter)) {
+    const formatted = await run([formatter, ...manifests], worktree, options)
+    if (formatted !== 0) throw new Error(`oxfmt on the edited manifests exited ${formatted}`)
+  }
+  return run(['make', 'check'], worktree, options)
+}
+
+/** Removes the worktree and the temporary directory; false when something of it is left. */
+async function remove(repo: string, scratch: string, worktree: string): Promise<boolean> {
+  // Fails when the worktree was never added; what counts is what is left afterwards.
+  await git(repo, 'worktree', 'remove', '--force', worktree)
+  await git(repo, 'worktree', 'prune')
+  await rm(scratch, { recursive: true, force: true })
+  // Again for an entry `remove` could not drop while its directory was still there.
+  await git(repo, 'worktree', 'prune')
+  const list = await git(repo, 'worktree', 'list', '--porcelain')
+  return list.code === 0 && !list.output.split('\n').includes(`worktree ${worktree}`)
+}
+
+async function check(
+  name: string,
+  pkg: string,
+  options: Required<Omit<Options, 'signals'>> & { signal: AbortSignal },
+): Promise<number> {
+  const { sources, packageDirs, log, signal } = options
+  const repo = serverRepo(sources, name)
+  if (!insideRoot(repo, pkg)) throw new Error(`PKG must be a directory inside the repo: "${pkg}"`)
+  const tip = await defaultTip(repo)
+  // Resolved, as git records it: the temporary directory is behind a symlink on macOS.
+  const scratch = await realpath(await mkdtemp(join(tmpdir(), 'consumer-check-')))
+  // Named like the repo, for a tool that reads the name of its directory.
+  const worktree = join(scratch, name)
+  let code = 1
+  let reason = ''
+  let removed = false
+  try {
+    const packed = await packPackages(packageDirs, scratch)
+    signal.throwIfAborted()
+    log(`consumer check: ${name} at ${tip.ref} ${tip.sha.slice(0, 9)}, in ${worktree}`)
+    const added = await git(repo, 'worktree', 'add', '--detach', worktree, tip.sha)
+    if (added.code !== 0) throw new Error(`git worktree add failed: ${added.output}`)
+    code = await gate(worktree, pkg, packed, options)
+    if (code !== 0) reason = `make check exited ${code}`
+  } catch (error) {
+    reason = error instanceof Error ? error.message : String(error)
+  } finally {
+    removed = await remove(repo, scratch, worktree)
+  }
+  if (signal.aborted) {
+    const received = SIGNALS.find((candidate) => candidate === signal.reason) ?? 'SIGTERM'
+    reason = `stopped by ${received}`
+    code = 128 + constants.signals[received]
+  }
+  const verdict = reason === '' ? 'pass' : `fail (${reason})`
+  const left = removed
+    ? 'scratch worktree removed'
+    : `scratch worktree NOT removed, see git -C ${repo} worktree list`
+  log(`consumer check: ${verdict}; ${left}`)
+  return removed ? code : code || 1
+}
+
+/** `argv` is the server's name and, optionally, the package directory. Returns the exit code. */
+export async function main(argv: string[], options: Options = {}): Promise<number> {
+  const [name = '', pkg = ''] = argv
+  const log = options.log ?? console.log
+  const controller = new AbortController()
+  const detach = onSignals(controller, options.signals ?? process)
+  try {
+    return await check(name, pkg || '.', {
+      sources: options.sources ?? join(homedir(), 'SourceRoot'),
+      packageDirs:
+        options.packageDirs ?? (await directories(resolve(import.meta.dir, '..', 'packages'))),
+      log,
+      output: options.output ?? 'inherit',
+      graceMs: options.graceMs ?? 10_000,
+      signal: controller.signal,
+    })
+  } catch (error) {
+    // A refusal, before anything was created.
+    log(`consumer check: ${error instanceof Error ? error.message : String(error)}`)
+    return 1
+  } finally {
+    detach()
+  }
+}
+
+if (import.meta.main) {
+  process.exit(await main(Bun.argv.slice(2)))
+}

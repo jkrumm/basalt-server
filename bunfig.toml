@@ -12,6 +12,6 @@ coverageSkipTestFiles = true
 # The test support (a Postgres launcher) is no product code: its failure paths do not set the floor.
 coveragePathIgnorePatterns = ["**/test/**"]
 # The floor is per file and only rises: the lowest file of each column, rounded down to two decimals, as the Bun
-# that package.json pins measures it (lines: scripts/pack-test.ts, 86.67%; functions: every file at 100%).
+# that package.json pins measures it (lines: scripts/pack-test.ts, 87.50%; functions: every file at 100%).
 # A repo that copies these lines writes the figures it measures on the day it adopts.
-coverageThreshold = { lines = 0.86, functions = 1.0 }
+coverageThreshold = { lines = 0.87, functions = 1.0 }
