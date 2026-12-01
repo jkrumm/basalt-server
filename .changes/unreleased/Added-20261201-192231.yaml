@@ -1,3 +1,4 @@
+project: basalt-server
 kind: Added
 body: basalt-server/lifecycle runs named boot steps, drains on SIGTERM, SIGINT or a crash within a deadline, and answers one health body.
 time: 2026-12-01T19:22:31.185511+01:00

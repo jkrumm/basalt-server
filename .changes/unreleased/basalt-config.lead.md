@@ -1,0 +1,1 @@
+basalt-config gives a repo one oxlint base, shared format keys and a tsconfig base to extend by path instead of keeping its own copies. It names the exact tool versions that go with them, and a pin compare fails when an installed tool differs.

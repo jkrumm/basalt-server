@@ -3,6 +3,11 @@
   "version": "0.0.0",
   "description": "Oxlint base, format keys, tsconfig base and the tool versions they were tested with.",
   "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/jkrumm/basalt-server.git",
+    "directory": "packages/basalt-config"
+  },
   "files": [
     "oxlint.json",
     "oxfmt.json",
@@ -16,6 +21,10 @@
     "./oxlint.json": "./oxlint.json",
     "./oxfmt.json": "./oxfmt.json",
     "./tsconfig.base.json": "./tsconfig.base.json"
+  },
+  "publishConfig": {
+    "access": "public",
+    "provenance": true
   },
   "toolPins": {
     "oxfmt": "0.80.0",

@@ -9,7 +9,11 @@ Two packages are built here:
 
 `apps/reference` is a small server that uses every part. Each part is taken from a server that already runs it; until a package holds a part, it is written there by hand.
 
-**Status:** the reference server runs; both packages still export a placeholder and nothing is published yet.
+**Status:** the reference server runs. `basalt-config` is the first package to be released; `basalt-server` has no release yet.
+
+## Releases
+
+Each package has its own version line and its own [GitHub releases](https://github.com/jkrumm/basalt-server/releases), tagged `<package>@<version>`, with notes written alongside each change. Packages are published from CI only, with [provenance](https://docs.npmjs.com/generating-provenance-statements). How a release is cut: [docs/release.md](docs/release.md).
 
 ## The check workflow
 

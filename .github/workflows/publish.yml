@@ -1,0 +1,47 @@
+name: publish
+
+# The one job that holds an identity npm accepts. Each package on npm names this file as its trusted publisher,
+# so renaming it breaks publishing (docs/release.md). It runs on a release tag, takes the package and the version
+# from it, and publishes with provenance. No token exists anywhere.
+
+run-name: publish ${{ github.ref_name }}
+
+on:
+  workflow_dispatch: {}
+
+permissions: {}
+
+concurrency:
+  group: publish-${{ github.ref_name }}
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    if: github.ref_type == 'tag'
+    # npm accepts OIDC from hosted runners only.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      # Trusted publishing needs npm 11.5.1 and Node 22.14 or later; this Node bundles npm 11.19.1.
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24.22.3
+          package-manager-cache: false
+      - name: the tag's commit is on master
+        run: git merge-base --is-ancestor "$GITHUB_SHA" origin/master
+      - name: pack and check the version against the tag
+        run: |
+          mkdir "$RUNNER_TEMP/pack"
+          tarball=$(bash scripts/release-pack.sh "$GITHUB_REF_NAME" "$RUNNER_TEMP/pack")
+          echo "TARBALL=$tarball" >> "$GITHUB_ENV"
+      - name: publish
+        # Outside the checkout, so npm publishes the tarball and never looks at the workspace.
+        working-directory: ${{ runner.temp }}
+        run: npm publish "$TARBALL" --access public --provenance
