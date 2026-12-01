@@ -18,7 +18,7 @@ bun src/index.ts
 | `APP_ENV` | `dev` | `prod` or `dev` |
 | `GIT_SHA` | `unknown` | the version `/health` reports |
 | `DATABASE_URL` | required | the role needs `CREATE` on the database: the migrator creates schema `reference` |
-| `API_TOKENS` | required | `name:token` pairs separated by commas, each token 32 characters or more |
+| `API_TOKENS` | required | `name:token` pairs separated by commas, each token 32 characters or more, without whitespace |
 
 Set `NODE_ENV=production` beside `APP_ENV=prod`: Elysia reads it to leave schema details out of a 422.
 
