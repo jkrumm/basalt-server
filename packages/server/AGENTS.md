@@ -22,6 +22,7 @@ await telemetry.shutdown() // the drain's last step: under 2 s, never rejects
 - Call it once, right after parsing the environment. A refused option throws one line that names the key.
 - It sends traces, logs and metrics (OTLP/HTTP protobuf, batched) and the gauge `process.uptime` once a minute (`metricIntervalMs`).
 - It registers the global tracer, logger and meter providers, the W3C `traceparent` propagator and the async context manager.
+- A failed export writes one stderr line (`telemetry: traces export failed: HTTP 401`), at most one a signal in ten minutes, and one when it works again. `shutdown()` says so when it gives up on the flush.
 - No instrumentation is automatic: nothing that patches imports runs on Bun.
 - The SDK versions are this package's own: add no `@opentelemetry/sdk-*` or exporter beside it.
 
