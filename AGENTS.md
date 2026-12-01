@@ -21,6 +21,15 @@ package still exports a placeholder; nothing is published or deployed.
 | `make test` | `bun test` with coverage; JUnit into `$FACTORY_JUNIT_DIR` when it is set |
 | `make pack-test` | pack both packages, install the tarballs outside the workspace, import every `exports` subpath |
 | `make check-fragment` | the fragment gate's own test, then the gate against `origin/master` |
+| `make consumer-check REPO=<name> [PKG=<dir>]` | pack both packages and run a server's own `make check` against them |
+
+## Consumer check
+
+Run `make consumer-check` before a release, and on a change to a preset, a peer pin or an export. `REPO` is a directory
+name under `$HOME/SourceRoot`; `PKG` is the directory of the `package.json` that gets the dependencies (default the root,
+a workspace server passes its package directory). It runs in a scratch worktree of the server's default branch as last
+fetched, so the server's checkout is neither read nor changed. A red result is a finding about the packages or the server.
+It is a dev-host command: no part of `make check` or CI, and a gate that needs a secret or a service needs a host that has it.
 
 ## Layout
 
