@@ -7,5 +7,6 @@
     "apps/*/test",
     "apps/*/drizzle.config.ts",
     "scripts"
-  ]
+  ],
+  "exclude": ["packages/server/test/oxlint/fixtures"]
 }

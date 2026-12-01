@@ -4,14 +4,14 @@ One public repo for two npm packages and the app that proves them:
 
 | Path | What |
 |-|-|
-| `packages/config` | `basalt-config`: oxlint base, format keys, tsconfig base, exact tool versions |
+| `packages/basalt-config` | `basalt-config`: oxlint base, format keys, tsconfig base, exact tool versions |
 | `packages/server` | `basalt-server`: telemetry bootstrap, lifecycle and health, test kit, Elysia plugins, backend lint preset |
 | `apps/reference` | the reference server, first consumer of both packages |
 
 Status: `basalt-config` holds the base and is not published yet. `apps/reference` is a notes server on Elysia 2 and
 Postgres with an outbox and a delivery job, the pattern the packages will be cut from. `basalt-server` exports
-`./lifecycle` and `./telemetry`; its root export is still a placeholder, and nothing is published. The reference app
-is deployed (below).
+`./lifecycle`, `./telemetry` and `./oxlint.json`; its root export is still a placeholder, and nothing is published. The
+reference app is deployed (below).
 
 ## Commands
 
@@ -36,6 +36,10 @@ It is a dev-host command: no part of `make check` or CI, and a gate that needs a
 
 ## Layout
 
+- `packages/basalt-config` is named like its package: `basalt-server`'s presets extend `../basalt-config/oxlint.json`, which
+  has to resolve beside the package both here and under a consumer's `node_modules`.
+- Only `apps/reference` extends `basalt-server/oxlint.json`: the packages themselves import `@opentelemetry/*`.
+  Its fixtures in `packages/server/test/oxlint/` also run in the pack test.
 - A package ships TypeScript source from `src`; its tests sit in `test/`, outside `files`. The config files of
   `basalt-config` sit at its package root, because oxlint reads paths and ignores `exports` (`docs/spikes/s3.md`).
 - `apps/reference/README.md` is the map of the server's layout, its sources and its four test shapes. Its tests need the
@@ -46,18 +50,18 @@ It is a dev-host command: no part of `make check` or CI, and a gate that needs a
   `adapters/pgboss-jobs.ts`; a change to the `Jobs` port goes into `test/support/jobs-contract.ts`, which the fake
   and the adapter both run. Tests never reach a real mail gateway.
 - A new subpath goes into `exports` and must be covered by `files`; the pack test fails otherwise, and refuses a `*` pattern.
-- The compiler flags live in `packages/config/tsconfig.base.json`; the root `tsconfig.base.json` extends it with this repo's
+- The compiler flags live in `packages/basalt-config/tsconfig.base.json`; the root `tsconfig.base.json` extends it with this repo's
   `lib` and `types`, and the root `tsconfig.json` extends that: a new source folder goes into its `include`.
 - The coverage floor in `bunfig.toml` is per file and only rises; `packages/server/AGENTS.md` says how it is measured.
 - `.github/workflows/check.yml` is the reusable workflow other repos call, and `ci` is its own caller, with the full history the fragment gate needs.
 
 ## Changing the base
 
-- The base is `packages/config/{oxlint,oxfmt,tsconfig.base}.json`; the root `.oxlintrc.json`, `oxfmt.config.ts` and
+- The base is `packages/basalt-config/{oxlint,oxfmt,tsconfig.base}.json`; the root `.oxlintrc.json`, `oxfmt.config.ts` and
   `tsconfig.base.json` extend them by relative path and hold only what this repo adds.
 - The oxlint base takes only what backends and frontends share, nothing at warning level. A new rule goes into the
-  count table of `packages/config/README.md`; `packages/config/test/presets.test.ts` holds what a consumer receives.
-- A tool version changes in `packages/config/package.json` (`peerDependencies`), the root `devDependencies` and the
+  count table of `packages/basalt-config/README.md`; `packages/basalt-config/test/presets.test.ts` holds what a consumer receives.
+- A tool version changes in `packages/basalt-config/package.json` (`peerDependencies`), the root `devDependencies` and the
   README together: an exact version at least seven days old (`npm view <pkg> time`) whose peer ranges agree. The pin
   compare in `make check` fails when the first two differ.
 - The public scan (`scripts/public-scan.ts`) knows shapes only; never give it a list of names. Its tests join their
@@ -86,7 +90,7 @@ undone by going back to an earlier release, so it must still work with the relea
 
 ## Release notes
 
-A `feat` or `fix` commit under `packages/config` or `packages/server` adds one sentence for a user of the package, in the same commit:
+A `feat` or `fix` commit under `packages/basalt-config` or `packages/server` adds one sentence for a user of the package, in the same commit:
 
 `bunx changie new --kind <Added|Changed|Fixed|Removed|Security> --body "<sentence>" --interactive=false`
 

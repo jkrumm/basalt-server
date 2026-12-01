@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { join, resolve } from 'node:path'
 
 import { directories, packTest, specifiers } from './pack-test.ts'
 
@@ -60,6 +60,36 @@ describe('packTest', () => {
         './extra': './extra/index.ts',
       })
       expect(await failure(dir)).toContain('unpacked/extra: ')
+    },
+    TIMEOUT_MS,
+  )
+})
+
+describe('packTest of the lint preset', () => {
+  const packages = resolve(import.meta.dir, '../packages')
+
+  test(
+    'lints the fixtures with the preset and its base from the tarballs',
+    async () => {
+      const dirs = [join(packages, 'basalt-config'), join(packages, 'server')]
+      expect(await packTest(dirs)).toContain('basalt-server/oxlint.json')
+    },
+    TIMEOUT_MS,
+  )
+
+  test(
+    'is red when the installed preset does not find what it should',
+    async () => {
+      const dir = join(root, 'basalt-server')
+      const manifest = {
+        name: 'basalt-server',
+        version: '0.0.0',
+        exports: { './oxlint.json': './oxlint.json' },
+        files: ['oxlint.json'],
+      }
+      await Bun.write(join(dir, 'package.json'), JSON.stringify(manifest))
+      await Bun.write(join(dir, 'oxlint.json'), '{}')
+      expect(await failure(dir)).toContain('basalt-server/oxlint.json from the tarball')
     },
     TIMEOUT_MS,
   )

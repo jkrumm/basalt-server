@@ -1,5 +1,12 @@
 {
   "$schema": "./node_modules/oxlint/configuration_schema.json",
-  "extends": ["./packages/config/oxlint.json"],
-  "ignorePatterns": ["node_modules", "dist", "coverage", ".claude/**", "docs/spikes/**"]
+  "extends": ["./packages/basalt-config/oxlint.json"],
+  "ignorePatterns": [
+    "node_modules",
+    "dist",
+    "coverage",
+    ".claude/**",
+    "docs/spikes/**",
+    "packages/server/test/oxlint/fixtures/**"
+  ]
 }

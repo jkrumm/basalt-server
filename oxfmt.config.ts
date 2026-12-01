@@ -1,5 +1,5 @@
 // oxfmt has no `extends`: the shared keys are spread here (docs/spikes/s3.md).
-import base from './packages/config/oxfmt.json' with { type: 'json' }
+import base from './packages/basalt-config/oxfmt.json' with { type: 'json' }
 
 export default {
   ...base,

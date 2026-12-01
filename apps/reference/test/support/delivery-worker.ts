@@ -14,12 +14,12 @@ const database = createDb(url, { max: 2 })
 await startDelivery({
   outbox: postgresOutbox(database.db),
   transactions: dbTransactions(database.db),
-  jobs: await testJobs(url, (error) => console.error(error)),
+  jobs: await testJobs(url, (error) => process.stderr.write(`${Bun.inspect(error)}\n`)),
   clock: systemClock,
-  log: (line) => console.log(line),
+  log: (line) => process.stdout.write(`${line}\n`),
   gateway: {
     async post(message) {
-      console.log(`post ${message.id}`)
+      process.stdout.write(`post ${message.id}\n`)
       if (mode === 'hang') await new Promise(() => {})
       return { ok: true }
     },

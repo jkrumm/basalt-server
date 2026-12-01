@@ -43,7 +43,7 @@ new_repo; commit 'feat: new thing' packages/server/src/a.ts
 expect 'feat with no fragment fails' fail
 new_repo; commit 'fix: handle x' packages/server/src/a.ts; commit 'docs: lead' .changes/unreleased/lead.md
 expect 'a lead alone is no fragment' fail
-new_repo; commit 'feat: config key' packages/config/src/a.ts
+new_repo; commit 'feat: config key' packages/basalt-config/src/a.ts
 expect 'feat on the other package with no fragment fails' fail
 new_repo; commit $'feat: no user-visible effect\n\nChangelog: none' packages/server/src/a.ts
 expect 'a feat with the Changelog: none trailer passes' pass

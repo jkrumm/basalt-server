@@ -1,5 +1,5 @@
 {
-  "extends": "./packages/config/tsconfig.base.json",
+  "extends": "./packages/basalt-config/tsconfig.base.json",
   "compilerOptions": {
     "lib": ["ESNext"],
     "types": ["bun"]

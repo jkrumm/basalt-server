@@ -10,6 +10,8 @@ import { mkdtemp, readdir, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 
+import { EXPECTED, lintFixtures } from '../packages/server/test/oxlint/lint.ts'
+
 type Manifest = { name: string; exports?: unknown }
 
 /** The import specifiers an `exports` map promises. */
@@ -77,6 +79,25 @@ export async function* packPackages(packageDirs: string[], into: string): AsyncG
   }
 }
 
+/** The preset's package and the tools its consumer declares, at this repo's pins. */
+const PRESET = 'basalt-server'
+const LINT_TOOLS = ['oxlint', 'oxlint-tsgolint']
+
+async function lintTools(): Promise<Record<string, string>> {
+  const root = await Bun.file(resolve(import.meta.dir, '..', 'package.json')).json()
+  return Object.fromEntries(LINT_TOOLS.map((tool) => [tool, String(root.devDependencies[tool])]))
+}
+
+/** oxlint resolves the preset and its base from the installed tarballs and finds what it should. */
+async function lintInstalled(consumer: string): Promise<void> {
+  const lint = await lintFixtures(consumer, {}, join(consumer, 'node_modules/.bin'))
+  if (lint.code !== 1 || !Bun.deepEquals(lint.findings, EXPECTED)) {
+    throw new Error(
+      `${PRESET}/oxlint.json from the tarball: oxlint exited ${lint.code}\n${lint.output}`,
+    )
+  }
+}
+
 /** Returns the specifiers it imported; throws with every one that failed. */
 export async function packTest(packageDirs: string[]): Promise<string[]> {
   const scratch = await mkdtemp(join(tmpdir(), 'pack-test-'))
@@ -92,7 +113,12 @@ export async function packTest(packageDirs: string[]): Promise<string[]> {
     await Bun.write(
       join(consumer, 'package.json'),
       // `overrides` makes a dependency between these packages resolve to the tarball, not npm.
-      JSON.stringify({ private: true, dependencies: tarballs, overrides: tarballs }),
+      JSON.stringify({
+        private: true,
+        dependencies: tarballs,
+        overrides: tarballs,
+        devDependencies: PRESET in tarballs ? await lintTools() : {},
+      }),
     )
     await run(['bun', 'install'], consumer)
     await Bun.write(
@@ -113,6 +139,7 @@ if (failed.length > 0) {
     )
     // --no-install: Bun must not fetch from npm what the tarballs fail to provide.
     await run(['bun', '--no-install', 'import-all.ts'], consumer)
+    if (PRESET in tarballs) await lintInstalled(consumer)
     return imports
   } finally {
     await rm(scratch, { recursive: true, force: true })

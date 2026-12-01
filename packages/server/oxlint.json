@@ -1,0 +1,54 @@
+{
+  "extends": ["../basalt-config/oxlint.json"],
+  "plugins": [],
+  "rules": {
+    "no-console": "error",
+    "no-restricted-imports": [
+      "error",
+      {
+        "patterns": [
+          {
+            "regex": "^(elysia(/|$)|@elysia/)",
+            "message": "Elysia belongs to the edge: app.ts and src/http. A differently named edge folder needs an override."
+          },
+          {
+            "regex": "^@opentelemetry/",
+            "message": "Telemetry comes from basalt-server: import basalt-server/telemetry, not @opentelemetry/*."
+          }
+        ]
+      }
+    ],
+    "no-restricted-properties": [
+      "error",
+      {
+        "object": "mock",
+        "property": "module",
+        "message": "No module mocks: make the dependency a port and pass a fake."
+      }
+    ]
+  },
+  "overrides": [
+    {
+      "files": ["**/src/app.ts", "**/src/http/**"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "regex": "^@opentelemetry/",
+                "message": "Telemetry comes from basalt-server: import basalt-server/telemetry, not @opentelemetry/*."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": ["**/src/index.ts"],
+      "rules": {
+        "no-console": "off"
+      }
+    }
+  ]
+}

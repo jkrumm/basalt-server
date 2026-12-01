@@ -1,0 +1,3 @@
+kind: Added
+body: 'basalt-server/oxlint.json is a backend lint preset on the basalt-config base: Elysia only at the edge, no @opentelemetry import, no mock.module, no console outside src/index.ts.'
+time: 2026-12-01T19:56:42.518182+01:00
