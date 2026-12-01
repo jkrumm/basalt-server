@@ -1,10 +1,9 @@
 /** The Elysia root: the error answer, the guard, the routes. Everything arrives as an argument. */
+import type { Health } from 'basalt-server/lifecycle'
 import { Elysia } from 'elysia'
-import type { Health } from './app/health.ts'
 import type { NotePorts } from './app/notes.ts'
 import type { NamedToken } from './app/tokens.ts'
 import { bearer } from './http/bearer.ts'
-import { healthRoutes } from './http/health.ts'
 import { noteRoutes } from './http/notes.ts'
 import { problem } from './http/problem.ts'
 
@@ -35,7 +34,7 @@ export function createApp<Tx>(deps: AppDeps<Tx>) {
         return problem(500, 'internal_server_error', 'Internal Server Error')
       })
       .use(bearer({ tokens: deps.tokens, publicPaths: PUBLIC_PATHS }))
-      .use(healthRoutes(deps.health))
+      .get('/health', () => deps.health.response())
       .use(noteRoutes(deps.notes))
   )
 }

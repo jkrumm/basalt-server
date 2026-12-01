@@ -4,12 +4,11 @@
  */
 import { httpGateway } from './adapters/http-gateway.ts'
 import { startPgBossJobs } from './adapters/pgboss-jobs.ts'
+import type { Health } from 'basalt-server/lifecycle'
 import { postgresNotes } from './adapters/postgres-notes.ts'
 import { postgresOutbox } from './adapters/postgres-outbox.ts'
 import type { AppDeps } from './app.ts'
 import { startDelivery } from './app/delivery.ts'
-import type { DrainStep } from './app/drain.ts'
-import { createHealth } from './app/health.ts'
 import { createDb, dbTransactions, type DbTx } from './db/client.ts'
 import type { Env } from './env.ts'
 import { systemClock, systemIds } from './ports/clock.ts'
@@ -18,10 +17,12 @@ import type { Gateway } from './ports/gateway.ts'
 export type Composed = {
   readonly deps: AppDeps<DbTx>
   /** In the order to release them, after the listener has stopped. */
-  readonly release: readonly DrainStep[]
+  readonly release: readonly { readonly name: string; run(): Promise<unknown> }[]
 }
 
 export type ComposeOptions = {
+  /** the lifecycle's; `/health` reads it */
+  readonly health: Health
   readonly report: (error: unknown) => void
   readonly log: (line: string) => void
   /** replaces the gateway the environment describes; for tests */
@@ -49,7 +50,7 @@ export async function compose(env: Env, options: ComposeOptions): Promise<Compos
   if (gateway) await startDelivery({ ...notes, gateway, log: options.log })
   else options.log('delivery is off: EMAIL_GATEWAY_URL is unset, outbox rows stay pending')
   return {
-    deps: { health: createHealth(env.version), tokens: env.tokens, notes, report: options.report },
+    deps: { health: options.health, tokens: env.tokens, notes, report: options.report },
     // The worker first: its running job still needs the database.
     release: [
       { name: 'jobs', run: () => jobs.stop() },

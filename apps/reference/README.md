@@ -31,14 +31,15 @@ Set `NODE_ENV=production` beside `APP_ENV=prod`: Elysia reads it to leave schema
 
 | Route | Token | Answer |
 |-|-|-|
-| `GET /health` | no | `{status, version}`, `reasons` when degraded, 503 `draining` |
+| `GET /health` | no | `{status, version, reasons}`, 503 `draining` |
 | `POST /notes` | yes | 201, the note; `body` is 1 to 2000 characters |
 | `GET /notes` | yes | the newest 100 |
 | `GET /notes/:id` | yes | the note, or a 404 problem document |
 
 Boot is environment, telemetry, migration, composition, listen; a failed step prints one line and exits 1. SIGTERM and
 SIGINT turn `/health` to 503, stop the listener, stop the job worker, close the pool and exit 0; after 20 s the
-process exits 1 and names the step that hung.
+process exits 1 and names the step that hung. All of that is `basalt-server/lifecycle`. The listener stays open while
+requests are in flight, at most 5 s, so a probe reads the 503 instead of a refused connection.
 
 ## Outbox
 
@@ -56,7 +57,7 @@ a year; its row stays pending. A queue keeps the settings it was created with.
 
 | Path | What | Taken from |
 |-|-|-|
-| `src/index.ts` | the only reader of `process.env`; boot and signals | free-planning-poker `apps/api/src/main.ts` |
+| `src/index.ts` | the only reader of `process.env`; boot steps and drain steps | free-planning-poker `apps/api/src/main.ts` |
 | `src/env.ts` | the environment, parsed with Zod | free-planning-poker `apps/api/src/env.ts` |
 | `src/telemetry.ts` | this app's call of `basalt-server/telemetry` | the package |
 | `src/compose.ts` | composition: adapters, and what to release | free-planning-poker `apps/api/src/app/compose.ts` |
@@ -64,7 +65,7 @@ a year; its row stays pending. A queue keeps the settings it was created with.
 | `src/http/` | one route factory per resource, its schemas beside it; the only other place Elysia is imported | iris `server/src/http/` |
 | `src/http/bearer.ts`, `src/app/tokens.ts` | the bearer guard | argo `apps/api/src/lib/auth-guard.ts` |
 | `src/app/` | use cases over ports; no `status()` | iris |
-| `src/app/drain.ts` | the drain and its deadline | software-factory `apps/server/src/shutdown.ts` |
+| `src/listener.ts` | the listener's drain step | software-factory `apps/server/src/shutdown.ts` |
 | `src/ports/` | one interface per dependency, fakes in `fakes.ts` | iris `server/src/ports/` |
 | `src/adapters/` | the ports on Postgres, pg-boss and HTTP | iris `server/src/adapters/` |
 | `src/app/delivery.ts` | the outbox, its delivery job and the backoff ladder | the ladder from email-gateway `src/db/jobs.ts` |

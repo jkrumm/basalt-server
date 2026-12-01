@@ -44,3 +44,22 @@ coverageThreshold = { lines = <floor>, functions = <floor> }
 - Known limit: a source file that no test loads is missing from the report, so the floor does not see it.
 - `coverageSkipTestFiles = true` leaves test files out of the figures.
 - The report for tools is `coverage/lcov.info`. The `check.yml` workflow of the `basalt-server` repo uploads it as the artifact `coverage-lcov`, kept 7 days.
+
+## Lifecycle
+
+`basalt-server/lifecycle` owns signals, boot failures, drain and health. Add no `process.on` or `process.exit`.
+
+```ts
+const lifecycle = createLifecycle({ version: process.env['GIT_SHA'] }) // first line of the entry file, once
+const env = await lifecycle.boot('environment', () => parseEnv(process.env))
+// one call each for telemetry, migration, composition, listen, jobs; the names are yours
+lifecycle.onDrain('listener', stopListener) // then jobs, database, telemetry flush
+app.get('/health', () => lifecycle.health.response()) // public, no token
+```
+
+- A failed boot step prints `boot failed at "<name>": <message>` and exits 1. A signal during boot does not wait for the step in flight.
+- SIGTERM and SIGINT run the drain steps once, in registration order, and exit 0; 1 if a step threw. An uncaught exception or unhandled rejection does the same and exits 1.
+- After 20 s (`deadlineMs`) it exits 1 and names the running step. Give the supervisor 30 s of grace.
+- `/health` answers `{ status, version, reasons }`: 200 `ok` or `degraded`, 503 `draining`. It reads memory only: probe a dependency in the background and call `lifecycle.health.setReason(key, code | null)`. A reason is a fixed code, never an error message: the answer is public.
+- `server.stop(false)` closes the listener at once. For probes to read the 503, first wait (bounded) for the requests in flight.
+- Tests inject `process`, `exit`, `timers`, `clock`, `console`; route tests need only `createHealth`.

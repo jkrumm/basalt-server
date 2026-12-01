@@ -1,8 +1,8 @@
 /** The process shape: the real entry file against a private cluster, from boot to exit. */
+import { DRAIN_DEADLINE_MS } from 'basalt-server/lifecycle'
 import { afterAll, beforeAll, expect, test } from 'bun:test'
 import { fileURLToPath } from 'node:url'
 import { z } from 'zod'
-import { DRAIN_DEADLINE_MS } from '../src/app/drain.ts'
 import { startPostgres, type PostgresCluster } from './support/postgres.ts'
 
 const ENTRY = fileURLToPath(new URL('../src/index.ts', import.meta.url))
@@ -43,15 +43,12 @@ async function listening(stream: ReadableStream<Uint8Array>) {
   throw new Error(`the process ended before it listened: ${seen}`)
 }
 
-/** Resolves once the listener has stopped: the drain has begun. */
-async function untilRefused(base: string): Promise<void> {
-  const accepted = await fetch(`${base}/health`, { headers: { connection: 'close' } }).then(
-    () => true,
-    () => false,
-  )
-  if (!accepted) return
+/** The first answer of `/health` that is not a 200: the drain has begun. */
+async function untilDraining(base: string): Promise<Response> {
+  const response = await fetch(`${base}/health`, { headers: { connection: 'close' } })
+  if (response.status !== 200) return response
   await Bun.sleep(10)
-  return untilRefused(base)
+  return untilDraining(base)
 }
 
 test('boots, serves each route group and exits 0 on SIGTERM', async () => {
@@ -62,7 +59,10 @@ test('boots, serves each route group and exits 0 on SIGTERM', async () => {
   ])
 
   const health = await fetch(`${base}/health`)
-  expect([health.status, await health.json()]).toEqual([200, { status: 'ok', version: 'smoke' }])
+  expect([health.status, await health.json()]).toEqual([
+    200,
+    { status: 'ok', version: 'smoke', reasons: [] },
+  ])
 
   expect((await fetch(`${base}/notes`)).status).toBe(401)
 
@@ -84,7 +84,8 @@ test('boots, serves each route group and exits 0 on SIGTERM', async () => {
   expect(await new Response(child.stderr).text()).toBe('')
 }, 60_000)
 
-test('a request in flight at the signal is answered before the exit', async () => {
+// The request in flight makes the listener step slow, and the listener stays open for it.
+test('while a request in flight drains, /health answers 503, and it is answered before the exit', async () => {
   const child = start({ DATABASE_URL: cluster.url })
   const base = new URL((await listening(child.stdout)).base)
   const body = JSON.stringify({ body: 'in flight' })
@@ -118,7 +119,11 @@ test('a request in flight at the signal is answered before the exit', async () =
   )
   await seen.promise
   child.kill('SIGTERM')
-  await untilRefused(base.origin)
+  const draining = await untilDraining(base.origin)
+  expect([draining.status, await draining.json()]).toEqual([
+    503,
+    { status: 'draining', version: 'smoke', reasons: [] },
+  ])
   socket.write(body)
   expect(await child.exited).toBe(0)
   await closed.promise

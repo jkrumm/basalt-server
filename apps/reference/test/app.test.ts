@@ -1,7 +1,7 @@
 /** The route shape: the whole app on fakes, through `handle`. No port, no database. */
+import { createHealth } from 'basalt-server/lifecycle'
 import { expect, test } from 'bun:test'
 import { createApp, type AppDeps } from '../src/app.ts'
-import { createHealth } from '../src/app/health.ts'
 import { parseTokens } from '../src/app/tokens.ts'
 import { memoryNotes, type MemoryTx } from '../src/ports/fakes.ts'
 import { fakeNotePorts } from './support/ports.ts'
@@ -40,12 +40,12 @@ function setup(overrides: Partial<AppDeps<MemoryTx>> = {}) {
 test('health needs no token and answers 503 while draining', async () => {
   const { deps, call } = setup()
   const ok = await call('/health', { as: null })
-  expect([ok.status, await ok.json()]).toEqual([200, { status: 'ok', version: 'abc' }])
+  expect([ok.status, await ok.json()]).toEqual([200, { status: 'ok', version: 'abc', reasons: [] }])
   deps.health.drain()
   const draining = await call('/health', { as: null })
   expect([draining.status, await draining.json()]).toEqual([
     503,
-    { status: 'draining', version: 'abc' },
+    { status: 'draining', version: 'abc', reasons: [] },
   ])
 })
 
