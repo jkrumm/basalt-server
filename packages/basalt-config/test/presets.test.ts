@@ -36,6 +36,26 @@ beforeAll(async () => {
     join(consumer, 'floating.ts'),
     'export function start(): void {\n  Promise.resolve(1)\n}\n',
   )
+  // Rules the base leaves off, which fire in volume on type-aware adoption (README, "Left off").
+  await Bun.write(
+    join(consumer, 'left-off.ts'),
+    [
+      "export const parsed = JSON.parse('1') as number",
+      'export function outer(xs: number[]): number[] {',
+      '  return xs.map((x) => {',
+      '    const add = (y: number): number => y + 1',
+      '    return add(x)',
+      '  })',
+      '}',
+      'export function early(x: number): number | undefined {',
+      '  if (x > 1) return 1',
+      '}',
+      '',
+    ].join('\n'),
+  )
+  const awaited = 'export async function wait(): Promise<void> {\n  await 1\n}\n'
+  await Bun.write(join(consumer, 'awaited.ts'), awaited)
+  await Bun.write(join(consumer, 'awaited.test.ts'), awaited)
 })
 afterAll(async () => {
   await rm(consumer, { recursive: true, force: true })
@@ -89,6 +109,58 @@ describe('the oxlint base', () => {
   )
 })
 
+describe('the oxlint base, rules left off', () => {
+  test(
+    'stays quiet on the rules the README lists as off, and on await-thenable in test files only',
+    async () => {
+      const { stdout } = await run([join(bin, 'oxlint'), '-f', 'unix'])
+      for (const rule of [
+        'no-unsafe-type-assertion',
+        'no-unnecessary-type-assertion',
+        'consistent-return',
+        'consistent-function-scoping',
+      ])
+        expect(stdout).not.toContain(rule)
+      const thenable = stdout.split('\n').filter((line) => line.includes('await-thenable'))
+      expect(thenable).toHaveLength(1)
+      expect(thenable[0]).toStartWith('awaited.ts:')
+    },
+    TIMEOUT_MS,
+  )
+
+  test(
+    'holds its levels when it is listed after a preset that warns',
+    async () => {
+      await Bun.write(
+        join(consumer, 'preset.json'),
+        JSON.stringify({ categories: { suspicious: 'warn' }, rules: { 'no-console': 'warn' } }),
+      )
+      await Bun.write(
+        join(consumer, 'ordered', '.oxlintrc.json'),
+        JSON.stringify({
+          extends: ['../preset.json', '../node_modules/basalt-config/oxlint.json'],
+          ignorePatterns: ['node_modules'],
+        }),
+      )
+      await Bun.write(
+        join(consumer, 'ordered', 'src.ts'),
+        'export async function wait(): Promise<void> {\n  await 1\n}\n',
+      )
+      const { stdout } = await run([
+        join(bin, 'oxlint'),
+        '-f',
+        'unix',
+        '-c',
+        'ordered/.oxlintrc.json',
+        'ordered',
+      ])
+      expect(stdout).toContain('[Error/typescript(await-thenable)]')
+      expect(stdout).not.toContain('[Warning/')
+    },
+    TIMEOUT_MS,
+  )
+})
+
 describe('the format keys', () => {
   test('are width 100, single quotes, no semicolons and trailing commas', () => {
     expect(oxfmt).toEqual({
@@ -113,7 +185,11 @@ describe('the tsconfig base', () => {
       )
       const { code, stdout } = await run([join(bin, 'tsc'), '-p', 'tsconfig.json', '--showConfig'])
       expect(code).toBe(0)
-      expect(JSON.parse(stdout)).toHaveProperty('compilerOptions.noUncheckedIndexedAccess', true)
+      const { compilerOptions } = JSON.parse(stdout)
+      expect(compilerOptions).toHaveProperty('noUncheckedIndexedAccess', true)
+      // A repo's choice, not the base's (README, "TypeScript").
+      expect(compilerOptions).not.toHaveProperty('noPropertyAccessFromIndexSignature')
+      expect(compilerOptions).not.toHaveProperty('exactOptionalPropertyTypes')
     },
     TIMEOUT_MS,
   )
