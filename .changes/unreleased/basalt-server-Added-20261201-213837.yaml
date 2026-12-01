@@ -1,0 +1,4 @@
+project: basalt-server
+kind: Added
+body: 'basalt-server doctor [dir] is a read-only check a server runs in its own make check: it names a local copy of what the package ships, a pin that differs from versions.json and a missing telemetry or lifecycle bootstrap, as file:line findings with exit 1, and lets a deliberate exception stand with a reason in package.json.'
+time: 2026-12-01T21:38:37.405302+01:00

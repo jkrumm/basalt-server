@@ -10,19 +10,19 @@ One public repo for two npm packages and the app that proves them:
 
 Status: `basalt-config` holds the base and releases with `make release`. `apps/reference` is a notes server on Elysia 2 and
 Postgres with an outbox and a delivery job, the pattern the packages will be cut from. `basalt-server` exports
-`./elysia`, `./lifecycle`, `./telemetry`, `./test`, `./versions.json` and `./oxlint.json`; its root export is still a placeholder, and it is `private` until its
+`./elysia`, `./lifecycle`, `./telemetry`, `./test`, `./versions.json` and `./oxlint.json`, and the bin `basalt-server doctor`; its root export is still a placeholder, and it is `private` until its
 first release. The reference app is deployed (below).
 
 ## Commands
 
 | Command | What |
 |-|-|
-| `make check` | the whole gate: frozen install, format, lint, types, pin compare, public scan, openapi.json compare, tests with coverage, pack test, fragment gate, changie fragment parse |
+| `make check` | the whole gate: frozen install, format, lint, types, doctor on `apps/reference`, pin compare, public scan, openapi.json compare, tests with coverage, pack test, fragment gate, changie fragment parse |
 | `make fmt` | format every file |
 | `make spec` | rewrite `apps/reference/openapi.json` from the routes; `make check` fails while it differs |
 | `make image` | build the reference app's Docker image and start it once; CI runs it after `check` |
 | `make test` | `bun test` with coverage; JUnit into `$FACTORY_JUNIT_DIR` when it is set |
-| `make pack-test` | pack both packages, install the tarballs outside the workspace, import every `exports` subpath |
+| `make pack-test` | pack both packages, install the tarballs outside the workspace, import every `exports` subpath, find every `bin` target and run the installed `basalt-server doctor` |
 | `make check-fragment` | the fragment gate's own test, then the gate against `origin/master` |
 | `make consumer-check REPO=<name> [PKG=<dir>]` | pack both packages and run a server's own `make check` against them |
 | `make release-dry PKG=<package>` | preview a release from `origin/master`: last tag, next version, bump, notes; changes nothing |

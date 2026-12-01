@@ -12,7 +12,7 @@ import { join, resolve } from 'node:path'
 
 import { EXPECTED, lintFixtures } from '../packages/server/test/oxlint/lint.ts'
 
-type Manifest = { name: string; exports?: unknown }
+type Manifest = { name: string; exports?: unknown; bin?: unknown }
 
 /** The import specifiers an `exports` map promises. */
 export function specifiers({ name, exports }: Manifest): string[] {
@@ -33,12 +33,23 @@ export function specifiers({ name, exports }: Manifest): string[] {
     })
 }
 
+/** The files a `bin` map promises, as paths inside the package. */
+export function binTargets({ bin }: Manifest): string[] {
+  if (typeof bin === 'string') return [bin]
+  if (typeof bin !== 'object' || bin === null) return []
+  return Object.values(bin).map(String)
+}
+
 async function readManifest(dir: string): Promise<Manifest> {
   const json: unknown = await Bun.file(join(dir, 'package.json')).json()
   if (typeof json !== 'object' || json === null || !('name' in json)) {
     throw new Error(`${dir}: package.json has no name`)
   }
-  return { name: String(json.name), exports: 'exports' in json ? json.exports : undefined }
+  return {
+    name: String(json.name),
+    exports: 'exports' in json ? json.exports : undefined,
+    bin: 'bin' in json ? json.bin : undefined,
+  }
 }
 
 async function run(command: string[], cwd: string): Promise<void> {
@@ -111,6 +122,44 @@ async function lintInstalled(consumer: string, tarballs: Record<string, string>)
   }
 }
 
+/** The exit code of `command`: a non-zero code is the answer here, not a failure. */
+async function exitCode(command: string[], cwd: string): Promise<number> {
+  const child = Bun.spawn(command, { cwd, stdout: 'pipe', stderr: 'pipe' })
+  await Promise.all([new Response(child.stdout).text(), new Response(child.stderr).text()])
+  return child.exited
+}
+
+/**
+ * The installed `basalt-server` bin runs under `bun --no-install` from the tarball: exit 2 for a directory whose
+ * package.json does not depend on it, exit 0 for one that bootstraps as the package says.
+ */
+async function doctorInstalled(consumer: string, scratch: string): Promise<void> {
+  const bin = join(consumer, 'node_modules/.bin/basalt-server')
+  const misuse = join(scratch, 'doctor-misuse')
+  await Bun.write(
+    join(misuse, 'package.json'),
+    JSON.stringify({ name: 'misuse', dependencies: {} }),
+  )
+  const clean = join(scratch, 'doctor-clean')
+  await Bun.write(
+    join(clean, 'package.json'),
+    JSON.stringify({ dependencies: { [PRESET]: '1.0.0' } }),
+  )
+  await Bun.write(
+    join(clean, 'src/index.ts'),
+    "import { createLifecycle } from 'basalt-server/lifecycle'\nimport { startTelemetry } from 'basalt-server/telemetry'\n",
+  )
+  const codes = {
+    misuse: await exitCode(['bun', '--no-install', bin, 'doctor', misuse], consumer),
+    clean: await exitCode(['bun', '--no-install', bin, 'doctor', clean], consumer),
+  }
+  if (codes.misuse !== 2 || codes.clean !== 0) {
+    throw new Error(
+      `the installed ${PRESET} bin: doctor exited ${codes.misuse} on misuse (want 2) and ${codes.clean} on a clean server (want 0)`,
+    )
+  }
+}
+
 /** The tools basalt-config pins. A server declares them as devDependencies, so a production install must not hold them. */
 async function pinnedTools(): Promise<string[]> {
   const manifest = await Bun.file(
@@ -152,7 +201,10 @@ export async function packTest(packageDirs: string[]): Promise<string[]> {
   try {
     const tarballs: Record<string, string> = {}
     const imports: string[] = []
-    for await (const { manifest, tarball } of packPackages(packageDirs, scratch)) {
+    const packed: Packed[] = []
+    for await (const entry of packPackages(packageDirs, scratch)) {
+      const { manifest, tarball } = entry
+      packed.push(entry)
       tarballs[manifest.name] = `file:${tarball}`
       imports.push(...specifiers(manifest))
     }
@@ -182,7 +234,21 @@ if (failed.length > 0) {
     )
     // --no-install: Bun must not fetch from npm what the tarballs fail to provide.
     await run(['bun', '--no-install', 'import-all.ts'], consumer)
+    const absent: string[] = []
+    for (const { manifest } of packed) {
+      for (const target of binTargets(manifest)) {
+        if (!(await Bun.file(join(consumer, 'node_modules', manifest.name, target)).exists())) {
+          absent.push(`${manifest.name}: bin ${target}`)
+        }
+      }
+    }
+    if (absent.length > 0) throw new Error(`the tarball lacks a bin target: ${absent.join(', ')}`)
     if (PRESET in tarballs) {
+      if (
+        packed.some(({ manifest }) => manifest.name === PRESET && binTargets(manifest).length > 0)
+      ) {
+        await doctorInstalled(consumer, scratch)
+      }
       await lintInstalled(join(scratch, 'lint-consumer'), tarballs)
       await productionInstallLacksTools(join(scratch, 'production-consumer'), tarballs)
     }

@@ -1,0 +1,465 @@
+import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
+import { chmod, mkdtemp, readdir, rm, stat } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join, resolve } from 'node:path'
+
+import { run } from '../../src/doctor/index.ts'
+
+let root: string
+let count = 0
+beforeAll(async () => {
+  root = await mkdtemp(join(tmpdir(), 'doctor-'))
+})
+afterAll(async () => {
+  await rm(root, { recursive: true, force: true })
+})
+
+const ENTRY = `import { createLifecycle } from 'basalt-server/lifecycle'
+import { startTelemetry } from 'basalt-server/telemetry'
+export const boot = [createLifecycle, startTelemetry]
+`
+
+type Fixture = { manifest?: Record<string, unknown>; files?: Record<string, string> }
+
+/** A server directory that is clean until the case changes it. */
+async function server({ manifest = {}, files = {} }: Fixture = {}): Promise<string> {
+  const dir = join(root, `server-${count++}`)
+  const base = { name: 'example-server', dependencies: { 'basalt-server': '1.0.0' } }
+  await Bun.write(join(dir, 'package.json'), JSON.stringify({ ...base, ...manifest }, null, 2))
+  for (const [path, text] of Object.entries({ 'src/index.ts': ENTRY, ...files })) {
+    await Bun.write(join(dir, path), text)
+  }
+  return dir
+}
+
+/** What doctor prints for `dir`, the summary line aside. */
+async function findings(dir: string, ...options: string[]): Promise<string[]> {
+  const { stdout } = await run(['doctor', dir, ...options])
+  return stdout.filter(
+    (line) => !line.startsWith('basalt-server doctor:') && !line.startsWith('  allowed'),
+  )
+}
+
+const rule = (name: string) => (line: string) => line.includes(`: ${name}: `)
+
+test('a server that uses what the package ships is clean, exit 0', async () => {
+  const dir = await server()
+  expect(await run(['doctor', dir])).toEqual({
+    code: 0,
+    stdout: ['basalt-server doctor: clean, 1 files scanned'],
+    stderr: [],
+  })
+})
+
+describe('local-telemetry', () => {
+  test('an @opentelemetry import and an own OTLP fetch are findings with file:line', async () => {
+    const dir = await server({
+      files: {
+        'src/trace.ts':
+          "import { trace } from '@opentelemetry/api'\nawait fetch(`${base}/v1/traces`)\n",
+      },
+    })
+    expect(await findings(dir)).toEqual([
+      "src/trace.ts:1: local-telemetry: an @opentelemetry import: use trace, metrics and logs from 'basalt-server/telemetry'",
+      "src/trace.ts:2: local-telemetry: an own OTLP client: startTelemetry from 'basalt-server/telemetry' exports",
+    ])
+  })
+
+  test('the package import, a comment and a handler that answers /v1/metrics are clean', async () => {
+    const dir = await server({
+      files: {
+        'src/ok.ts': [
+          "import { trace } from 'basalt-server/telemetry'",
+          "// import { trace } from '@opentelemetry/api'",
+          "const answers = (path: string) => path === '/v1/metrics'",
+          '',
+        ].join('\n'),
+      },
+    })
+    expect(await findings(dir)).toEqual([])
+  })
+})
+
+describe('local-signals', () => {
+  test('process.on of a signal or fatal event is a finding', async () => {
+    const dir = await server({
+      files: {
+        'src/stop.ts': 'process.on(\'SIGTERM\', stop)\nprocess.once("unhandledRejection", log)\n',
+      },
+    })
+    const found = await findings(dir)
+    expect(found.map((line) => line.slice(0, 33))).toEqual([
+      'src/stop.ts:1: local-signals: own',
+      'src/stop.ts:2: local-signals: own',
+    ])
+    expect(found[0]).toContain('SIGTERM')
+    expect(found[0]).toContain("'basalt-server/lifecycle'")
+  })
+
+  test('process.on of another event is clean', async () => {
+    const dir = await server({ files: { 'src/exit.ts': "process.on('beforeExit', flush)\n" } })
+    expect(await findings(dir)).toEqual([])
+  })
+})
+
+describe('local-test-helper', () => {
+  test('a local freePort, until, manualClock or fakeClock, and a spawn of initdb or pg_ctl', async () => {
+    const dir = await server({
+      files: {
+        'test/helpers.ts': [
+          'export async function freePort() { return 0 }',
+          'export const until = async (check: () => boolean) => check()',
+          'const manualClock = (start: string) => start',
+          'function fakeClock() {}',
+          "Bun.spawn(['initdb', '-D', dir])",
+          'await $`pg_ctl start`',
+          '',
+        ].join('\n'),
+      },
+    })
+    const found = await findings(dir)
+    expect(found).toHaveLength(6)
+    expect(found.every(rule('local-test-helper'))).toBe(true)
+    expect(found[0]).toContain("import { freePort } from 'basalt-server/test'")
+    expect(found[3]).toContain("import { manualClock } from 'basalt-server/test'")
+    expect(found[4]).toContain('startTestDatabase')
+  })
+
+  test('an import, a call, a variable named until and a spawn of another program are clean', async () => {
+    const dir = await server({
+      files: {
+        'test/ok.ts': [
+          "import { freePort, until } from 'basalt-server/test'",
+          'const port = await freePort()',
+          'const deadline = performance.now() + 10',
+          'const until2 = performance.now() + 10',
+          'const until = performance.now() + 10',
+          "Bun.spawn(['git', 'status'])",
+          '',
+        ].join('\n'),
+      },
+    })
+    expect(await findings(dir)).toEqual([])
+  })
+})
+
+describe('local-plugin', () => {
+  test('@elysiajs/bearer and @elysiajs/opentelemetry in package.json are findings on their line', async () => {
+    const dir = await server({
+      manifest: {
+        dependencies: { '@elysiajs/bearer': '1.0.0', 'basalt-server': '1.0.0' },
+        devDependencies: { '@elysiajs/opentelemetry': '1.0.0' },
+      },
+    })
+    expect(await findings(dir)).toEqual([
+      "package.json:4: local-plugin: @elysiajs/bearer is a dependency: bearer() from 'basalt-server/elysia'",
+      "package.json:8: local-plugin: @elysiajs/opentelemetry is a dependency: requestSpan() from 'basalt-server/elysia'",
+    ])
+  })
+
+  test('other @elysiajs packages are clean', async () => {
+    const dir = await server({
+      manifest: { dependencies: { '@elysiajs/cors': '1.0.0', 'basalt-server': '1.0.0' } },
+    })
+    expect(await findings(dir)).toEqual([])
+  })
+})
+
+const VERSIONS: Record<string, string> = JSON.parse(
+  await Bun.file(resolve(import.meta.dir, '../../versions.json')).text(),
+)
+const elysia = VERSIONS['elysia'] ?? ''
+
+describe('pin', () => {
+  test('another version, a range and a tag are findings in dependencies, devDependencies and overrides', async () => {
+    const dir = await server({
+      manifest: {
+        dependencies: { 'basalt-server': '1.0.0', elysia: '1.0.0' },
+        devDependencies: { elysia: `^${elysia}` },
+        overrides: { elysia: 'latest' },
+      },
+    })
+    const found = await findings(dir)
+    expect(found.map((line) => line.split(': ').slice(0, 2).join(': '))).toEqual([
+      'package.json:5: pin',
+      'package.json:8: pin',
+      'package.json:11: pin',
+    ])
+    expect(found[0]).toContain(`differs from versions.json: pin exactly "${elysia}"`)
+    expect(found[1]).toContain('is a range, not')
+    expect(found[2]).toContain('is a range, not')
+  })
+
+  test('the listed version, and a package the server does not use, are clean', async () => {
+    const dir = await server({
+      manifest: { dependencies: { 'basalt-server': '1.0.0', elysia }, overrides: { elysia } },
+    })
+    expect(await findings(dir)).toEqual([])
+  })
+})
+
+describe('bootstrap', () => {
+  test('an entry file with neither import has both findings at line 1', async () => {
+    const dir = await server({ files: { 'src/index.ts': 'console.log(1)\n' } })
+    expect(await findings(dir)).toEqual([
+      "src/index.ts:1: bootstrap-lifecycle: no use of 'basalt-server/lifecycle'",
+      "src/index.ts:1: bootstrap-telemetry: no import of startTelemetry from 'basalt-server/telemetry'",
+    ])
+  })
+
+  test('another export of basalt-server/telemetry is no bootstrap', async () => {
+    const dir = await server({
+      files: {
+        'src/index.ts':
+          "import { trace } from 'basalt-server/telemetry'\nimport { createLifecycle } from 'basalt-server/lifecycle'\n",
+      },
+    })
+    expect((await findings(dir)).map((line) => line.split(': ')[1])).toEqual([
+      'bootstrap-telemetry',
+    ])
+  })
+
+  test('a bootstrap in a module the entry file imports counts', async () => {
+    const dir = await server({
+      files: {
+        'src/index.ts':
+          "import { start } from './boot/start'\nimport { createLifecycle } from 'basalt-server/lifecycle'\n",
+        'src/boot/start.ts':
+          "import { startTelemetry } from 'basalt-server/telemetry'\nexport const start = startTelemetry\n",
+        'src/unused.ts': "import { startTelemetry } from 'basalt-server/telemetry'\n",
+      },
+    })
+    expect(await findings(dir)).toEqual([])
+  })
+
+  test('a commented-out import is no bootstrap, and no module to follow', async () => {
+    const dir = await server({
+      files: {
+        'src/index.ts': [
+          "import { createLifecycle } from 'basalt-server/lifecycle'",
+          "// import { startTelemetry } from 'basalt-server/telemetry'",
+          '/*',
+          " * import { startTelemetry } from 'basalt-server/telemetry'",
+          ' */',
+          "// import './old'",
+          '',
+        ].join('\n'),
+        'src/old.ts': "import { startTelemetry } from 'basalt-server/telemetry'\n",
+      },
+    })
+    expect((await findings(dir)).map((line) => line.split(': ')[1])).toEqual([
+      'bootstrap-telemetry',
+    ])
+  })
+
+  test('a comment after code or in the middle of a line is no bootstrap either', async () => {
+    const dir = await server({
+      files: {
+        'src/index.ts': [
+          "import { createLifecycle } from 'basalt-server/lifecycle' // was: import { startTelemetry } from 'basalt-server/telemetry'",
+          "const wrap = (fn: () => void) => fn /* import { startTelemetry } from 'basalt-server/telemetry' */",
+          'wrap(() => {',
+          '  /* the next line is no OTLP client',
+          '  fetch(`${base}/v1/traces`) */',
+          '})',
+          '',
+        ].join('\n'),
+      },
+    })
+    expect(await findings(dir)).toEqual([
+      "src/index.ts:1: bootstrap-telemetry: no import of startTelemetry from 'basalt-server/telemetry'",
+    ])
+  })
+
+  test('a URL or a glob that contains a comment opener is code', async () => {
+    const dir = await server({
+      files: {
+        'src/index.ts': ENTRY,
+        'src/url.ts':
+          "const url = 'https://example.com/a'; process.on('SIGINT', stop)\nconst glob = 'src/*'; process.on('SIGTERM', stop) // yes\n",
+      },
+    })
+    expect((await findings(dir)).map((line) => line.slice(0, 22))).toEqual([
+      'src/url.ts:1: local-si',
+      'src/url.ts:2: local-si',
+    ])
+  })
+
+  test('a specifier with a .js suffix reaches the .ts module', async () => {
+    const dir = await server({
+      files: {
+        'src/index.ts':
+          "import './boot.js'\nimport { createLifecycle } from 'basalt-server/lifecycle'\n",
+        'src/boot.ts': "import { startTelemetry } from 'basalt-server/telemetry'\n",
+      },
+    })
+    expect(await findings(dir)).toEqual([])
+  })
+
+  test('a .mjs specifier reaches the .mts module', async () => {
+    const dir = await server({
+      files: {
+        'src/index.ts':
+          "import './boot.mjs'\nimport { createLifecycle } from 'basalt-server/lifecycle'\n",
+        'src/boot.mts': "import { startTelemetry } from 'basalt-server/telemetry'\n",
+      },
+    })
+    expect(await findings(dir)).toEqual([])
+  })
+
+  test('a missing entry file is a finding, and --entry names another', async () => {
+    const dir = await server({ files: { 'src/main.ts': ENTRY } })
+    await Bun.$`rm ${join(dir, 'src/index.ts')}`
+    expect(await findings(dir)).toEqual([
+      'src/index.ts:1: bootstrap-lifecycle: entry file src/index.ts not found: pass --entry',
+      'src/index.ts:1: bootstrap-telemetry: entry file src/index.ts not found: pass --entry',
+    ])
+    expect(await findings(dir, '--entry', 'src/main.ts')).toEqual([])
+  })
+})
+
+const allow = (value: Record<string, unknown>) => ({ basaltServer: { doctor: { allow: value } } })
+
+describe('allow', () => {
+  const stopper = { 'src/stop.ts': "process.on('SIGINT', stop)\n" }
+
+  test('an allow with a reason hides the rule and prints the reason beside the summary', async () => {
+    const dir = await server({
+      manifest: allow({ 'local-signals': 'replays stored rows' }),
+      files: stopper,
+    })
+    expect(await run(['doctor', dir])).toEqual({
+      code: 0,
+      stdout: [
+        'basalt-server doctor: clean, 2 files scanned, 1 allowed',
+        '  allowed local-signals: replays stored rows',
+      ],
+      stderr: [],
+    })
+  })
+
+  test('an allow without a reason is a finding and hides nothing', async () => {
+    const dir = await server({ manifest: allow({ 'local-signals': ' ' }), files: stopper })
+    const { code, stdout } = await run(['doctor', dir])
+    expect(code).toBe(1)
+    expect(stdout.some((line) => line.startsWith('src/stop.ts:1: local-signals: '))).toBe(true)
+    expect(
+      stdout.some(
+        (line) =>
+          line.includes('package.json:') &&
+          line.includes(': allow: "local-signals" needs a reason'),
+      ),
+    ).toBe(true)
+  })
+
+  test('an allow that is not a string, and one that names no rule, are findings', async () => {
+    const dir = await server({ manifest: allow({ pin: true, 'local-singals': 'typo' }) })
+    const found = await findings(dir)
+    expect(found).toHaveLength(2)
+    expect(found.every(rule('allow'))).toBe(true)
+  })
+})
+
+describe('exit codes', () => {
+  test('1 with findings, with a summary that counts them', async () => {
+    const dir = await server({ files: { 'src/stop.ts': "process.on('SIGINT', stop)\n" } })
+    const { code, stdout } = await run(['doctor', dir])
+    expect(code).toBe(1)
+    expect(stdout.at(-1)).toBe('basalt-server doctor: 1 finding, 2 files scanned')
+  })
+
+  test('2 when basalt-server is not a dependency', async () => {
+    const dir = await server({ manifest: { dependencies: {} } })
+    const { code, stdout, stderr } = await run(['doctor', dir])
+    expect([code, stdout]).toEqual([2, []])
+    expect(stderr[0]).toContain('basalt-server is not a dependency of')
+  })
+
+  test('2 for a missing directory, a missing or broken package.json, an unknown command and an option', async () => {
+    const broken = await server()
+    await Bun.write(join(broken, 'package.json'), '{')
+    const bare = join(root, 'bare')
+    await Bun.write(join(bare, 'src/index.ts'), '')
+    const dir = await server()
+    for (const argv of [
+      ['doctor', join(root, 'absent')],
+      ['doctor', bare],
+      ['doctor', broken],
+      ['check', dir],
+      ['doctor', dir, '--fix'],
+      ['doctor', dir, dir],
+      ['doctor', dir, '--entry'],
+    ]) {
+      expect([argv, (await run(argv)).code]).toEqual([argv, 2])
+    }
+  })
+
+  test('2 for a failure of its own, such as a directory it cannot read', async () => {
+    if (process.getuid?.() === 0) return // root reads everything
+    const dir = await server({ files: { 'src/deep/a.ts': '' } })
+    await chmod(join(dir, 'src/deep'), 0o000)
+    try {
+      const { code, stderr } = await run(['doctor', dir])
+      expect(code).toBe(2)
+      expect(stderr).toHaveLength(1)
+      expect(stderr[0]).toContain('basalt-server doctor: ')
+    } finally {
+      await chmod(join(dir, 'src/deep'), 0o755)
+    }
+  })
+
+  test('the bin prints the lines and exits with the code', async () => {
+    const dir = await server({ files: { 'src/stop.ts': "process.on('SIGINT', stop)\n" } })
+    const cli = resolve(import.meta.dir, '../../src/cli.ts')
+    const child = Bun.spawn([process.execPath, cli, 'doctor', dir], {
+      stdout: 'pipe',
+      stderr: 'pipe',
+    })
+    const [out, code] = await Promise.all([new Response(child.stdout).text(), child.exited])
+    expect(code).toBe(1)
+    expect(out).toContain('src/stop.ts:1: local-signals: ')
+    const misuse = Bun.spawn([process.execPath, cli, 'nothing'], { stdout: 'pipe', stderr: 'pipe' })
+    expect(await misuse.exited).toBe(2)
+  })
+})
+
+/** Every path under `dir` with its bytes and modification time. */
+async function snapshot(dir: string): Promise<Array<[string, string, number]>> {
+  const names = await readdir(dir, { recursive: true })
+  return Promise.all(
+    names.toSorted().map(async (name): Promise<[string, string, number]> => {
+      const path = join(dir, name)
+      const info = await stat(path)
+      return [name, info.isFile() ? await Bun.file(path).text() : '', info.mtimeMs]
+    }),
+  )
+}
+
+describe('read-only', () => {
+  test('a run leaves the fixture directory byte-identical', async () => {
+    const dir = await server({
+      manifest: {
+        overrides: { elysia: '^1.0.0' },
+        ...allow({ pin: 'x' }),
+      },
+      files: {
+        'src/stop.ts': "process.on('SIGINT', stop)\n",
+        'node_modules/dep/index.ts': "process.on('SIGINT', stop)\n",
+      },
+    })
+    const before = await snapshot(dir)
+    expect((await run(['doctor', dir])).code).toBe(1)
+    expect(await snapshot(dir)).toEqual(before)
+  })
+})
+
+test('node_modules, dist and dot directories are not scanned', async () => {
+  const dir = await server({
+    files: {
+      'node_modules/dep/index.ts': "process.on('SIGTERM', stop)\n",
+      'dist/index.js': "process.on('SIGTERM', stop)\n",
+      '.cache/index.ts': "process.on('SIGTERM', stop)\n",
+    },
+  })
+  expect(await findings(dir)).toEqual([])
+})
