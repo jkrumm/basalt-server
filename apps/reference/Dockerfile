@@ -6,7 +6,7 @@ WORKDIR /app
 
 # The frozen install checks the whole workspace against bun.lock, so every member's manifest is present.
 COPY package.json bun.lock bunfig.toml ./
-COPY packages/config/package.json packages/config/package.json
+COPY packages/basalt-config/package.json packages/basalt-config/package.json
 COPY packages/server/package.json packages/server/package.json
 COPY apps/reference/package.json apps/reference/package.json
 RUN bun install --frozen-lockfile --production --ignore-scripts --filter basalt-reference

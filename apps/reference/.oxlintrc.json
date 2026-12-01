@@ -1,0 +1,4 @@
+{
+  "extends": ["./node_modules/basalt-server/oxlint.json"],
+  "ignorePatterns": ["node_modules", "dist", "coverage"]
+}

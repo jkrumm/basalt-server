@@ -26,6 +26,39 @@ await telemetry.shutdown() // the drain's last step: under 2 s, never rejects
 - No instrumentation is automatic: nothing that patches imports runs on Bun.
 - The SDK versions are this package's own: add no `@opentelemetry/sdk-*` or exporter beside it.
 
+## Lint
+
+`.oxlintrc.json` beside the `package.json` that declares `basalt-server`, with `oxlint` and `oxlint-tsgolint` at the versions of `basalt-config`:
+
+```json
+{
+  "extends": ["./node_modules/basalt-server/oxlint.json"],
+  "ignorePatterns": ["node_modules", "dist", "coverage"]
+}
+```
+
+Run `oxlint --type-aware --deny-warnings`. On top of the `basalt-config` base:
+
+- Elysia (`elysia`, `@elysia/*`) only in `src/app.ts` and under `src/http/`.
+- No `@opentelemetry/*` import: telemetry comes from this package.
+- No `mock.module`: make the dependency a port and pass a fake.
+- `no-console`, except in the logger path `**/src/index.ts`. Another logger file gets its own override with `"no-console": "off"`.
+
+An edge folder with another name (`routes`, `modules`, `api`) needs this beside `extends`. It restates the telemetry ban, because an override replaces the rule's whole list:
+
+```json
+{
+  "overrides": [
+    {
+      "files": ["src/routes/**"],
+      "rules": {
+        "no-restricted-imports": ["error", { "patterns": [{ "regex": "^@opentelemetry/" }] }]
+      }
+    }
+  ]
+}
+```
+
 ## Coverage
 
 Bun measures coverage itself. In the server's `bunfig.toml`:

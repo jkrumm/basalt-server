@@ -20,7 +20,7 @@ check: ## The whole gate; CI runs it, then `make image`
 	@$(call step,format (oxfmt --check),bunx --no-install oxfmt --check)
 	@$(call step,lint (oxlint),bunx --no-install oxlint --type-aware --deny-warnings)
 	@$(call step,types (tsc),bunx --no-install tsc -p tsconfig.json)
-	@$(call step,pin compare,bun packages/config/src/pins.ts package.json)
+	@$(call step,pin compare,bun packages/basalt-config/src/pins.ts package.json)
 	@$(call step,public scan,bun scripts/public-scan.ts)
 	@$(call step,tests (bun test with coverage),$(call slot,test) $(MAKE) --no-print-directory test)
 	@$(call step,pack test,$(MAKE) --no-print-directory pack-test)

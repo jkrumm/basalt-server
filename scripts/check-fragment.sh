@@ -10,7 +10,7 @@ BASE_REF="${1:-origin/master}"
 
 # What a user of a package can notice. Not apps/reference, scripts, docs, CI, or test files.
 PRODUCT_PATHS=(
-  packages/config packages/server
+  packages/basalt-config packages/server
   ':(exclude)**/*.test.ts'
 )
 
