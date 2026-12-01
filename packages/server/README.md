@@ -2,9 +2,28 @@
 
 Telemetry bootstrap, lifecycle and health, test kit, Elysia plugins and a backend lint preset for Bun servers.
 
-**Status: being built.** Nothing is published yet. `basalt-server/telemetry`, `basalt-server/lifecycle`,
-`basalt-server/test`, `basalt-server/elysia` (bearer guard, request span, event stream, contract check) and the lint
-preset `basalt-server/oxlint.json` are the first parts, and `basalt-server doctor` is the read-only check a server runs in its own `make check`; a server records its own signals
-through `basalt-server/telemetry`; `AGENTS.md` says how to use them.
+Part of the [`basalt-server`](https://github.com/jkrumm/basalt-server) repo, where its
+[releases](https://github.com/jkrumm/basalt-server/releases) say what changed. License: Apache-2.0.
 
-Part of the `basalt-server` repo. License: Apache-2.0.
+```sh
+bun add basalt-server --exact
+```
+
+The package ships TypeScript source, for Bun. It depends on `basalt-config` at one exact version and takes
+`elysia` and `@elysia/openapi` as peers at the versions in `versions.json`.
+
+| Subpath | What |
+|-|-|
+| `basalt-server/telemetry` | `startTelemetry`: traces, metrics and logs over OTLP, and the OpenTelemetry API a server records its own signals with |
+| `basalt-server/lifecycle` | `createLifecycle`: boot steps, signals, the drain with a deadline, and the health body |
+| `basalt-server/test` | a private PostgreSQL cluster per test run, a free port, a manual clock, a recording fetch, `until` |
+| `basalt-server/elysia` | bearer guard, request span, event stream response, contract check |
+| `basalt-server/oxlint.json` | the backend lint preset, on top of the `basalt-config` base |
+| `basalt-server/versions.json` | the one Elysia and `@elysia/openapi` release the package was tested with |
+
+The bin `basalt-server doctor [dir]` is the read-only check a server runs in its own `make check`: it names a local copy of
+what the package ships, a pin that differs from `versions.json` and a missing telemetry or lifecycle bootstrap, as
+`file:line` findings. Exit 0 is clean, 1 findings, 2 misuse.
+
+How to use each part is in `AGENTS.md`, which the package ships. Moving a server onto the package, in order:
+[MIGRATING.md](https://github.com/jkrumm/basalt-server/blob/master/MIGRATING.md).

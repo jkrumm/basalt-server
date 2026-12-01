@@ -58,9 +58,9 @@ bash scripts/npm-bootstrap.sh <package>
 It signs in with a throwaway config, publishes an empty `0.0.0` placeholder, sets the trusted publisher and signs
 out. Release within two days, or npm drops the unused publisher.
 
-`basalt-server` also needs two changes to its manifest before its first release: `"private": true` removed, and its
-`workspace:` dependency on `basalt-config` turned into a released version, which the publish job's pack refuses to
-guess.
+A package's dependency on `basalt-config` is an exact released version in its manifest, never `workspace:`: the publish
+job's pack refuses to guess one. `bunfig.toml` keeps `basalt-config` out of the seven-day cooldown, so a release of it can
+be taken at once.
 
 ## When it fails
 

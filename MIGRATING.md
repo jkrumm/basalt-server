@@ -1,0 +1,40 @@
+# Migrating
+
+One section per release a server has to act on, newest first. A server that runs without the packages starts at
+"Adopting 1.0".
+
+## Adopting 1.0
+
+`basalt-server` and `basalt-config` both start at 1.0.0. A server takes them in this order, one commit per step, with
+`make check` green after each.
+
+1. **Install both, exactly pinned.** `bun add basalt-server basalt-config --exact`. Also declare the four tools
+   `basalt-config` names (oxlint, oxfmt, oxlint-tsgolint, typescript) in `devDependencies` at its versions, and run its
+   pin compare in `make check` (`bun node_modules/basalt-config/src/pins.ts`).
+2. **Extend by path, copy nothing.** `.oxlintrc.json`, the format keys and `tsconfig` extend the files in
+   `node_modules/basalt-config`; the lint preset is `./node_modules/basalt-server/oxlint.json`.
+3. **Boot order.** In the entry file (`src/index.ts`) call `createLifecycle({ version })` first. Then boot in this order, each step in
+   `lifecycle.boot(name, fn)`: environment, telemetry (`startTelemetry` from `basalt-server/telemetry`, called once right
+   after the environment is parsed), migrations, composition, the listener, schedules. Delete the server's own
+   `process.on` and `process.exit`, its own OpenTelemetry setup and its own signal handling.
+4. **The drain.** Register the steps with `lifecycle.onDrain(name, fn)` in drain order: event streams, the listener
+   (wait for requests in flight, then `stop`), what composition opened, and `telemetry.shutdown()` last. Give the
+   supervisor 30 s; the deadline is 20 s. `/health` answers `lifecycle.health.response()`.
+5. **Elysia parts.** Replace a local bearer guard, request span or event-stream helper with `bearer`, `requestSpan` and
+   `sseResponse` from `basalt-server/elysia`, and call `checkContract` from a test against the committed OpenAPI file.
+6. **Lint preset.** Extend `basalt-server/oxlint.json`, run `oxlint --type-aware --deny-warnings`, and move Elysia
+   imports into `src/app.ts` and `src/http/`. An edge folder with another name restates the telemetry ban in its own
+   override (`packages/server/AGENTS.md`, "Lint").
+7. **Test kit.** Replace a local port finder, clock, wait helper or Postgres starter with `basalt-server/test`. It
+   needs the PostgreSQL 16+ server binaries on the host.
+8. **Doctor in `make check`.** `bunx --no-install basalt-server doctor .`. A deliberate exception goes into
+   `package.json` under `basaltServer.doctor.allow` with its reason.
+9. **Coverage floor.** In `bunfig.toml` under `[test]`: `coverage = true`, `coverageReporter = ["text", "lcov"]`,
+   `coverageSkipTestFiles = true` and a per-file `coverageThreshold` of `lines` and `functions`. The first floor is each
+   column's lowest file, rounded down to two decimals; it only rises.
+10. **`versions.json` and the Elysia pin.** Pin `elysia` and `@elysia/openapi` to the versions in
+    `basalt-server/versions.json`, in `dependencies`, as exact versions. One copy of Elysia a server; doctor fails a
+    server whose pin differs.
+
+Run `make consumer-check REPO=<name>` in the `basalt-server` repo against a server's own gate before relying on a
+release. No hostname, token or private name belongs in a server's copy of these steps.
