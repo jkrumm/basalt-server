@@ -1,4 +1,4 @@
-/** The process shape: the real entry file against a private cluster, from boot to exit. */
+/** The process shape: the real entry file against a test database, from boot to exit. */
 import { freePort, startTestDatabase, until, type TestDatabase } from 'basalt-server/test'
 import { DRAIN_DEADLINE_MS } from 'basalt-server/lifecycle'
 import { afterAll, beforeAll, expect, test } from 'bun:test'
@@ -101,7 +101,7 @@ test('boots, serves each route group and exits 0 on SIGTERM', async () => {
 }, 60_000)
 
 test('a drain with an open stream ends the stream and exits 0', async () => {
-  const child = start({ DATABASE_URL: cluster.url })
+  const child = start({ DATABASE_URL: database.url })
   const { base } = await listening(child.stdout)
   const events = await fetch(`${base}/notes/events`, {
     headers: { authorization: `Bearer ${token}` },
