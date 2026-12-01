@@ -5,6 +5,7 @@
   "type": "module",
   "dependencies": {
     "@opentelemetry/api": "1.10.0",
+    "basalt-server": "workspace:*",
     "drizzle-orm": "0.45.4",
     "elysia": "2.0.0-rc.5",
     "exact-mirror": "1.2.8",

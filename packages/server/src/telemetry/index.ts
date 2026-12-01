@@ -1,0 +1,85 @@
+/**
+ * The telemetry bootstrap: traces, logs and metrics on the OpenTelemetry SDK, OTLP over HTTP with protobuf.
+ * It registers the global providers, so code reads them through `@opentelemetry/api`. Nothing patches an
+ * import: that does not run on Bun.
+ */
+import { context, logs, metrics, propagation, trace } from '@opentelemetry/api'
+import { AsyncLocalStorageContextManager } from '@opentelemetry/context-async-hooks'
+import { W3CTraceContextPropagator } from '@opentelemetry/core'
+import { OTLPLogExporter } from '@opentelemetry/exporter-logs-otlp-proto'
+import { OTLPMetricExporter } from '@opentelemetry/exporter-metrics-otlp-proto'
+import { OTLPTraceExporter } from '@opentelemetry/exporter-trace-otlp-proto'
+import { BatchLogRecordProcessor, LoggerProvider } from '@opentelemetry/sdk-logs'
+import { MeterProvider, PeriodicExportingMetricReader } from '@opentelemetry/sdk-metrics'
+import { BatchSpanProcessor, TracerProvider } from '@opentelemetry/sdk-trace'
+import { telemetryResource, type ResourceOptions } from './resource.ts'
+
+const METRIC_INTERVAL_MS = 60_000
+/** The exporter alone takes up to 10 s against a collector that is gone. */
+const SHUTDOWN_BOUND_MS = 1500
+
+export type TelemetryOptions = ResourceOptions & {
+  /** The OTLP base URL, without `/v1/...`. Absent or empty: nothing is built. */
+  readonly endpoint?: string | undefined
+  /** Sent with every export, for the collector's authentication. */
+  readonly headers?: Readonly<Record<string, string>> | undefined
+  /** How often metrics are collected and sent. Default one minute. */
+  readonly metricIntervalMs?: number | undefined
+}
+
+export type Telemetry = {
+  /** Sends what is buffered and ends the pipelines. Resolves within 2 s and never rejects. */
+  shutdown(): Promise<void>
+}
+
+/** Call once, before the code that emits. Throws on a resource the telemetry contract refuses. */
+export function startTelemetry(options: TelemetryOptions): Telemetry {
+  const resource = telemetryResource(options)
+  const { endpoint, headers = {}, metricIntervalMs = METRIC_INTERVAL_MS } = options
+  if (!endpoint) return { shutdown: () => Promise.resolve() }
+
+  const signal = (path: string) => ({
+    url: `${endpoint.replace(/\/+$/, '')}/v1/${path}`,
+    headers: { ...headers },
+  })
+  const tracerProvider = new TracerProvider({
+    resource,
+    spanProcessors: [new BatchSpanProcessor({ exporter: new OTLPTraceExporter(signal('traces')) })],
+  })
+  const loggerProvider = new LoggerProvider({
+    resource,
+    processors: [new BatchLogRecordProcessor({ exporter: new OTLPLogExporter(signal('logs')) })],
+  })
+  const meterProvider = new MeterProvider({
+    resource,
+    readers: [
+      new PeriodicExportingMetricReader({
+        exporter: new OTLPMetricExporter(signal('metrics')),
+        exportIntervalMillis: metricIntervalMs,
+      }),
+    ],
+  })
+  meterProvider
+    .getMeter('basalt-server')
+    .createObservableGauge('process.uptime', { unit: 's' })
+    .addCallback((gauge) => gauge.observe(process.uptime()))
+
+  context.setGlobalContextManager(new AsyncLocalStorageContextManager().enable())
+  propagation.setGlobalPropagator(new W3CTraceContextPropagator())
+  trace.setGlobalTracerProvider(tracerProvider)
+  logs.setGlobalLoggerProvider(loggerProvider)
+  metrics.setGlobalMeterProvider(meterProvider)
+
+  const close = async () => {
+    const providers = [tracerProvider, loggerProvider, meterProvider]
+    const flushed = Promise.allSettled(providers.map(async (provider) => provider.shutdown()))
+    // Past the bound the export is abandoned, not cancelled.
+    const bound = Promise.withResolvers<void>()
+    const timer = setTimeout(bound.resolve, SHUTDOWN_BOUND_MS)
+    await Promise.race([flushed, bound.promise])
+    clearTimeout(timer)
+    for (const api of [trace, logs, metrics, propagation, context]) api.disable()
+  }
+  let closing: Promise<void> | undefined
+  return { shutdown: () => (closing ??= close()) }
+}

@@ -1,0 +1,3 @@
+kind: Added
+body: '`basalt-server/telemetry`: `startTelemetry` sends traces, logs, metrics and a process uptime gauge over OTLP, and shuts down within two seconds.'
+time: 2026-12-01T19:22:15.933995+01:00

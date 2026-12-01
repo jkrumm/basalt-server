@@ -9,6 +9,11 @@ export type Env = {
   /** `GIT_SHA`, what `/health` reports as the version */
   readonly version: string
   readonly databaseUrl: string
+  /** The machine's label in telemetry; empty leaves it unset */
+  readonly hostLabel: string
+  /** The OTLP base URL; absent sends no telemetry */
+  readonly otlpEndpoint: string | undefined
+  readonly otlpHeaders: Readonly<Record<string, string>>
   readonly tokens: readonly NamedToken[]
   /** sessions of the app's own pool */
   readonly databasePoolMax: number
@@ -27,6 +32,26 @@ const variables = z.object({
   APP_ENV: z.enum(['prod', 'dev']).default('dev'),
   GIT_SHA: z.string().default('unknown'),
   DATABASE_URL: z.url({ protocol: /^postgres(ql)?$/ }),
+  HOST_LABEL: z.string().default(''),
+  OTEL_EXPORTER_OTLP_ENDPOINT: z.url({ protocol: /^https?$/ }).optional(),
+  // `name=value` pairs separated by commas, as the OpenTelemetry variable of this name is written.
+  OTEL_EXPORTER_OTLP_HEADERS: z
+    .string()
+    .default('')
+    .transform((value, context) => {
+      const pairs = value.split(',').filter((pair) => pair.trim() !== '')
+      const headers: Record<string, string> = {}
+      for (const [index, pair] of pairs.entries()) {
+        const at = pair.indexOf('=')
+        const name = pair.slice(0, at).trim()
+        if (at < 0 || name === '') {
+          context.addIssue({ code: 'custom', message: `entry ${index + 1}: expected name=value` })
+          return z.NEVER
+        }
+        headers[name] = pair.slice(at + 1).trim()
+      }
+      return headers
+    }),
   API_TOKENS: z.string().transform((value, context) => {
     try {
       return parseTokens(value)
@@ -68,6 +93,9 @@ export function parseEnv(source: Readonly<Record<string, string | undefined>>): 
     appEnv: env.APP_ENV,
     version: env.GIT_SHA,
     databaseUrl: env.DATABASE_URL,
+    hostLabel: env.HOST_LABEL,
+    otlpEndpoint: env.OTEL_EXPORTER_OTLP_ENDPOINT,
+    otlpHeaders: env.OTEL_EXPORTER_OTLP_HEADERS,
     tokens: env.API_TOKENS,
     databasePoolMax: env.DATABASE_POOL_MAX,
     jobsPoolMax: env.JOBS_POOL_MAX,

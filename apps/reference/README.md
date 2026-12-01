@@ -16,13 +16,16 @@ bun src/index.ts
 | `PORT` | `3000` | `0` takes a free port; the boot line names it |
 | `HOST` | `127.0.0.1` | |
 | `APP_ENV` | `dev` | `prod` or `dev` |
-| `GIT_SHA` | `unknown` | the version `/health` reports |
+| `GIT_SHA` | `unknown` | the version `/health` and telemetry report; with `APP_ENV=prod` it must be a commit sha |
 | `DATABASE_URL` | required | the role needs `CREATE` on the database: the migrator creates schema `reference` |
 | `API_TOKENS` | required | `name:token` pairs separated by commas, each token 32 characters or more, without whitespace |
 | `DATABASE_POOL_MAX` | `2` | sessions of the app's pool |
 | `JOBS_POOL_MAX` | `2` | sessions of the job queue's pool |
 | `EMAIL_GATEWAY_URL` | unset | where the outbox is delivered; unset, no delivery job runs and rows stay pending |
 | `EMAIL_GATEWAY_TOKEN` | unset | its bearer token, required with the URL |
+| `HOST_LABEL` | unset | the machine's `host.name` in telemetry |
+| `OTEL_EXPORTER_OTLP_ENDPOINT` | unset | OTLP base URL, for example `https://otel.example.com`; unset sends nothing |
+| `OTEL_EXPORTER_OTLP_HEADERS` | unset | `name=value` pairs separated by commas, sent with every export |
 
 Set `NODE_ENV=production` beside `APP_ENV=prod`: Elysia reads it to leave schema details out of a 422.
 
@@ -33,7 +36,7 @@ Set `NODE_ENV=production` beside `APP_ENV=prod`: Elysia reads it to leave schema
 | `GET /notes` | yes | the newest 100 |
 | `GET /notes/:id` | yes | the note, or a 404 problem document |
 
-Boot is environment, migration, composition, listen; a failed step prints one line and exits 1. SIGTERM and
+Boot is environment, telemetry, migration, composition, listen; a failed step prints one line and exits 1. SIGTERM and
 SIGINT turn `/health` to 503, stop the listener, stop the job worker, close the pool and exit 0; after 20 s the
 process exits 1 and names the step that hung.
 
@@ -55,6 +58,7 @@ a year; its row stays pending. A queue keeps the settings it was created with.
 |-|-|-|
 | `src/index.ts` | the only reader of `process.env`; boot and signals | free-planning-poker `apps/api/src/main.ts` |
 | `src/env.ts` | the environment, parsed with Zod | free-planning-poker `apps/api/src/env.ts` |
+| `src/telemetry.ts` | this app's call of `basalt-server/telemetry` | the package |
 | `src/compose.ts` | composition: adapters, and what to release | free-planning-poker `apps/api/src/app/compose.ts` |
 | `src/app.ts` | `createApp(deps)`: error answer, guard, routes | iris `server/src/app.ts` |
 | `src/http/` | one route factory per resource, its schemas beside it; the only other place Elysia is imported | iris `server/src/http/` |
