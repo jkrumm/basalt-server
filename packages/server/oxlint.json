@@ -13,7 +13,7 @@
           },
           {
             "regex": "^@opentelemetry/",
-            "message": "Telemetry comes from basalt-server (basalt-server/telemetry): a server imports no @opentelemetry/* package."
+            "message": "Telemetry comes from basalt-server: import trace, metrics and logs from basalt-server/telemetry, not an @opentelemetry/* package."
           }
         ]
       }
@@ -37,7 +37,7 @@
             "patterns": [
               {
                 "regex": "^@opentelemetry/",
-                "message": "Telemetry comes from basalt-server (basalt-server/telemetry): a server imports no @opentelemetry/* package."
+                "message": "Telemetry comes from basalt-server: import trace, metrics and logs from basalt-server/telemetry, not an @opentelemetry/* package."
               }
             ]
           }

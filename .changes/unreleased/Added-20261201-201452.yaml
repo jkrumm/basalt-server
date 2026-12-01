@@ -1,0 +1,3 @@
+kind: Added
+body: '`basalt-server/telemetry` exports the OpenTelemetry API (`trace`, `metrics`, `logs` and their enums and types), so a server records its own span, metric or log without importing `@opentelemetry/*`.'
+time: 2026-12-01T20:14:52.457603+01:00

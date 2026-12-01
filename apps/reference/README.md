@@ -59,7 +59,7 @@ a year; its row stays pending. A queue keeps the settings it was created with.
 |-|-|-|
 | `src/index.ts` | the only reader of `process.env`; boot steps and drain steps | free-planning-poker `apps/api/src/main.ts` |
 | `src/env.ts` | the environment, parsed with Zod | free-planning-poker `apps/api/src/env.ts` |
-| `src/telemetry.ts` | this app's call of `basalt-server/telemetry` | the package |
+| `src/telemetry.ts` | this app's call of `basalt-server/telemetry`; `compose.ts` takes `metrics` from it for the counter `outbox.attempts` | the package |
 | `src/compose.ts` | composition: adapters, and what to release | free-planning-poker `apps/api/src/app/compose.ts` |
 | `src/app.ts` | `createApp(deps)`: error answer, guard, routes | iris `server/src/app.ts` |
 | `src/http/` | one route factory per resource, its schemas beside it; the only other place Elysia is imported | iris `server/src/http/` |
