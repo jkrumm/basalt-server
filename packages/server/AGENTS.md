@@ -95,19 +95,14 @@ An edge folder with another name (`routes`, `modules`, `api`) needs this beside 
 ```ts
 import { freePort, manualClock, recordingFetch, startTestDatabase, until } from 'basalt-server/test'
 
-const database = await startTestDatabase() // in beforeAll, with a 60_000 ms timeout
-database.url // an empty database: your DATABASE_URL; migrate it yourself
+const database = await startTestDatabase() // in beforeAll, 60_000 ms: database.url is your DATABASE_URL, migrate it
 await database.stop() // in afterAll
 ```
 
-- One private cluster per `bun test` run, a database and a non-superuser role per call. It is removed when the run ends.
-- `startTestCluster()` is a cluster of your own with a superuser URL: for transaction ids or snapshots, server settings, untrusted extensions, fixed role names, a restart or signalling backends.
-- Needs PostgreSQL 16 or newer: `PG_BIN_DIR`, else the `initdb` on `PATH`, else the newest of Homebrew's or `/usr/lib/postgresql`'s. A first match of an older version fails. Without it the run fails; do not skip around it.
-- Name a test file that starts a database or a process `*.server.test.ts`.
-- `await freePort()`: free at the moment of the call. A server you start yourself does better with port 0.
-- `await until(check, label, timeoutMs = 5000)` returns the first truthy value; use it instead of a sleep.
-- `manualClock(start)`: `now()` and `advance(ms)`, for your clock port.
-- `recordingFetch((request) => new Response())` gives `{ fetch, calls }` (method, url, headers, body). Inject `fetch`; never assign `globalThis.fetch`.
+- One private cluster per `bun test` run, a database and a non-superuser role per call; removed when the run ends. `startTestCluster()` is a cluster of your own with a superuser URL, for transaction ids, server settings and restarts.
+- Needs PostgreSQL 16+: `PG_BIN_DIR`, else `initdb` on `PATH`, else the newest of Homebrew's or `/usr/lib/postgresql`'s. Missing, the run fails: never skip around it.
+- A test file that starts a database or a process is named `*.server.test.ts`.
+- `await freePort()`. `await until(check, label, timeoutMs = 5000)` returns the first truthy value, in place of a sleep. `manualClock(start)` has `now()` and `advance(ms)`. `recordingFetch((request) => new Response())` returns `{ fetch, calls }` (method, url, headers, body): inject `fetch`, never assign `globalThis.fetch`.
 
 ## Coverage
 
