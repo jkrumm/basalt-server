@@ -1,6 +1,6 @@
 /**
- * The process: the only place that reads `process.env`. Boot is env, migrate, compose, listen; SIGTERM and
- * SIGINT drain. Source of the shape: free-planning-poker, `apps/api/src/main.ts`.
+ * The process: the only place that reads `process.env`. Boot is env, telemetry, migrate, compose, listen;
+ * SIGTERM and SIGINT drain. Source of the shape: free-planning-poker, `apps/api/src/main.ts`.
  */
 import { fileURLToPath } from 'node:url'
 import { createApp } from './app.ts'
@@ -8,6 +8,7 @@ import { drain, errorLine } from './app/drain.ts'
 import { compose } from './compose.ts'
 import { migrateOnStart } from './db/client.ts'
 import { parseEnv } from './env.ts'
+import { startAppTelemetry } from './telemetry.ts'
 
 const MIGRATIONS = fileURLToPath(new URL('../drizzle', import.meta.url))
 const DRAIN_POLL_MS = 20
@@ -23,6 +24,9 @@ async function boot<T>(step: string, run: () => T | Promise<T>): Promise<T> {
 }
 
 const env = await boot('env', () => parseEnv(process.env))
+// The lifecycle part makes its `shutdown()` the drain's last step.
+// oxlint-disable-next-line no-unused-vars
+const telemetry = await boot('telemetry', () => startAppTelemetry(env))
 await boot('migrate', () => migrateOnStart(env.databaseUrl, MIGRATIONS))
 const { deps, release, app } = await boot('compose', async () => {
   const composed = await compose(env, {

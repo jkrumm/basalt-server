@@ -52,6 +52,25 @@ test('reads what is set', () => {
   expect(env.tokens.map((token) => token.name)).toEqual(['ci'])
 })
 
+test('reads the telemetry variables, none of them set by default', () => {
+  expect(parseEnv(required)).toMatchObject({
+    hostLabel: '',
+    otlpEndpoint: undefined,
+    otlpHeaders: {},
+  })
+  const env = parseEnv({
+    ...required,
+    OTEL_EXPORTER_OTLP_ENDPOINT: 'https://otel.example.com',
+    OTEL_EXPORTER_OTLP_HEADERS: 'authorization=Bearer a=b, x-team = example,',
+  })
+  expect(env.otlpHeaders).toEqual({ authorization: 'Bearer a=b', 'x-team': 'example' })
+})
+
+test.each(['x-team=example,secret', '=secret'])('refuses the header list %s', (list) => {
+  const failure = parseEnv.bind(null, { ...required, OTEL_EXPORTER_OTLP_HEADERS: list })
+  expect(failure).toThrow(/^OTEL_EXPORTER_OTLP_HEADERS: entry [12]: expected name=value$/)
+})
+
 test('names every wrong variable on one line, without its value', () => {
   const wrong = { APP_ENV: 'staging', DATABASE_URL: 'mysql://secret', API_TOKENS: 'ci:short' }
   const failure = parseEnv.bind(null, wrong)

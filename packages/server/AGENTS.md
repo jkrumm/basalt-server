@@ -2,6 +2,29 @@
 
 What a server author needs to use this package.
 
+## Telemetry
+
+```ts
+import { startTelemetry } from 'basalt-server/telemetry'
+
+const telemetry = startTelemetry({
+  serviceName: 'example-server', // service.name
+  namespace: 'example', // service.namespace, the product
+  appEnv: env.appEnv, // APP_ENV: 'prod' or 'dev', not NODE_ENV
+  gitSha: env.gitSha, // prod requires a commit sha; service.version is its first 7
+  hostName: env.hostLabel, // host.name; '' leaves it unset
+  endpoint: env.otlpEndpoint, // OTLP base URL without /v1/...; unset builds nothing
+  headers: env.otlpHeaders,
+})
+await telemetry.shutdown() // the drain's last step: under 2 s, never rejects
+```
+
+- Call it once, right after parsing the environment. A refused option throws one line that names the key.
+- It sends traces, logs and metrics (OTLP/HTTP protobuf, batched) and the gauge `process.uptime` once a minute (`metricIntervalMs`).
+- It registers the global tracer, logger and meter providers, the W3C `traceparent` propagator and the async context manager.
+- No instrumentation is automatic: nothing that patches imports runs on Bun.
+- The SDK versions are this package's own: add no `@opentelemetry/sdk-*` or exporter beside it.
+
 ## Coverage
 
 Bun measures coverage itself. In the server's `bunfig.toml`:

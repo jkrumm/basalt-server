@@ -1,0 +1,16 @@
+/** What this app says about itself to the telemetry bootstrap. */
+import { startTelemetry, type Telemetry } from 'basalt-server/telemetry'
+import type { Env } from './env.ts'
+
+export function startAppTelemetry(env: Env, metricIntervalMs?: number): Telemetry {
+  return startTelemetry({
+    serviceName: 'basalt-reference',
+    namespace: 'basalt',
+    appEnv: env.appEnv,
+    gitSha: env.version,
+    hostName: env.hostLabel,
+    endpoint: env.otlpEndpoint,
+    headers: env.otlpHeaders,
+    metricIntervalMs,
+  })
+}
