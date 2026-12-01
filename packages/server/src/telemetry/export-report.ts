@@ -37,7 +37,10 @@ export function exportReport(options: ExportReportOptions): (result: ExportResul
   }
 }
 
-/** An HTTP status or an error code where there is one: a message may quote the host. */
+/**
+ * An HTTP status or an error code where there is one: such a message may quote the host. The exporter's errors
+ * without a code carry fixed texts (`Request timed out`).
+ */
 function reason(error: (Error & { code?: unknown }) | undefined): string {
   if (typeof error?.code === 'number') return `HTTP ${error.code}`
   if (typeof error?.code === 'string') return error.code
@@ -46,7 +49,7 @@ function reason(error: (Error & { code?: unknown }) | undefined): string {
 
 type Export<Items> = (items: Items, done: (result: ExportResult) => void) => void
 
-/** Reports every result of `exporter` before the SDK sees it. */
+/** Reports every result of `exporter`, after the SDK has it: a report that throws loses no batch. */
 export function reportExports<Items, Exporter extends object>(
   signal: ExportReportOptions['signal'],
   exporter: Exporter & { export: Export<Items> },
@@ -55,8 +58,8 @@ export function reportExports<Items, Exporter extends object>(
   const send: Export<Items> = exporter.export.bind(exporter)
   exporter.export = (items: Items, done: (result: ExportResult) => void) => {
     send(items, (result) => {
-      report(result)
       done(result)
+      report(result)
     })
   }
   return exporter
