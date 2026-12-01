@@ -43,7 +43,12 @@ const variables = z.object({
 
 const schema = variables.refine(
   (env) => env.EMAIL_GATEWAY_URL === undefined || env.EMAIL_GATEWAY_TOKEN !== undefined,
-  { path: ['EMAIL_GATEWAY_TOKEN'], message: 'required when EMAIL_GATEWAY_URL is set' },
+  {
+    path: ['EMAIL_GATEWAY_TOKEN'],
+    message: 'required when EMAIL_GATEWAY_URL is set',
+    // Also beside another wrong variable, which would otherwise leave it for the next boot.
+    when: () => true,
+  },
 )
 
 /** Throws one line that names every wrong variable and never quotes a value. */
