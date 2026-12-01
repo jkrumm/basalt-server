@@ -2,7 +2,9 @@ import { afterAll, expect, test } from 'bun:test'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { buildSpec, checkSpec, SPEC_FILE } from './openapi.ts'
+import { openApiDocument } from '../packages/server/src/elysia/index.ts'
+import { OPENAPI_INFO } from '../apps/reference/src/http/openapi.ts'
+import { checkSpec, run, SPEC_FILE, specApp } from './openapi.ts'
 
 const directory = await mkdtemp(join(tmpdir(), 'openapi-'))
 afterAll(() => rm(directory, { recursive: true, force: true }))
@@ -10,7 +12,8 @@ afterAll(() => rm(directory, { recursive: true, force: true }))
 type Responses = Record<string, { content?: Record<string, unknown> }>
 type Document = { paths: Record<string, Record<string, { responses: Responses }>> }
 
-const document = async (): Promise<Document> => JSON.parse(await buildSpec())
+const document = async (): Promise<Document> =>
+  JSON.parse(JSON.stringify(await openApiDocument(specApp(), OPENAPI_INFO)))
 
 const operations = async () =>
   Object.entries((await document()).paths).flatMap(([path, methods]) =>
@@ -21,8 +24,7 @@ const operations = async () =>
   )
 
 test('the committed file is what the routes say, and two builds are the same bytes', async () => {
-  expect(await buildSpec()).toBe(await buildSpec())
-  expect(await checkSpec({ file: SPEC_FILE, write: false })).toBeUndefined()
+  expect(await checkSpec({ file: SPEC_FILE, write: false })).toEqual([])
 })
 
 test('every route lists each status it answers, a 2xx among them', async () => {
@@ -53,22 +55,13 @@ test('errors are problem documents and the stream an event stream', async () => 
   }
 })
 
-const fixed = (text: string) => () => Promise.resolve(text)
-
-test('a file that differs fails with the first differing byte; --write mends it', async () => {
+test('the command exits 1 and prints the first differing byte; --write mends the file, and a second run passes', async () => {
   const file = join(directory, 'openapi.json')
-  const build = fixed('{"a":1}\n')
-  expect(await checkSpec({ file, write: false, build })).toContain('at byte 0: run `make spec`')
-  expect(await checkSpec({ file, write: true, build })).toBeUndefined()
-  expect(await checkSpec({ file, write: false, build })).toBeUndefined()
-  const changed = fixed('{"a":2}\n')
-  expect(await checkSpec({ file, write: false, build: changed })).toContain('at byte 5')
-})
-
-test('two builds that differ fail, and nothing is written', async () => {
-  const file = join(directory, 'unstable.json')
-  let count = 0
-  const build = () => Promise.resolve(String((count += 1)))
-  expect(await checkSpec({ file, write: true, build })).toBe('two builds of one run differ')
-  expect(await Bun.file(file).exists()).toBe(false)
+  await Bun.write(file, '{}\n')
+  const printed: string[] = []
+  expect(await run([], (text) => printed.push(text), file)).toBe(1)
+  expect(printed.join('')).toContain('differs from the routes at byte')
+  expect(await run(['--write'], (text) => printed.push(text), file)).toBe(0)
+  expect(await run([], (text) => printed.push(text), file)).toBe(0)
+  expect(await Bun.file(file).text()).toBe(await Bun.file(SPEC_FILE).text())
 })

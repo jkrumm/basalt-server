@@ -1,9 +1,8 @@
 /** The Elysia root: the error answer, the guard, the routes. Everything arrives as an argument. */
+import { bearer, requestSpan, type NamedToken } from 'basalt-server/elysia'
 import type { Health } from 'basalt-server/lifecycle'
 import { Elysia } from 'elysia'
 import type { NotePorts } from './app/notes.ts'
-import type { NamedToken } from './app/tokens.ts'
-import { bearer } from './http/bearer.ts'
 import { healthRoutes } from './http/health.ts'
 import { noteRoutes } from './http/notes.ts'
 import { openApiRoutes } from './http/openapi.ts'
@@ -22,6 +21,8 @@ export const PUBLIC_PATHS = ['/health'] as const
 
 export function createApp<Tx>(deps: AppDeps<Tx>) {
   const app = new Elysia()
+    // First: the span wraps the whole request. /health is probed every few seconds and traced never.
+    .use(requestSpan({ ignorePaths: ['/health'] }))
     // Every error answers one shape; Elysia's own would name the message and the schema outside production.
     .onError(({ error }) => errorProblem(error, deps.report))
     .use(bearer({ tokens: deps.tokens, publicPaths: PUBLIC_PATHS }))

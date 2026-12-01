@@ -1,0 +1,4 @@
+project: basalt-server
+kind: Added
+body: basalt-server/elysia gives a server a bearer guard that denies by default, a request span that records nothing a client sent, an event-stream response from an async generator and a contract check against a committed OpenAPI file; versions.json names the Elysia release it is built on.
+time: 2026-12-01T20:57:25.252113+01:00

@@ -2,15 +2,10 @@
  * The one error body: an RFC 9457 problem document, `{type, title, status, detail}`. A handler returns
  * `problem()`, so the route's response schema and Eden see it; `errorProblem` maps what was thrown.
  */
-import { problem as elysiaProblem, t, ValidationError } from 'elysia'
+import { Problem, problemResponse } from 'basalt-server/elysia'
+import { problem as elysiaProblem, ValidationError } from 'elysia'
 
-export const PROBLEM_TYPE = 'application/problem+json'
-
-/** The title names the schema: `openapi.ts` gives it the problem content type. */
-export const Problem = t.Object(
-  { type: t.String(), title: t.String(), status: t.Integer(), detail: t.String() },
-  { title: 'Problem' },
-)
+export { Problem }
 
 /** What every route behind the guard can answer besides its own statuses. */
 export const guardedProblems = { 401: Problem, 500: Problem } as const
@@ -22,21 +17,6 @@ export function problem<const Status extends number>(
   detail: string,
 ) {
   return elysiaProblem(status, { type, title, detail })
-}
-
-/**
- * The same document as a bare `Response`, for a hook that runs before routing and for the error mapper,
- * whose own status types would otherwise widen every route's for a caller.
- */
-export function problemResponse(
-  document: { status: number; type: string; title: string; detail: string },
-  headers: Record<string, string> = {},
-): Response {
-  const { status, type, title, detail } = document
-  return new Response(JSON.stringify({ type, title, status, detail }), {
-    status,
-    headers: { ...headers, 'content-type': PROBLEM_TYPE },
-  })
 }
 
 function statusOf(error: unknown): number {

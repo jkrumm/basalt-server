@@ -1,6 +1,6 @@
 /** The process's configuration, parsed once at boot from the environment object `index.ts` passes in. */
 import { z } from 'zod'
-import { parseTokens, type NamedToken } from './app/tokens.ts'
+import { parseTokens, type NamedToken } from 'basalt-server/elysia'
 
 export type Env = {
   readonly port: number
