@@ -3,7 +3,7 @@ import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 
-import { directories, packTest, specifiers } from './pack-test.ts'
+import { binTargets, directories, packTest, specifiers } from './pack-test.ts'
 
 // Each case packs and installs, which takes seconds on a loaded host.
 const TIMEOUT_MS = 60_000
@@ -90,6 +90,36 @@ describe('packTest of the lint preset', () => {
       await Bun.write(join(dir, 'package.json'), JSON.stringify(manifest))
       await Bun.write(join(dir, 'oxlint.json'), '{}')
       expect(await failure(dir)).toContain('basalt-server/oxlint.json from the tarball')
+    },
+    TIMEOUT_MS,
+  )
+})
+
+describe('bin targets', () => {
+  test('reads both forms of the bin field', () => {
+    expect(binTargets({ name: 'a', bin: './src/cli.ts' })).toEqual(['./src/cli.ts'])
+    expect(binTargets({ name: 'a', bin: { a: './src/a.ts', b: './src/b.ts' } })).toEqual([
+      './src/a.ts',
+      './src/b.ts',
+    ])
+    expect(binTargets({ name: 'a' })).toEqual([])
+  })
+
+  test(
+    'is red when a bin target is not in the tarball',
+    async () => {
+      const dir = join(root, 'bin-absent')
+      const manifest = {
+        name: 'bin-absent',
+        version: '0.0.0',
+        type: 'module',
+        exports: { '.': './src/index.ts' },
+        bin: { 'bin-absent': './src/cli.ts' },
+        files: ['src'],
+      }
+      await Bun.write(join(dir, 'package.json'), JSON.stringify(manifest))
+      await Bun.write(join(dir, 'src/index.ts'), 'export const present = true\n')
+      expect(await failure(dir)).toContain('lacks a bin target: bin-absent: bin ./src/cli.ts')
     },
     TIMEOUT_MS,
   )

@@ -9,6 +9,9 @@
     "url": "git+https://github.com/jkrumm/basalt-server.git",
     "directory": "packages/server"
   },
+  "bin": {
+    "basalt-server": "./src/cli.ts"
+  },
   "files": [
     "src",
     "AGENTS.md",
