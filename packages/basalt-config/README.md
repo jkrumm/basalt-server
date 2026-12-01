@@ -9,7 +9,9 @@ A repo declares `basalt-config` and the four tools below, and extends each file 
 
 ## Tool versions
 
-Exact `peerDependencies`; a repo pins the same versions.
+Exact `toolPins` in `package.json`, not `peerDependencies`: a peer is installed by a production install of every server that
+depends on this package, about 80 MB of tools a running server never loads. A repo declares the four in its
+`devDependencies` at the same versions.
 
 | Tool | Version |
 |-|-|

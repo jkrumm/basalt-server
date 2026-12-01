@@ -1,0 +1,3 @@
+kind: Fixed
+body: '`basalt-config` no longer lists the lint, format and type tools as `peerDependencies`, so a production install of a server stops carrying about 80 MB of them; the versions are in `toolPins` and the pin compare reads them there.'
+time: 2026-12-01T20:15:00.000000+01:00

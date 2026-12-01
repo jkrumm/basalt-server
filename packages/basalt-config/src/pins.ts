@@ -1,6 +1,7 @@
 /**
  * The pin compare: fails a repo whose lint, format or type tools differ from the versions this
- * package was tested with, which are its `peerDependencies`.
+ * package was tested with, which are its `toolPins`. They are no `peerDependencies`: a production install would pull the tools in
+ * through every package that depends on this one.
  *
  * usage: bun node_modules/basalt-config/src/pins.ts [package.json]   (default: ./package.json)
  */
@@ -62,8 +63,8 @@ export async function comparePins(
     ...DEPENDENCY_FIELDS.map((field) => entries(manifest, field)),
   )
   const base: unknown = await Bun.file(baseManifestPath).json()
-  const peers = Object.entries(entries(base, 'peerDependencies'))
-  if (peers.length === 0) throw new Error(`${baseManifestPath}: no peerDependencies to compare`)
+  const peers = Object.entries(entries(base, 'toolPins'))
+  if (peers.length === 0) throw new Error(`${baseManifestPath}: no toolPins to compare`)
 
   const results = await Promise.all(
     peers.map(async ([tool, expected]): Promise<PinMismatch | undefined> => {

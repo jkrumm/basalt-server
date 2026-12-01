@@ -1,6 +1,6 @@
 /**
  * The consumer check: packs every package, installs the tarballs into a scratch worktree of a
- * server that sits beside this repo and runs that server's own `make check` there. A peer pin that
+ * server that sits beside this repo and runs that server's own `make check` there. A tool pin that
  * clashes, a preset the server's lint cannot resolve or an import that fails from a tarball shows
  * before the release. The server's working tree, index, stashes and branches stay as they are.
  *
