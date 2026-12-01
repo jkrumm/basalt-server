@@ -27,7 +27,7 @@ reference app is deployed (below).
 
 ## Consumer check
 
-Run `make consumer-check` before a release, and on a change to a preset, a peer pin or an export. `REPO` is a directory
+Run `make consumer-check` before a release, and on a change to a preset, a tool pin or an export. `REPO` is a directory
 name under `$HOME/SourceRoot`; `PKG` is the directory of the `package.json` that gets the dependencies (default the root,
 a workspace server passes its package directory). It runs in a scratch worktree of the commit `origin/HEAD` names as last
 fetched (else the local `master` or `main`), so the server's checkout is neither read nor changed. A red result is a

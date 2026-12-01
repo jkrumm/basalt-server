@@ -112,7 +112,12 @@ async function lintInstalled(consumer: string, tarballs: Record<string, string>)
 }
 
 /** The tools basalt-config pins. A server declares them as devDependencies, so a production install must not hold them. */
-const PINNED_TOOLS = ['oxfmt', 'oxlint', 'oxlint-tsgolint', 'typescript']
+async function pinnedTools(): Promise<string[]> {
+  const manifest = await Bun.file(
+    resolve(import.meta.dir, '..', 'packages', 'basalt-config', 'package.json'),
+  ).json()
+  return Object.keys(manifest.toolPins)
+}
 
 /**
  * A production install of a project that depends on the preset's package carries none of the
@@ -132,7 +137,7 @@ async function productionInstallLacksTools(
   )
   await run(['bun', 'install', '--production'], consumer)
   const present: string[] = []
-  for (const tool of PINNED_TOOLS) {
+  for (const tool of await pinnedTools()) {
     if (await Bun.file(join(consumer, 'node_modules', tool, 'package.json')).exists())
       present.push(tool)
   }
