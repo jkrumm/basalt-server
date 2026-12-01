@@ -2,13 +2,14 @@
  * The composition root: builds the adapters from the parsed environment and says what to release at
  * shutdown. Source: free-planning-poker, `apps/api/src/app/compose.ts`.
  */
+import { metrics } from 'basalt-server/telemetry'
 import { httpGateway } from './adapters/http-gateway.ts'
 import { startPgBossJobs } from './adapters/pgboss-jobs.ts'
 import type { Health } from 'basalt-server/lifecycle'
 import { postgresNotes } from './adapters/postgres-notes.ts'
 import { postgresOutbox } from './adapters/postgres-outbox.ts'
 import type { AppDeps } from './app.ts'
-import { startDelivery } from './app/delivery.ts'
+import { startDelivery, type AttemptOutcome } from './app/delivery.ts'
 import { createDb, dbTransactions, type DbTx } from './db/client.ts'
 import type { Env } from './env.ts'
 import { systemClock, systemIds } from './ports/clock.ts'
@@ -47,8 +48,12 @@ export async function compose(env: Env, options: ComposeOptions): Promise<Compos
     ids: systemIds,
   }
   const gateway = options.gateway ?? (env.gateway && httpGateway(env.gateway))
-  if (gateway) await startDelivery({ ...notes, gateway, log: options.log })
-  else options.log('delivery is off: EMAIL_GATEWAY_URL is unset, outbox rows stay pending')
+  if (gateway) {
+    // Made here, after telemetry has started: an instrument made earlier stays silent.
+    const attempts = metrics.getMeter('basalt-reference').createCounter('outbox.attempts')
+    const count = (outcome: AttemptOutcome) => attempts.add(1, { outcome })
+    await startDelivery({ ...notes, gateway, log: options.log, count })
+  } else options.log('delivery is off: EMAIL_GATEWAY_URL is unset, outbox rows stay pending')
   return {
     deps: { health: options.health, tokens: env.tokens, notes, report: options.report },
     // The worker first: its running job still needs the database.

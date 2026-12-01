@@ -1,8 +1,15 @@
 import { afterEach, expect, spyOn, test } from 'bun:test'
 import { fileURLToPath } from 'node:url'
-import { context, logs, propagation, trace } from '@opentelemetry/api'
-
-import { startTelemetry, type Telemetry, type TelemetryOptions } from '../../src/telemetry/index.ts'
+import {
+  context,
+  logs,
+  metrics,
+  propagation,
+  startTelemetry,
+  trace,
+  type Telemetry,
+  type TelemetryOptions,
+} from '../../src/telemetry/index.ts'
 
 const resource = {
   serviceName: 'example-server',
@@ -55,6 +62,33 @@ test('shutdown sends all three signals, with the headers, and may be called twic
     '/v1/traces',
   ])
   expect(new Set(seen.map((request) => request.key))).toEqual(new Set(['example']))
+})
+
+test("a server's own span, metric and log leave through what the package exports", async () => {
+  // Taken before the start, as a module's top level would.
+  const tracer = trace.getTracer('server')
+  const logger = logs.getLogger('server')
+  const tooEarly = metrics.getMeter('server').createCounter('server.too_early')
+  const bodies: string[] = []
+  const server = Bun.serve({
+    port: 0,
+    hostname: '127.0.0.1',
+    // Protobuf carries its strings as they are, so the names can be read from the bytes.
+    async fetch(request) {
+      bodies.push(await request.text())
+      return new Response()
+    },
+  })
+  servers.push(server)
+  const started = start({ endpoint: server.url.href })
+  tracer.startSpan('server.span').end()
+  logger.emit({ body: 'server.log' })
+  metrics.getMeter('server').createCounter('server.count').add(1)
+  tooEarly.add(1)
+  await started.shutdown()
+  const sent = bodies.join()
+  for (const name of ['server.span', 'server.log', 'server.count']) expect(sent).toContain(name)
+  expect(sent).not.toContain('server.too_early')
 })
 
 test('a refused export writes one line a signal to stderr and quotes nothing', async () => {

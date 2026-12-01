@@ -15,6 +15,31 @@ import { BatchSpanProcessor, TracerProvider } from '@opentelemetry/sdk-trace'
 import { reportExports } from './export-report.ts'
 import { telemetryResource, type ResourceOptions } from './resource.ts'
 
+// What a server records its own signals with: the API alone, which does nothing until a provider is registered.
+// It comes from here so a server names no `@opentelemetry/*` package and shares the copy the providers are on.
+export {
+  context,
+  logs,
+  metrics,
+  propagation,
+  SeverityNumber,
+  SpanKind,
+  SpanStatusCode,
+  trace,
+} from '@opentelemetry/api'
+export type {
+  Attributes,
+  Context,
+  Counter,
+  Histogram,
+  Logger,
+  Meter,
+  ObservableGauge,
+  Span,
+  Tracer,
+  UpDownCounter,
+} from '@opentelemetry/api'
+
 const METRIC_INTERVAL_MS = 60_000
 /** The exporter alone takes up to 10 s against a collector that is gone. */
 const SHUTDOWN_BOUND_MS = 1500

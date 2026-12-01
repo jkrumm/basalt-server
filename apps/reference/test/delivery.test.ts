@@ -1,6 +1,6 @@
 /** The delivery job on fakes: no socket is opened, the gateway records what it was given. */
 import { expect, test } from 'bun:test'
-import { BACKOFF_MS, deliver, startDelivery } from '../src/app/delivery.ts'
+import { BACKOFF_MS, deliver, startDelivery, type AttemptOutcome } from '../src/app/delivery.ts'
 import { createNote, NOTE_CREATED_MESSAGE } from '../src/app/notes.ts'
 import { recordingGateway } from '../src/ports/fakes.ts'
 import type { Delivery } from '../src/ports/gateway.ts'
@@ -12,16 +12,23 @@ const down: Delivery = { ok: false, reason: 'status 503' }
 async function setup(answer?: (attempt: number) => Delivery | Promise<Delivery>) {
   const gateway = recordingGateway(answer)
   const lines: string[] = []
-  const ports = { ...fakeNotePorts(), gateway, log: (line: string) => lines.push(line) }
+  const counted: AttemptOutcome[] = []
+  const ports = {
+    ...fakeNotePorts(),
+    gateway,
+    log: (line: string) => lines.push(line),
+    count: (outcome: AttemptOutcome) => counted.push(outcome),
+  }
   await startDelivery(ports)
   await createNote(ports, { body: 'hello' })
   const row = () => ports.outbox.rows()[0]
-  return { ports, gateway, lines, row }
+  return { ports, gateway, lines, row, counted }
 }
 
 test('a success posts the row under its id and ends it', async () => {
-  const { ports, gateway, row, lines } = await setup()
+  const { ports, gateway, row, lines, counted } = await setup()
   await ports.jobs.run()
+  expect(counted).toEqual(['delivered'])
   expect(gateway.sent).toEqual([{ id: ID, ...NOTE_CREATED_MESSAGE }])
   expect(row()).toMatchObject({ status: 'delivered', attempts: 1, deliveredAt: ports.clock.now() })
   expect(ports.jobs.waiting()).toEqual([])
@@ -51,7 +58,7 @@ test('a failure is tried again after the backoff, with the same key', async () =
 })
 
 test('gives up after the ninth attempt', async () => {
-  const { ports, gateway, row, lines } = await setup(() => down)
+  const { ports, gateway, row, lines, counted } = await setup(() => down)
   for (const wait of [0, ...BACKOFF_MS]) {
     ports.clock.advance(wait)
     await ports.jobs.run()
@@ -59,6 +66,7 @@ test('gives up after the ninth attempt', async () => {
   expect(gateway.sent).toHaveLength(9)
   expect(new Set(gateway.sent.map((message) => message.id))).toEqual(new Set([ID]))
   expect(row()).toMatchObject({ status: 'failed', attempts: 9 })
+  expect(counted).toEqual([...BACKOFF_MS.map(() => 'retried' as const), 'given_up'])
   expect(ports.jobs.waiting()).toEqual([])
   expect(lines.at(-1)).toBe(`outbox ${ID}: attempt 9 failed (status 503), given up`)
 })
@@ -90,12 +98,13 @@ test('a job the row has moved past, or has no row, sends nothing', async () => {
 })
 
 test('of two runs of one attempt only one plans the next', async () => {
-  const { ports, gateway } = await setup(() => down)
+  const { ports, gateway, counted } = await setup(() => down)
   const job = { outboxId: ID, attempt: 0 }
   await Promise.all([deliver(ports, job), deliver(ports, job)])
   expect(gateway.sent).toHaveLength(2)
   // The note's own job, which has not run, and one next attempt.
   expect(ports.jobs.waiting()).toHaveLength(2)
+  expect(counted).toEqual(['retried'])
 })
 
 test('a job with a payload it cannot read ends at once', async () => {

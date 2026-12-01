@@ -17,6 +17,7 @@ await startDelivery({
   jobs: await testJobs(url, (error) => process.stderr.write(`${Bun.inspect(error)}\n`)),
   clock: systemClock,
   log: (line) => process.stdout.write(`${line}\n`),
+  count: () => {},
   gateway: {
     async post(message) {
       process.stdout.write(`post ${message.id}\n`)

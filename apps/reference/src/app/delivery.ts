@@ -38,7 +38,11 @@ export type DeliveryPorts<Tx> = Omit<OutboxPorts<Tx>, 'ids'> & {
   readonly transactions: Transactions<Tx>
   readonly gateway: Gateway
   log(line: string): void
+  /** one for each attempt the row records */
+  count(outcome: AttemptOutcome): void
 }
+
+export type AttemptOutcome = 'delivered' | 'retried' | 'given_up'
 
 /** The row as it was when the job was made: a job the row has moved past does nothing. */
 const deliveryJob = z.object({ outboxId: z.uuid(), attempt: z.int().min(0) })
@@ -76,6 +80,7 @@ export async function deliver<Tx>(ports: DeliveryPorts<Tx>, data: unknown): Prom
   const result = await ports.gateway.post({ id: row.id, path: row.path, body: row.body })
   if (result.ok) {
     await ports.outbox.markDelivered(row.id, ports.clock.now())
+    ports.count('delivered')
     return
   }
 
@@ -83,7 +88,7 @@ export async function deliver<Tx>(ports: DeliveryPorts<Tx>, data: unknown): Prom
   const wait = BACKOFF_MS[attempts - 1]
   const nextAttemptAt =
     wait === undefined ? row.nextAttemptAt : new Date(ports.clock.now().getTime() + wait)
-  await ports.transactions.run(async (tx) => {
+  const counted = await ports.transactions.run(async (tx) => {
     const status = wait === undefined ? 'failed' : 'pending'
     const recorded = await ports.outbox.recordFailure(tx, row.id, {
       attempts,
@@ -94,7 +99,9 @@ export async function deliver<Tx>(ports: DeliveryPorts<Tx>, data: unknown): Prom
       const next = { outboxId: row.id, attempt: attempts }
       await ports.jobs.enqueue(tx, DELIVERY_QUEUE, next, { startAfter: nextAttemptAt })
     }
+    return recorded
   })
+  if (counted) ports.count(wait === undefined ? 'given_up' : 'retried')
   const then = wait === undefined ? 'given up' : `next at ${nextAttemptAt.toISOString()}`
   ports.log(`outbox ${row.id}: attempt ${attempts} failed (${result.reason}), ${then}`)
 }

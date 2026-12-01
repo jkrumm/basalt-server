@@ -26,6 +26,37 @@ await telemetry.shutdown() // the drain's last step: under 2 s, never rejects
 - No instrumentation is automatic: nothing that patches imports runs on Bun.
 - The SDK versions are this package's own: add no `@opentelemetry/sdk-*` or exporter beside it.
 
+### A server's own span, metric or log
+
+```ts
+import { logs, metrics, SeverityNumber, SpanStatusCode, trace } from 'basalt-server/telemetry'
+
+const tracer = trace.getTracer('example-server')
+await tracer.startActiveSpan('invoice.render', async (span) => {
+  try {
+    await render()
+  } catch (error) {
+    span.setStatus({ code: SpanStatusCode.ERROR })
+    throw error
+  } finally {
+    span.end()
+  }
+})
+
+const logger = logs.getLogger('example-server')
+logger.emit({ severityNumber: SeverityNumber.INFO, body: 'invoice.sent', attributes: { count: 3 } })
+
+// in composition, after startTelemetry
+const sent = metrics.getMeter('example-server').createCounter('invoice.sent')
+sent.add(1, { outcome: 'ok' })
+```
+
+- These are the OpenTelemetry API: `trace`, `metrics`, `logs`, `context`, `propagation`, `SpanKind`, `SpanStatusCode`, `SeverityNumber` and the types `Attributes`, `Context`, `Counter`, `Histogram`, `Logger`, `Meter`, `ObservableGauge`, `Span`, `Tracer`, `UpDownCounter`. Without an endpoint they do nothing.
+- **Create a meter and its instruments after `startTelemetry`**, never at module top level (imports run first): an instrument made earlier stays silent for good. A tracer or logger taken earlier works.
+- Register nothing yourself (`setGlobal*`): `startTelemetry` did.
+- Names are fixed strings; ids, URLs and paths go into no name. Put no token, address or request body into a body or attribute: nothing redacts them.
+- A dependency that has `@opentelemetry/api` as a peer (pg-boss) needs it in `package.json`, at the version this package pins; the server still imports none of it.
+
 ## Lint
 
 `.oxlintrc.json` beside the `package.json` that declares `basalt-server`, with `oxlint` and `oxlint-tsgolint` at the versions of `basalt-config`:
@@ -40,7 +71,7 @@ await telemetry.shutdown() // the drain's last step: under 2 s, never rejects
 Run `oxlint --type-aware --deny-warnings`. On top of the `basalt-config` base:
 
 - Elysia (`elysia`, `@elysia/*`, `@elysiajs/*`) only in `src/app.ts` and under `src/http/`.
-- No `@opentelemetry/*` import: telemetry comes from this package, which has no custom span, metric or log API yet.
+- No `@opentelemetry/*` import: a server records its own span, metric or log through `basalt-server/telemetry` (above), with no disable comment.
 - No `mock.module`: make the dependency a port and pass a fake.
 - `no-console`, except in the logger path `**/src/index.ts`. Another logger file gets its own override with `"no-console": "off"`.
 
