@@ -62,18 +62,19 @@ export async function directories(parent: string): Promise<string[]> {
 
 export type Packed = { manifest: Manifest; tarball: string }
 
-/** Packs each package with `bun pm pack` into its own directory under `into`, an absolute path. */
-export async function packPackages(packageDirs: string[], into: string): Promise<Packed[]> {
-  const packed: Packed[] = []
+/**
+ * Packs each package with `bun pm pack` into its own directory under `into`, an absolute path, and
+ * yields it before the next one is packed.
+ */
+export async function* packPackages(packageDirs: string[], into: string): AsyncGenerator<Packed> {
   for (const [index, dir] of packageDirs.entries()) {
     const manifest = await readManifest(dir)
     const out = join(into, `tarball-${index}`)
     await run(['bun', 'pm', 'pack', '--destination', out, '--quiet'], resolve(dir))
     const [file] = await readdir(out)
     if (file === undefined) throw new Error(`${manifest.name}: bun pm pack wrote no tarball`)
-    packed.push({ manifest, tarball: join(out, file) })
+    yield { manifest, tarball: join(out, file) }
   }
-  return packed
 }
 
 /** Returns the specifiers it imported; throws with every one that failed. */
@@ -82,7 +83,7 @@ export async function packTest(packageDirs: string[]): Promise<string[]> {
   try {
     const tarballs: Record<string, string> = {}
     const imports: string[] = []
-    for (const { manifest, tarball } of await packPackages(packageDirs, scratch)) {
+    for await (const { manifest, tarball } of packPackages(packageDirs, scratch)) {
       tarballs[manifest.name] = `file:${tarball}`
       imports.push(...specifiers(manifest))
     }

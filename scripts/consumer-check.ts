@@ -119,8 +119,9 @@ async function run(command: string[], cwd: string, options: RunOptions): Promise
   signal.addEventListener('abort', stop, { once: true })
   try {
     const code = await child.exited
-    // What outlives its `make` would keep writing into the directory about to be removed.
-    if (signal.aborted) signalGroup(child.pid, 'SIGKILL')
+    // What outlives the command, after a green or red run too, would keep writing into the
+    // directory about to be removed.
+    signalGroup(child.pid, 'SIGKILL')
     signal.throwIfAborted()
     return code
   } finally {
@@ -253,7 +254,7 @@ async function check(
   let reason = ''
   let removed = false
   try {
-    const packed = await packPackages(packageDirs, scratch)
+    const packed = await Array.fromAsync(packPackages(packageDirs, scratch))
     signal.throwIfAborted()
     log(`consumer check: ${name} at ${tip.ref} ${tip.sha.slice(0, 9)}, in ${worktree}`)
     const added = await git(repo, 'worktree', 'add', '--detach', worktree, tip.sha)
