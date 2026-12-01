@@ -11,6 +11,29 @@ Two packages are built here:
 
 **Status: skeleton.** The workspace, the gate and CI stand; both packages export a placeholder and nothing is published yet.
 
+## The check workflow
+
+`.github/workflows/check.yml` checks a Bun repo out, installs with a frozen lockfile and runs `make check`. Pin the sha of a commit on `master`: never a pull request head (a rebase merge rewrites it) and never a branch.
+
+```yaml
+on: { pull_request: {}, push: { branches: [master] } }
+permissions: { contents: read }
+concurrency: # stays with the caller
+  group: check-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+jobs: # keep the one that fits
+  public: # hosted ubuntu-24.04
+    uses: jkrumm/basalt-server/.github/workflows/check.yml@<40-character sha>
+  private:
+    uses: jkrumm/basalt-server/.github/workflows/check.yml@<40-character sha>
+    with: { runs-on: '["self-hosted","linux"]' }
+  macos:
+    uses: jkrumm/basalt-server/.github/workflows/check.yml@<40-character sha>
+    with: { runs-on: '"macos-26"' }
+```
+
+All inputs are optional: `runs-on`, `timeout-minutes` (15), `bun-version` (else `packageManager`), `fetch-depth` (1), `setup` (bash before the check) and `command` (`make check`). Unless the repo is private, `runs-on` is one `ubuntu-`, `macos-` or `windows-` label as a JSON string; anything else fails on a hosted runner. This catches a mistake, not a hostile pull request, which can edit the caller.
+
 ## Develop
 
 `make check` is the whole gate, and CI runs that one command. It needs [Bun](https://bun.sh) at the version `package.json` names, git and make.

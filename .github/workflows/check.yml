@@ -1,0 +1,77 @@
+name: check
+
+# The reusable gate: a repo runs its own `make check` through this file, pinned by commit sha.
+# The `github` context here is the caller's. Concurrency stays with the caller, which a called workflow cannot own.
+
+on:
+  workflow_call:
+    inputs:
+      runs-on:
+        description: 'Runner as JSON: a label string or an array. Unless the caller repo is private, one ubuntu-, macos- or windows- string.'
+        type: string
+        default: '"ubuntu-24.04"'
+      timeout-minutes:
+        type: number
+        default: 15
+      bun-version:
+        description: Empty reads packageManager from package.json.
+        type: string
+        default: ''
+      fetch-depth:
+        type: number
+        default: 1
+      setup:
+        description: Bash that runs after the install and before the command.
+        type: string
+        default: ''
+      command:
+        description: Bash, several lines allowed.
+        type: string
+        default: make check
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    # A fork's pull request must never run on a self-hosted runner, and a runner is reached by any of its labels or its
+    # group, not only by `self-hosted`. So a caller not known to be private gets a hosted label or the default. The first
+    # step carries the negation of this condition and fails the run: change both together.
+    runs-on: >-
+      ${{ fromJSON((github.event.repository.private == true
+      || startsWith(inputs.runs-on, '"ubuntu-')
+      || startsWith(inputs.runs-on, '"macos-')
+      || startsWith(inputs.runs-on, '"windows-')) && inputs.runs-on || '"ubuntu-24.04"') }}
+    timeout-minutes: ${{ inputs.timeout-minutes }}
+    steps:
+      - name: refuse a runner this repo may not use
+        if: >-
+          github.event.repository.private != true
+          && !startsWith(inputs.runs-on, '"ubuntu-')
+          && !startsWith(inputs.runs-on, '"macos-')
+          && !startsWith(inputs.runs-on, '"windows-')
+        run: |
+          echo "::error::runs-on refused: a repo that is not private takes one hosted label as a JSON string, such as '\"ubuntu-24.04\"'."
+          exit 1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: ${{ inputs.fetch-depth }}
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          # A non-empty bun-version wins over the file.
+          bun-version: ${{ inputs.bun-version }}
+          bun-version-file: package.json
+      - run: bun install --frozen-lockfile
+      # Caller text reaches the shell as an environment value, never as part of a script.
+      - name: setup
+        if: inputs.setup != ''
+        shell: bash
+        env:
+          CHECK_SETUP: ${{ inputs.setup }}
+        run: bash -eo pipefail -c "$CHECK_SETUP"
+      - name: command
+        shell: bash
+        env:
+          CHECK_COMMAND: ${{ inputs.command }}
+        run: bash -eo pipefail -c "$CHECK_COMMAND"
