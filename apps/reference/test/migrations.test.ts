@@ -7,6 +7,7 @@ import { cp, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import config from '../drizzle.config.ts'
 
 const APP = fileURLToPath(new URL('../', import.meta.url))
 const DRIZZLE_KIT = join(APP, 'node_modules/.bin/drizzle-kit')
@@ -18,13 +19,8 @@ test('schema.ts and the migrations have no drift', async () => {
     await cp(join(APP, 'drizzle'), join(dir, 'out'), { recursive: true })
     await writeFile(
       join(dir, 'drizzle.config.json'),
-      JSON.stringify({
-        dialect: 'postgresql',
-        schema: join(APP, 'src/db/schema.ts'),
-        out: 'out',
-        schemaFilter: ['reference'],
-        migrations: { schema: 'reference', table: '__drizzle_migrations' },
-      }),
+      // The app's own settings, pointed at the copy.
+      JSON.stringify({ ...config, schema: join(APP, 'src/db/schema.ts'), out: 'out' }),
     )
     const child = Bun.spawn([DRIZZLE_KIT, 'generate', '--config', 'drizzle.config.json'], {
       cwd: dir,

@@ -14,7 +14,7 @@ help: ## List available targets
 	@grep -hE '^[a-zA-Z0-9_-]+:.*## .*$$' $(MAKEFILE_LIST) \
 		| awk 'BEGIN {FS = ":.*## "}; {printf "  \033[36m%-16s\033[0m %s\n", $$1, $$2}'
 
-check: ## The whole gate; CI runs this one command
+check: ## The whole gate; CI runs it, then `make image`
 	@$(MAKE) --no-print-directory bun-version
 	@$(call step,frozen install,bun install --frozen-lockfile)
 	@$(call step,format (oxfmt --check),bunx --no-install oxfmt --check)

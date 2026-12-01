@@ -7,9 +7,9 @@ Two packages are built here:
 - `basalt-config`: an oxlint base, format keys, a tsconfig base and the exact tool versions they were tested with.
 - `basalt-server`: a telemetry bootstrap, a lifecycle module with one health body, a test kit, Elysia plugins and a backend lint preset.
 
-`apps/reference` is a small server that uses every part. Each part is taken from a server that already runs it.
+`apps/reference` is a small server that uses every part. Each part is taken from a server that already runs it; until a package holds a part, it is written there by hand.
 
-**Status: skeleton.** The workspace, the gate and CI stand; both packages export a placeholder and nothing is published yet.
+**Status:** the reference server runs; both packages still export a placeholder and nothing is published yet.
 
 ## The check workflow
 
@@ -36,7 +36,7 @@ All inputs are optional: `runs-on`, `timeout-minutes` (15), `bun-version` (else 
 
 ## Develop
 
-`make check` is the whole gate, and CI runs that one command. It needs [Bun](https://bun.sh) at the version `package.json` names, git and make.
+`make check` is the whole gate. It needs [Bun](https://bun.sh) at the version `package.json` names, git, make and the PostgreSQL server binaries (`initdb`, `pg_ctl`: on `PATH`, under `/usr/lib/postgresql`, or in `PG_BIN_DIR`). CI runs it and then `make image`, which needs Docker.
 
 Sibling: [basalt-ui](https://github.com/jkrumm/basalt-ui), the same idea for frontends.
 
