@@ -46,7 +46,7 @@ A commit with no user-visible effect carries the trailer `Changelog: none`. `CHA
 ## Rules
 
 - **Pull requests only.** One pull request per Issue, merged once CI is green on its head. Commits are conventional.
-- **`make check` is the whole gate** and the one command CI runs.
+- **`make check` is the whole gate.** CI runs it, then `make image`, which needs Docker and so stays out of `check`.
 - **A part enters a package when two servers already wrote it,** the reference app uses it, and one named server adopts it in that release.
 - **Nothing is scaffolded or synced into a consumer.** A consumer imports, extends by path, or calls.
 - **Every dependency is pinned exactly.** A new version waits seven days before it is taken.

@@ -19,6 +19,7 @@ test.each([
   [`:${first}`, 'entry 1 is not a name:token pair'],
   [`ci:${'c'.repeat(31)}`, 'entry 1: a token needs at least 32 characters'],
   [`ci:${first},ci:${second}`, 'entry 2 repeats a name'],
+  [`ci: ${first}`, 'entry 1: a token holds no whitespace'],
 ])('refuses %p', (value, message) => {
   expect(() => parseTokens(value)).toThrow(message)
 })

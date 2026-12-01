@@ -31,6 +31,8 @@ export function parseTokens(value: string): NamedToken[] {
     const name = entry.slice(0, Math.max(colon, 0))
     const token = entry.slice(colon + 1)
     if (colon < 0 || !NAME.test(name)) throw new Error(`${at} is not a name:token pair`)
+    // No header can present a token with whitespace in it: such an entry would never match.
+    if (/\s/.test(token)) throw new Error(`${at}: a token holds no whitespace`)
     if (token.length < MIN_TOKEN_LENGTH) {
       throw new Error(`${at}: a token needs at least ${MIN_TOKEN_LENGTH} characters`)
     }

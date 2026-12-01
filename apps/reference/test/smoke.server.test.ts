@@ -122,6 +122,18 @@ test('a request in flight at the signal is answered before the exit', async () =
   expect(answered).toContain('201 Created')
 }, 60_000)
 
+test('a taken port fails the listen step', async () => {
+  const holder = Bun.serve({ port: 0, hostname: '127.0.0.1', fetch: () => new Response() })
+  try {
+    const child = start({ DATABASE_URL: cluster.url, PORT: String(holder.port) })
+    const [stderr, code] = await Promise.all([new Response(child.stderr).text(), child.exited])
+    expect(code).not.toBe(0)
+    expect(stderr).toStartWith('boot failed at "listen": ')
+  } finally {
+    await holder.stop(true)
+  }
+}, 60_000)
+
 test.each([
   ['env', { DATABASE_URL: 'postgres://postgres@127.0.0.1:1/postgres', API_TOKENS: 'ci:short' }],
   ['migrate', { DATABASE_URL: 'postgres://postgres@127.0.0.1:1/postgres' }],
