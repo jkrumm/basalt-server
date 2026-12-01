@@ -5,7 +5,7 @@ import { chmod, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
-import { findBinDir, launchCluster, runDir } from '../../src/test-kit/postgres.ts'
+import { findBinDir, launchCluster, newestFirst, runDir } from '../../src/test-kit/postgres.ts'
 import { freePort, startTestCluster, startTestDatabase, until } from '../../src/test-kit/index.ts'
 
 const KIT = join(import.meta.dir, '../../src/test-kit/index.ts')
@@ -206,6 +206,16 @@ test(
   },
   TIMEOUT_MS,
 )
+
+// A host with one version installed never compares two, so the order has its own test.
+test('of several installed versions the newest is taken first', () => {
+  expect(newestFirst(['postgresql@9', 'postgresql', 'postgresql@18'])).toEqual([
+    'postgresql@18',
+    'postgresql@9',
+    'postgresql',
+  ])
+  expect(newestFirst(['15', '16'])).toEqual(['16', '15'])
+})
 
 // The name is the process's own, so a leftover of a dead run with the same pid is another directory.
 test('the directory of a run is named by its owner and the start of that process', async () => {
