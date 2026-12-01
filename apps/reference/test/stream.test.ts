@@ -140,6 +140,17 @@ test('a listener that falls behind is ended after its backlog', async () => {
   expect(feed.subscribers()).toBe(0)
 })
 
+// `for await` cancels its stream on an early exit, as when the generator is returned at a `yield`.
+test('a reader that stopped early can still be published to and closed', async () => {
+  const { feed } = fakeNotePorts()
+  const subscription = feed.subscribe(new AbortController().signal)
+  await subscription.notes.cancel()
+  const note = { id: crypto.randomUUID(), body: 'x', createdAt: new Date(0) }
+  expect(() => feed.publish(note)).not.toThrow()
+  expect(() => subscription.close()).not.toThrow()
+  expect(feed.subscribers()).toBe(0)
+})
+
 test('a signal that already aborted gives an ended subscription', async () => {
   const { feed } = fakeNotePorts()
   const subscription = feed.subscribe(AbortSignal.abort())
