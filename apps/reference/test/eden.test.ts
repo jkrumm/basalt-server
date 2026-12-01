@@ -18,7 +18,7 @@ function setup() {
     health: createHealth('abc'),
     tokens: parseTokens(`ci:${token}`),
     notes,
-    report: (error) => console.error(error),
+    report: () => {},
   })
   const api = treaty<App>(app, { headers: { authorization: `Bearer ${token}` } })
   return { api, notes }

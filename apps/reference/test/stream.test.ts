@@ -26,7 +26,7 @@ function setup() {
     health: createHealth('abc'),
     tokens: parseTokens(`ci:${token}`),
     notes,
-    report: (error) => console.error(error),
+    report: () => {},
   })
   const listen = (idleTimeout?: number) => {
     const server = app.listen({
