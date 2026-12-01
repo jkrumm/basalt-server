@@ -25,7 +25,7 @@ bun src/index.ts
 | `EMAIL_GATEWAY_TOKEN` | unset | its bearer token, required with the URL |
 | `HOST_LABEL` | unset | the machine's `host.name` in telemetry |
 | `OTEL_EXPORTER_OTLP_ENDPOINT` | unset | OTLP base URL, for example `https://otel.example.com`; unset sends nothing |
-| `OTEL_EXPORTER_OTLP_HEADERS` | unset | `name=value` pairs separated by commas, sent with every export |
+| `OTEL_EXPORTER_OTLP_HEADERS` | unset | `name=value` pairs separated by commas, values percent-encoded, sent with every export |
 
 Set `NODE_ENV=production` beside `APP_ENV=prod`: Elysia reads it to leave schema details out of a 422.
 

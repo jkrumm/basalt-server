@@ -48,7 +48,16 @@ const variables = z.object({
           context.addIssue({ code: 'custom', message: `entry ${index + 1}: expected name=value` })
           return z.NEVER
         }
-        headers[name] = pair.slice(at + 1).trim()
+        try {
+          // The variable's values are percent-encoded.
+          headers[name] = decodeURIComponent(pair.slice(at + 1).trim())
+        } catch {
+          context.addIssue({
+            code: 'custom',
+            message: `entry ${index + 1}: the value is not percent-encoded`,
+          })
+          return z.NEVER
+        }
       }
       return headers
     }),

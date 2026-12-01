@@ -61,9 +61,14 @@ test('reads the telemetry variables, none of them set by default', () => {
   const env = parseEnv({
     ...required,
     OTEL_EXPORTER_OTLP_ENDPOINT: 'https://otel.example.com',
-    OTEL_EXPORTER_OTLP_HEADERS: 'authorization=Bearer a=b, x-team = example,',
+    OTEL_EXPORTER_OTLP_HEADERS: 'authorization=Bearer%20a=b, x-team = example,',
   })
   expect(env.otlpHeaders).toEqual({ authorization: 'Bearer a=b', 'x-team': 'example' })
+})
+
+test('refuses a header value that is not percent-encoded, without quoting it', () => {
+  const failure = parseEnv.bind(null, { ...required, OTEL_EXPORTER_OTLP_HEADERS: 'x=secret%' })
+  expect(failure).toThrow(/^OTEL_EXPORTER_OTLP_HEADERS: entry 1: the value is not percent-encoded$/)
 })
 
 test.each(['x-team=example,secret', '=secret'])('refuses the header list %s', (list) => {
