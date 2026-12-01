@@ -117,7 +117,7 @@ test('item 5: the default schema pgboss installs when the role may create schema
 }, 30_000)
 
 test('item 5: migrate false on an empty schema throws', async () => {
-  await c.admin.unsafe(`CREATE SCHEMA ${SCHEMA}_x AUTHORIZATION basalt_reference`)
+  await c.admin.unsafe(`CREATE SCHEMA ${SCHEMA}_x AUTHORIZATION app_role`)
   const jobs = createJobs({
     url: c.roleUrl,
     driver: 'bun-sql',

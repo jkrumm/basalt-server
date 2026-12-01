@@ -21,7 +21,7 @@ try {
     let first = ''
     for (let round = 0; round < ROUNDS; round++) {
       await c.admin.unsafe(`DROP SCHEMA IF EXISTS ${SCHEMA} CASCADE`)
-      await c.admin.unsafe(`CREATE SCHEMA ${SCHEMA} AUTHORIZATION basalt_reference`)
+      await c.admin.unsafe(`CREATE SCHEMA ${SCHEMA} AUTHORIZATION app_role`)
       const a = createJobs({
         url: c.roleUrl,
         driver: driverA,

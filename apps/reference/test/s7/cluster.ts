@@ -1,12 +1,12 @@
 /**
- * Spike S7: a private cluster with the role the mini row creates: one role (`basalt_reference`, connection
+ * Spike S7: a private cluster with the role the mini row creates: one role (`app_role`, connection
  * limit 10), one database it may only connect to, one schema it owns. No CREATE on the database.
  */
 import postgres from 'postgres'
 import { startPostgres, type PostgresCluster } from '../support/postgres.ts'
 
-export const ROLE = 'basalt_reference'
-export const DATABASE = 'basalt_reference'
+export const ROLE = 'app_role'
+export const DATABASE = 'app_role'
 export const SCHEMA = 'reference'
 
 export type S7Cluster = {

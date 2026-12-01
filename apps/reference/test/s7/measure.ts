@@ -162,9 +162,12 @@ async function cron(precision: 'second' | 'minute', expression: string, seconds:
     const rows = await c.admin.unsafe(
       "select id, to_char(created_on at time zone 'utc', 'HH24:MI:SS.MS') as created, to_char(start_after at time zone 'utc', 'HH24:MI:SS.MS') as start_after, singleton_key, to_char(singleton_on at time zone 'utc', 'HH24:MI:SS') as singleton_on, state from reference.job where name = 's7-cron' order by created_on",
     )
+    // One tick is one minute for the minute precision; the second precision is read as rows against elapsed ticks.
     const perTick = new Map<string, number>()
-    for (const row of rows)
-      perTick.set(String(row['singleton_on']), (perTick.get(String(row['singleton_on'])) ?? 0) + 1)
+    for (const row of rows) {
+      const minute = String(row['created']).slice(0, 5)
+      perTick.set(minute, (perTick.get(minute) ?? 0) + 1)
+    }
     const byProcess = {
       a: fires.filter((f) => f.id === 'a').length,
       b: fires.filter((f) => f.id === 'b').length,
