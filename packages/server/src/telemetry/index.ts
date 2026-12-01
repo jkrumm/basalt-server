@@ -12,6 +12,7 @@ import { OTLPTraceExporter } from '@opentelemetry/exporter-trace-otlp-proto'
 import { BatchLogRecordProcessor, LoggerProvider } from '@opentelemetry/sdk-logs'
 import { MeterProvider, PeriodicExportingMetricReader } from '@opentelemetry/sdk-metrics'
 import { BatchSpanProcessor, TracerProvider } from '@opentelemetry/sdk-trace'
+import { reportExports } from './export-report.ts'
 import { telemetryResource, type ResourceOptions } from './resource.ts'
 
 const METRIC_INTERVAL_MS = 60_000
@@ -38,23 +39,31 @@ export function startTelemetry(options: TelemetryOptions): Telemetry {
   const { endpoint, headers = {}, metricIntervalMs = METRIC_INTERVAL_MS } = options
   if (!endpoint) return { shutdown: () => Promise.resolve() }
 
-  const signal = (path: string) => ({
+  const target = (path: string) => ({
     url: `${endpoint.replace(/\/+$/, '')}/v1/${path}`,
     headers: { ...headers },
   })
   const tracerProvider = new TracerProvider({
     resource,
-    spanProcessors: [new BatchSpanProcessor({ exporter: new OTLPTraceExporter(signal('traces')) })],
+    spanProcessors: [
+      new BatchSpanProcessor({
+        exporter: reportExports('traces', new OTLPTraceExporter(target('traces'))),
+      }),
+    ],
   })
   const loggerProvider = new LoggerProvider({
     resource,
-    processors: [new BatchLogRecordProcessor({ exporter: new OTLPLogExporter(signal('logs')) })],
+    processors: [
+      new BatchLogRecordProcessor({
+        exporter: reportExports('logs', new OTLPLogExporter(target('logs'))),
+      }),
+    ],
   })
   const meterProvider = new MeterProvider({
     resource,
     readers: [
       new PeriodicExportingMetricReader({
-        exporter: new OTLPMetricExporter(signal('metrics')),
+        exporter: reportExports('metrics', new OTLPMetricExporter(target('metrics'))),
         exportIntervalMillis: metricIntervalMs,
       }),
     ],
@@ -75,7 +84,12 @@ export function startTelemetry(options: TelemetryOptions): Telemetry {
     const flushed = Promise.allSettled(providers.map(async (provider) => provider.shutdown()))
     // Past the bound the export is abandoned, not cancelled.
     const bound = Promise.withResolvers<void>()
-    const timer = setTimeout(bound.resolve, SHUTDOWN_BOUND_MS)
+    const timer = setTimeout(() => {
+      console.error(
+        `telemetry: shutdown gave up after ${SHUTDOWN_BOUND_MS} ms, unsent data may be lost`,
+      )
+      bound.resolve()
+    }, SHUTDOWN_BOUND_MS)
     await Promise.race([flushed, bound.promise])
     clearTimeout(timer)
     for (const api of [trace, logs, metrics, propagation, context]) api.disable()

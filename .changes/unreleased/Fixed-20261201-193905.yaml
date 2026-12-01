@@ -1,0 +1,3 @@
+kind: Fixed
+body: '`basalt-server/telemetry` writes a line to stderr when an export fails, at most one for each signal in ten minutes, and when shutdown gives up on unsent data.'
+time: 2026-12-01T19:39:05.237559+01:00
