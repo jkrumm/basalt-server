@@ -161,17 +161,6 @@ export function recordingGateway(
   }
 }
 
-/** Starts at `start` and moves only when a test calls `advance`. */
-export function manualClock(start: string): Clock & { advance(ms: number): void } {
-  let current = new Date(start).getTime()
-  return {
-    now: () => new Date(current),
-    advance(ms) {
-      current += ms
-    },
-  }
-}
-
 /** UUIDs that count up: `...-000000000001`, `...-000000000002`. */
 export function sequentialIds(): Ids {
   let count = 0

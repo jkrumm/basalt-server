@@ -10,8 +10,8 @@ One public repo for two npm packages and the app that proves them:
 
 Status: `basalt-config` holds the base and is not published yet. `apps/reference` is a notes server on Elysia 2 and
 Postgres with an outbox and a delivery job, the pattern the packages will be cut from. `basalt-server` exports
-`./lifecycle`, `./telemetry` and `./oxlint.json`; its root export is still a placeholder, and nothing is published. The
-reference app is deployed (below).
+`./lifecycle`, `./telemetry`, `./test` and `./oxlint.json`; its root export is still a placeholder, and nothing is
+published. The reference app is deployed (below).
 
 ## Commands
 
@@ -42,9 +42,9 @@ It is a dev-host command: no part of `make check` or CI, and a gate that needs a
   Its fixtures in `packages/server/test/oxlint/` also run in the pack test.
 - A package ships TypeScript source from `src`; its tests sit in `test/`, outside `files`. The config files of
   `basalt-config` sit at its package root, because oxlint reads paths and ignores `exports` (`docs/spikes/s3.md`).
-- `apps/reference/README.md` is the map of the server's layout, its sources and its four test shapes. Its tests need the
-  Postgres server binaries (on `PATH`, under `/usr/lib/postgresql`, or `PG_BIN_DIR`) and start their own clusters. A test
-  that starts a database or a server process is named `*.server.test.ts`.
+- `apps/reference/README.md` is the map of the server's layout, its sources and its four test shapes. A test that starts
+  a database or a process of the server is named `*.server.test.ts`; the database comes from `basalt-server/test`, which
+  needs the PostgreSQL 16+ server binaries and starts its own cluster (`packages/server/AGENTS.md`, "Test kit").
 - In the reference app Elysia is imported only in `app.ts` and `http/`, only `index.ts` reads `process.env`, and a
   dependency is a port with its fake in `ports/fakes.ts`: no mocking calls. pg-boss is imported only in
   `adapters/pgboss-jobs.ts`; a change to the `Jobs` port goes into `test/support/jobs-contract.ts`, which the fake

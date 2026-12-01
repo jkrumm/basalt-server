@@ -1,29 +1,29 @@
-/** The store shape: the statements on a real Postgres, in a private cluster of this file. */
+/** The store shape: the statements on a real Postgres, in a database of this file. */
+import { startTestDatabase, type TestDatabase } from 'basalt-server/test'
 import { afterAll, beforeAll, expect, test } from 'bun:test'
 import { fileURLToPath } from 'node:url'
 import { sql } from 'drizzle-orm'
 import { postgresNotes } from '../src/adapters/postgres-notes.ts'
 import { createDb, dbTransactions, migrateOnStart, type DbClient } from '../src/db/client.ts'
-import { startPostgres, type PostgresCluster } from './support/postgres.ts'
 
 const MIGRATIONS = fileURLToPath(new URL('../drizzle', import.meta.url))
 
-let cluster: PostgresCluster
+let database: TestDatabase
 let client: DbClient
 
 beforeAll(async () => {
-  cluster = await startPostgres()
+  database = await startTestDatabase()
   // Two processes starting together: the lock runs them one after the other.
   await Promise.all([
-    migrateOnStart(cluster.url, MIGRATIONS),
-    migrateOnStart(cluster.url, MIGRATIONS),
+    migrateOnStart(database.url, MIGRATIONS),
+    migrateOnStart(database.url, MIGRATIONS),
   ])
-  client = createDb(cluster.url)
+  client = createDb(database.url)
 }, 60_000)
 
 afterAll(async () => {
   await client?.close()
-  await cluster?.stop()
+  await database?.stop()
 })
 
 const note = (n: number, createdAt: string) => ({

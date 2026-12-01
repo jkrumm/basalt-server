@@ -1,4 +1,5 @@
-/** The outbox on a real Postgres with the real job queue, in a private cluster. */
+/** The outbox on a real Postgres with the real job queue, in a database of this file. */
+import { startTestDatabase, type TestDatabase, until } from 'basalt-server/test'
 import { afterAll, beforeAll, beforeEach, expect, test } from 'bun:test'
 import { sql } from 'drizzle-orm'
 import { createLifecycle } from 'basalt-server/lifecycle'
@@ -13,20 +14,19 @@ import { parseEnv } from '../src/env.ts'
 import { systemClock, systemIds } from '../src/ports/clock.ts'
 import type { Jobs } from '../src/ports/jobs.ts'
 import { migrate, testJobs } from './support/jobs.ts'
-import { startPostgres, type PostgresCluster } from './support/postgres.ts'
 
 const WORKER = fileURLToPath(new URL('support/delivery-worker.ts', import.meta.url))
 
-let cluster: PostgresCluster
+let database: TestDatabase
 let client: DbClient
 let jobs: Jobs<DbTx>
 const children: Bun.Subprocess[] = []
 
 beforeAll(async () => {
-  cluster = await startPostgres()
-  await migrate(cluster.url)
-  client = createDb(cluster.url, { max: 2 })
-  jobs = await testJobs(cluster.url)
+  database = await startTestDatabase()
+  await migrate(database.url)
+  client = createDb(database.url, { max: 2 })
+  jobs = await testJobs(database.url)
 }, 60_000)
 
 beforeEach(async () => {
@@ -38,7 +38,7 @@ afterAll(async () => {
   for (const child of children) child.kill('SIGKILL')
   await jobs?.stop()
   await client?.close()
-  await cluster?.stop()
+  await database?.stop()
 })
 
 const ports = (queue: Jobs<DbTx> = jobs) => ({
@@ -112,7 +112,7 @@ test('an attempt is recorded once, and only on a pending row', async () => {
 test('the drain lets the running delivery finish before it closes the pool', async () => {
   const posted = Promise.withResolvers<void>()
   const answer = Promise.withResolvers<{ ok: true }>()
-  const env = parseEnv({ DATABASE_URL: cluster.url, API_TOKENS: `ci:${'a'.repeat(32)}` })
+  const env = parseEnv({ DATABASE_URL: database.url, API_TOKENS: `ci:${'a'.repeat(32)}` })
   const handlers = new Map<string, (cause: unknown) => void>()
   const exited = Promise.withResolvers<number>()
   const lines: string[] = []
@@ -148,7 +148,7 @@ test('the drain lets the running delivery finish before it closes the pool', asy
 }, 30_000)
 
 function worker(mode: 'hang' | 'ok') {
-  const child = Bun.spawn([process.execPath, WORKER, cluster.url, mode], {
+  const child = Bun.spawn([process.execPath, WORKER, database.url, mode], {
     env: {},
     stdout: 'pipe',
     stderr: 'inherit',
@@ -169,12 +169,6 @@ async function firstPost(stream: ReadableStream<Uint8Array>): Promise<string> {
   throw new Error(`the worker ended before it posted: ${seen}`)
 }
 
-async function untilDelivered(): Promise<void> {
-  if ((await rows())[0]?.['status'] === 'delivered') return
-  await Bun.sleep(100)
-  return untilDelivered()
-}
-
 test('a worker killed mid-job: another runs it again under the same key', async () => {
   await createNote(ports(), { body: 'survives' })
   const first = worker('hang')
@@ -185,7 +179,11 @@ test('a worker killed mid-job: another runs it again under the same key', async 
 
   const second = worker('ok')
   expect(await firstPost(second.stdout)).toBe(key)
-  await untilDelivered()
+  await until(
+    async () => (await rows())[0]?.['status'] === 'delivered',
+    'the second worker to deliver',
+    30_000,
+  )
   expect((await rows())[0]).toMatchObject({ id: key, status: 'delivered', attempts: 1 })
   second.kill('SIGKILL')
 }, 60_000)

@@ -9,7 +9,7 @@ coverage = true
 # "lcov" alone. scripts/coverage-gate.test.ts holds the reporters and the keys of the floor.
 coverageReporter = ["text", "lcov"]
 coverageSkipTestFiles = true
-# The test support (a Postgres launcher) is no product code: its failure paths do not set the floor.
+# The apps' test support (fixtures, contract suites) is no product code: it does not set the floor.
 coveragePathIgnorePatterns = ["**/test/**"]
 # The floor is per file and only rises: the lowest file of each column, rounded down to two decimals, as the Bun
 # that package.json pins measures it (lines: scripts/pack-test.ts, 87.18%; functions: every file at 100%).

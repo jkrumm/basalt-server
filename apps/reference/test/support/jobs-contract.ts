@@ -1,4 +1,5 @@
 /** What every Jobs implementation does: the fake and the adapter run this one suite. */
+import { until } from 'basalt-server/test'
 import { afterEach, beforeEach, expect, test } from 'bun:test'
 import type { Jobs } from '../../src/ports/jobs.ts'
 import type { Transactions } from '../../src/ports/transactions.ts'
@@ -27,15 +28,20 @@ export function jobsContract<Tx>(open: () => Promise<JobsHarness<Tx>>) {
     await harness.jobs.stop()
   }, 30_000)
 
-  async function until(done: () => boolean): Promise<void> {
-    if (done()) return
-    await harness.step()
-    return until(done)
-  }
+  /** Steps the implementation until `done`. */
+  const progress = (done: () => boolean, label = 'the queue to run the job') =>
+    until(
+      async () => {
+        if (!done()) await harness.step()
+        return done()
+      },
+      label,
+      20_000,
+    )
 
   async function settle(): Promise<void> {
     const end = performance.now() + SETTLE_MS
-    await until(() => performance.now() > end)
+    await progress(() => performance.now() > end, 'the queue to settle')
   }
 
   const enqueue = (data: Record<string, number>, options?: { startAfter: Date }, name = queue) =>
@@ -59,7 +65,7 @@ export function jobsContract<Tx>(open: () => Promise<JobsHarness<Tx>>) {
       .catch((error: unknown) => error)
     expect(rolledBack).toEqual(new Error('rolled back'))
     await enqueue({ n: 2 })
-    await until(() => seen.length > 0)
+    await progress(() => seen.length > 0)
     await settle()
     expect(seen).toEqual([{ n: 2 }])
   }, 30_000)
@@ -69,7 +75,7 @@ export function jobsContract<Tx>(open: () => Promise<JobsHarness<Tx>>) {
     await enqueue({ n: 2 }, undefined, `${queue}-other`)
     await harness.step()
     const seen = await collect()
-    await until(() => seen.length > 0)
+    await progress(() => seen.length > 0)
     await settle()
     expect(seen).toEqual([{ n: 1 }])
   }, 30_000)
@@ -81,7 +87,7 @@ export function jobsContract<Tx>(open: () => Promise<JobsHarness<Tx>>) {
     })
     const startAfter = new Date(Date.now() + 2000)
     await enqueue({ n: 1 }, { startAfter })
-    await until(() => times.length > 0)
+    await progress(() => times.length > 0)
     // A database and a process may disagree by a few milliseconds.
     expect(times[0]).toBeGreaterThanOrEqual(startAfter.getTime() - 100)
   }, 30_000)
@@ -93,7 +99,7 @@ export function jobsContract<Tx>(open: () => Promise<JobsHarness<Tx>>) {
       if (seen.length === 1) throw new Error('first run fails')
     })
     await enqueue({ n: 1 })
-    await until(() => seen.length > 1)
+    await progress(() => seen.length > 1)
     await settle()
     expect(seen).toEqual([{ n: 1 }, { n: 1 }])
   }, 30_000)
@@ -126,7 +132,7 @@ export function jobsContract<Tx>(open: () => Promise<JobsHarness<Tx>>) {
   test('a schedule gives the worker an empty job', async () => {
     const seen = await collect()
     await harness.jobs.schedule(queue, '* * * * * *')
-    await until(() => seen.length > 0)
+    await progress(() => seen.length > 0)
     expect(seen[0]).toEqual({})
   }, 30_000)
 }

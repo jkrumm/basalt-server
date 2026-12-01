@@ -13,7 +13,8 @@
     ".": "./src/index.ts",
     "./lifecycle": "./src/lifecycle/index.ts",
     "./oxlint.json": "./oxlint.json",
-    "./telemetry": "./src/telemetry/index.ts"
+    "./telemetry": "./src/telemetry/index.ts",
+    "./test": "./src/test-kit/index.ts"
   },
   "dependencies": {
     "@opentelemetry/api": "1.10.0",
