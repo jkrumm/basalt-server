@@ -9,7 +9,7 @@ Two packages are built here:
 
 `apps/reference` is a small server that uses every part. Each part is taken from a server that already runs it; until a package holds a part, it is written there by hand.
 
-**Status:** the reference server runs. `basalt-config` is the first package to be released; `basalt-server` has no release yet.
+**Status:** the reference server runs, and both packages are released: `basalt-config` and `basalt-server` start at 1.0.0 on npm. A server moves onto them in the order of [MIGRATING.md](MIGRATING.md).
 
 ## Releases
 

@@ -8,10 +8,9 @@ One public repo for two npm packages and the app that proves them:
 | `packages/server` | `basalt-server`: telemetry bootstrap, lifecycle and health, test kit, Elysia plugins, backend lint preset |
 | `apps/reference` | the reference server, first consumer of both packages |
 
-Status: `basalt-config` holds the base and releases with `make release`. `apps/reference` is a notes server on Elysia 2 and
+Status: both packages release with `make release`; `basalt-server` is published as 1.0.0 (`MIGRATING.md` has the order a server adopts it in). `apps/reference` is a notes server on Elysia 2 and
 Postgres with an outbox and a delivery job, the pattern the packages will be cut from. `basalt-server` exports
-`./elysia`, `./lifecycle`, `./telemetry`, `./test`, `./versions.json` and `./oxlint.json`, and the bin `basalt-server doctor`; its root export is still a placeholder, and it is `private` until its
-first release. The reference app is deployed (below).
+`./elysia`, `./lifecycle`, `./telemetry`, `./test`, `./versions.json` and `./oxlint.json`, and the bin `basalt-server doctor`; its root export is a placeholder. The reference app is deployed (below).
 
 ## Commands
 

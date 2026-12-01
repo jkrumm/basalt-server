@@ -1,0 +1,1 @@
+basalt-server is the first release of the shared server parts: a telemetry bootstrap, a lifecycle module with one health body, a test kit with a private PostgreSQL cluster, Elysia plugins and a backend lint preset. `basalt-server doctor` checks a server for local copies of them in its own `make check`. MIGRATING.md has the order a server adopts them in.
