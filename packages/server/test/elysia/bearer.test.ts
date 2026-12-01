@@ -129,7 +129,6 @@ test('the guard runs before routing and parsing: a stranger learns nothing of th
 test('the same guard in onTransform would answer differently: the pin above has teeth', async () => {
   const guarded = new Elysia()
     // A returned refusal that the hook's type does not allow: it is what a guard in onTransform would try.
-    // oxlint-disable-next-line typescript/no-unsafe-type-assertion
     .onTransform(() => new Response('denied', { status: 401 }) as never)
     .get('/private', () => 'open')
   const unknown = await guarded.handle(new Request('http://localhost/nothing'))
