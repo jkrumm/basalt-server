@@ -4,7 +4,8 @@
   "description": "Telemetry bootstrap, lifecycle and health, test kit, Elysia plugins and a backend lint preset for Bun servers.",
   "license": "Apache-2.0",
   "files": [
-    "src"
+    "src",
+    "AGENTS.md"
   ],
   "type": "module",
   "exports": {

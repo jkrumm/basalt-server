@@ -32,7 +32,7 @@ package still exports a placeholder; nothing is published or deployed.
   dependency is a port with its fake in `ports/fakes.ts`: no mocking calls.
 - A new subpath goes into `exports` and must be covered by `files`; the pack test fails otherwise, and refuses a `*` pattern.
 - `tsconfig.base.json` holds the compiler flags and the root `tsconfig.json` extends it: a new source folder goes into its `include`.
-- The coverage floor in `bunfig.toml` is per file and only rises. Keep the `text` reporter: with `lcov` alone Bun does not enforce it.
+- The coverage floor in `bunfig.toml` is per file and only rises; `packages/server/AGENTS.md` says how it is measured.
 - `.github/workflows/check.yml` is the reusable workflow other repos call, and `ci` is its own caller, with the full history the fragment gate needs.
 
 ## Release notes
