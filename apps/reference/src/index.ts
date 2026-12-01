@@ -1,7 +1,7 @@
 /**
- * The process: the only place that reads `process.env`. Boot is env, telemetry, migrate, compose, listen; the drain
- * is the listener, what composition opened, then the telemetry flush. Signals, the deadline and the exit are
- * `basalt-server/lifecycle`'s.
+ * The process: the only place that reads `process.env`. Boot is env, telemetry, migrate, compose, listen, schedules;
+ * the drain is the event streams, the listener, what composition opened, then the telemetry flush. Signals, the
+ * deadline and the exit are `basalt-server/lifecycle`'s.
  */
 import { createLifecycle, errorLine } from 'basalt-server/lifecycle'
 import { fileURLToPath } from 'node:url'

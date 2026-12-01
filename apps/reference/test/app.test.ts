@@ -117,6 +117,8 @@ test('an unknown note is a 404 problem, a malformed id a 422', async () => {
     { type: 'note_not_found', title: 'Not Found', status: 404, detail: 'No note has this id.' },
   ])
   expect((await call('/notes/nope')).status).toBe(422)
+  // The store's column takes no URN: refused at the route, not as a failed query.
+  expect((await call(`/notes/urn:uuid:${crypto.randomUUID()}`)).status).toBe(422)
   expect(await (await call('/nothing')).json()).toMatchObject({ type: 'not_found', status: 404 })
 })
 
