@@ -1,0 +1,4 @@
+project: basalt-server
+kind: Added
+body: 'basalt-server/elysia exports `optionalJson`, a body parser for a route whose body is optional: an empty body parses to {}, and a body that is not JSON answers 400.'
+time: 2026-12-03T00:25:00.000000+01:00

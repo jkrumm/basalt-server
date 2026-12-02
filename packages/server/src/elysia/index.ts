@@ -10,6 +10,7 @@ export {
   type BearerOptions,
   type NamedToken,
 } from './bearer.ts'
+export { optionalJson } from './body.ts'
 export { checkContract, openApiDocument, type ContractOptions } from './contract.ts'
 export { createFeed, FEED_BACKLOG, type Feed, type FeedSubscription } from './feed.ts'
 export { PROBLEM_TYPE, Problem, problemResponse, type ProblemDocument } from './problem.ts'
