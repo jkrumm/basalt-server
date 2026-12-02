@@ -7,7 +7,7 @@ import type { NoteFeed } from './note-feed.ts'
 
 export const NOTE_BODY_MAX = 2000
 /** `GET /notes` answers the newest this many; there is no paging yet. */
-export const NOTE_LIST_LIMIT = 100
+const NOTE_LIST_LIMIT = 100
 
 export type NotePorts<Tx> = OutboxPorts<Tx> & {
   readonly notes: NoteStore<Tx>

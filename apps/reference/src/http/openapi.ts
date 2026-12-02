@@ -7,7 +7,7 @@ import { openApiDocument } from 'basalt-server/elysia'
 import { Elysia, t, type AnyElysia } from 'elysia'
 import { guardedProblems } from './problem.ts'
 
-export const OPENAPI_PATH = '/openapi.json'
+const OPENAPI_PATH = '/openapi.json'
 
 /** What the document says about this app; the check and the route read the same. */
 export const OPENAPI_INFO = {

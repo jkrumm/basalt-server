@@ -6,7 +6,7 @@ import { Cron } from 'croner'
 import type { Clock } from '../ports/clock.ts'
 import type { NoteStore } from '../ports/notes.ts'
 
-export const RETENTION_SCHEDULE = { cron: '0 3 * * *', timeZone: 'Europe/Berlin' } as const
+const RETENTION_SCHEDULE = { cron: '0 3 * * *', timeZone: 'Europe/Berlin' } as const
 
 const DAY_MS = 24 * 60 * 60 * 1000
 

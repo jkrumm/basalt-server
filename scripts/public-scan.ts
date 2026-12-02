@@ -78,7 +78,7 @@ function absent(error: unknown): undefined {
 }
 
 /** Every finding in the tracked text files of the repository at `root`. */
-export async function scanRepo(root: string): Promise<Finding[]> {
+async function scanRepo(root: string): Promise<Finding[]> {
   const paths = await trackedFiles(root)
   if (paths.length === 0) throw new Error(`${root}: no tracked file to scan`)
   const findings = await Promise.all(
