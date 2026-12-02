@@ -103,6 +103,14 @@ A `feat` or `fix` commit under `packages/basalt-config` or `packages/server` add
 
 A commit with no user-visible effect carries the trailer `Changelog: none`. A minor or major also needs one to three sentences in `.changes/unreleased/<package>.lead.md`. There is no `CHANGELOG.md`: the GitHub releases are the changelog.
 
+## Judging a signal from a server
+
+A signal from a server (`factory signal file --repo basalt-server`) gets one of three replies, checked in this order:
+
+- Friction in a package (a wrong doctor finding, a misleading `MIGRATING.md` step, a bad default, a broken export) is fixed here, whatever the count.
+- The package takes a part when two servers wrote it, the reference app uses it, and one named server adopts it in that release (skill `backend-standard`, procedure D). Until it ships, the consumer keeps its copy.
+- Anything else stays in the consumer: close the Issue `--outcome dropped --reason "<why>"`, so its lead reads the reason.
+
 ## Rules
 
 - **Pull requests only.** One pull request per Issue, merged once CI is green on its head. Commits are conventional.
