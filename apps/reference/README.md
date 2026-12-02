@@ -102,7 +102,7 @@ single run.
 | `src/http/` | one route factory per resource, its schemas beside it; the only other place Elysia is imported | iris `server/src/http/` |
 | `src/app.ts`, `src/env.ts` | the bearer guard, the request span and the token parser come from `basalt-server/elysia` | argo `apps/api/src/lib/auth-guard.ts`; spike S1 |
 | `src/app/` | use cases over ports; no `status()` | iris |
-| `src/listener.ts` | the listener's drain step | software-factory `apps/server/src/shutdown.ts` |
+| `basalt-server/lifecycle` `drainListener` | the listener's drain step | software-factory `apps/server/src/shutdown.ts` |
 | `src/app/note-feed.ts` | new notes, told to the open streams | written here |
 | `src/jobs/` | croner jobs | written here |
 | `src/http/openapi.ts` | the document's route and what the contract check is told about this app | written here |
