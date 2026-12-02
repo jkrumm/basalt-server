@@ -3,7 +3,7 @@ import { fileURLToPath } from 'node:url'
 import { startPgBossJobs, type JobsTiming } from '../../src/adapters/pgboss-jobs.ts'
 import { migrateOnStart } from '../../src/db/client.ts'
 
-export const TEST_TIMING: JobsTiming = {
+const TEST_TIMING: JobsTiming = {
   pollSeconds: 0.5,
   heartbeatSeconds: 10,
   superviseSeconds: 5,

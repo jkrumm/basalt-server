@@ -17,7 +17,7 @@ export type AppDeps<Tx> = {
 }
 
 /** The only paths that need no token; each is compared whole. */
-export const PUBLIC_PATHS = ['/health'] as const
+const PUBLIC_PATHS = ['/health'] as const
 
 export function createApp<Tx>(deps: AppDeps<Tx>) {
   const app = new Elysia()

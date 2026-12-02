@@ -14,7 +14,7 @@ export type Report = {
 }
 
 /** The directory or the command line cannot be checked: exit 2, not a finding. */
-export class Misuse extends Error {
+class Misuse extends Error {
   constructor(message: string) {
     super(`basalt-server doctor: ${message}`)
     this.name = 'Misuse'
@@ -141,7 +141,7 @@ function reachable(entry: string, files: Map<string, string>): string {
   return [...seen].map((path) => files.get(path) ?? '').join('\n')
 }
 
-export async function diagnose(dir: string, entry = ENTRY): Promise<Report> {
+async function diagnose(dir: string, entry = ENTRY): Promise<Report> {
   const root = resolve(dir)
   const manifestPath = join(root, 'package.json')
   if (!(await Bun.file(manifestPath).exists())) throw new Misuse(`no package.json in ${root}`)
@@ -249,7 +249,7 @@ export async function diagnose(dir: string, entry = ENTRY): Promise<Report> {
 }
 
 /** The lines doctor prints: a finding each as `file:line: rule-id: message`, the summary, then each allowed exception. */
-export function render({ findings, allowed, scanned }: Report): string[] {
+function render({ findings, allowed, scanned }: Report): string[] {
   const count =
     findings.length === 0
       ? 'clean'
