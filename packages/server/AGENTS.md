@@ -53,7 +53,7 @@ An edge folder with another name (`routes`, `api`) needs this beside `extends`; 
 
 `import { freePort, manualClock, recordingFetch, startTestDatabase, until } from 'basalt-server/test'`
 
-- `await startTestDatabase()` in `beforeAll` (60_000 ms): `database.url` is your `DATABASE_URL`, migrate it; `await database.stop()` in `afterAll`. One private cluster per `bun test` run, a database and a non-superuser role per call. `startTestCluster()` gives a cluster of your own with a superuser URL, for server settings and restarts.
+- `await startTestDatabase()` in `beforeAll` (60_000 ms): `database.url` is your `DATABASE_URL`, migrate it; `await database.stop()` in `afterAll`. One private cluster per `bun test` run, shared by the workers of `bun test --parallel`, a database and a non-superuser role per call. `startTestCluster()` gives a cluster of your own with a superuser URL, for server settings and restarts.
 - Needs PostgreSQL 16+: `PG_BIN_DIR`, else `initdb` on `PATH`, else Homebrew's or `/usr/lib/postgresql`'s newest. Missing, the run fails: never skip around it.
 - `await freePort()`. `await until(check, label, timeoutMs = 5000)` returns the first truthy value. `manualClock(start)` has `now()` and `advance(ms)`. `recordingFetch((request) => new Response())` returns `{ fetch, calls }`: inject `fetch`, never assign `globalThis.fetch`.
 
