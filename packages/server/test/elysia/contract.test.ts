@@ -45,6 +45,21 @@ test('writes the document, then passes twice in a row on a byte-stable file', as
   ])
 })
 
+test('auth none leaves the security fields out, bearer (the default) declares them', async () => {
+  const none = options(good(), 'none', { auth: 'none' })
+  expect(await checkContract({ ...none, write: true })).toEqual([])
+  const open = JSON.parse(await Bun.file(none.file).text())
+  expect(open).not.toHaveProperty('security')
+  expect(open.components).not.toHaveProperty('securitySchemes')
+  const guarded = options(good(), 'guarded')
+  await checkContract({ ...guarded, write: true })
+  const document = JSON.parse(await Bun.file(guarded.file).text())
+  expect(document.security).toEqual([{ bearer: [] }])
+  expect(document.components.securitySchemes).toEqual({
+    bearer: { type: 'http', scheme: 'bearer' },
+  })
+})
+
 test('a changed route fails with the first differing byte, and the write mends it', async () => {
   const wanted = options(good(), 'changed')
   await checkContract({ ...wanted, write: true })

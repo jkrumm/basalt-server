@@ -97,7 +97,7 @@ new Elysia()
 - `bearer`: `name:token` pairs, tokens 32 characters or more, names unique. Deny by default in `onRequest` (never `onTransform` or `derive`), before routing: an unknown path answers 401 with `WWW-Authenticate: Bearer` and a problem document. `caller` is the token's name.
 - `requestSpan`: one server span `{METHOD} {route}` (status; Error from 500; no header, body, cookie or query); an inbound `traceparent` continues.
 - `sseResponse((signal) => generator, { signal: request.signal })` yields `{ event, data, id, retry }`, sends a comment every 15 s (`heartbeatMs`), and on abort runs the generator's `finally`. Pass `signal` to what it awaits; add `server?.timeout(request, 0)`.
-- `checkContract({ app, file, title, version, write })` returns what is wrong (`[]` is clean): a byte difference with the committed OpenAPI file, a route with no 2xx schema, an error answer that is no `Problem`. Call it from a test; `write: true` rewrites the file.
+- `checkContract({ app, file, title, version, auth, write })` (`auth: 'none'` for a server with no bearer guard: the document then has no `security` or `securitySchemes`; default `'bearer'`) returns what is wrong (`[]` is clean): a byte difference with the committed OpenAPI file, a route with no 2xx schema, an error answer that is no `Problem`. Call it from a test; `write: true` rewrites the file.
 
 ## Doctor
 
