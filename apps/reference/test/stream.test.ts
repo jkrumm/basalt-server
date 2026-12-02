@@ -169,3 +169,14 @@ test('a quiet stream outlives the idle timeout of the listener', async () => {
   await createNote(notes, { body: 'late' })
   expect(await stream.next()).toMatchObject({ data: { body: 'late' } })
 }, 20_000)
+
+test('an extended listener timeout allows a 12-second handler to finish', async () => {
+  const { app, listen } = setup()
+  app.get('/slow', async () => {
+    await Bun.sleep(12_000)
+    return 'finished'
+  })
+  const response = await fetch(`${listen(255)}/slow`, { headers })
+  expect(response.status).toBe(200)
+  expect(await response.text()).toBe('finished')
+}, 20_000)
