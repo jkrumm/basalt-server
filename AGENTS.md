@@ -20,7 +20,7 @@ Postgres with an outbox and a delivery job, the pattern the packages will be cut
 | `make fmt` | format every file |
 | `make spec` | rewrite `apps/reference/openapi.json` from the routes; `make check` fails while it differs |
 | `make image` | build the reference app's Docker image and start it once; CI runs it after `check` |
-| `make test` | `bun test` with coverage; JUnit into `$FACTORY_JUNIT_DIR` when it is set |
+| `make test` | `bun test` with coverage, the files in 4 workers (`TEST_WORKERS`) and a 30 s default timeout (`TEST_TIMEOUT_MS`; bunfig has no key for it); JUnit into `$FACTORY_JUNIT_DIR` when it is set. A test writes only into a temporary directory of its own |
 | `make pack-test` | pack both packages, install the tarballs outside the workspace, import every `exports` subpath, find every `bin` target and run the installed `basalt-server doctor` |
 | `make check-fragment` | the fragment gate's own test, then the gate against `origin/master` |
 | `make consumer-check REPO=<name> [PKG=<dir>]` | pack both packages and run a server's own `make check` against them |

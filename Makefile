@@ -4,8 +4,17 @@
 # A step prints its name, and on failure the step that failed, then stops the target.
 step = echo "==> $(1)"; $(2) || { echo "==> FAILED: $(1)"; exit 1; }
 
-# JUnit, only when the factory asks for it. Read by `test`, which runs inside the slot that sets it.
-JUNIT = $(if $(FACTORY_JUNIT_DIR),--reporter=junit --reporter-outfile=$(FACTORY_JUNIT_DIR)/unit.xml)
+# JUnit, only when the factory asks for it: $(1) names the file after the step. Read by `test`, which runs inside the
+# slot that sets the variable.
+JUNIT = $(if $(FACTORY_JUNIT_DIR),--reporter=junit --reporter-outfile=$(FACTORY_JUNIT_DIR)/$(1).xml)
+
+# The test files run in 4 worker processes, each file in a fresh global: one process after another took 105 to 119 s of
+# the gate, and 36 to 38 s with 4 (docs/free-planning-poker-harvest.md). Not one per core, because several leads share
+# the dev host. The test kit starts one Postgres cluster per run, whatever the number of workers.
+TEST_WORKERS = 4
+# bunfig.toml has no key for it. Tests that spawn git, Bun or oxlint run past bun's 5 s default on a loaded host; a test
+# that needs longer takes its own timeout.
+TEST_TIMEOUT_MS = 30000
 
 # The test step runs in a factory test slot where there is one (project.yaml steps.test); in CI directly.
 slot = $(if $(shell command -v factory 2>/dev/null),factory slot run --name "basalt-server $(1)" --,)
@@ -36,8 +45,8 @@ fmt: ## Format every file in place
 spec: ## Rewrite apps/reference/openapi.json from the routes
 	@bun scripts/openapi.ts --write
 
-test: ## bun test with coverage
-	@bun test $(JUNIT)
+test: ## bun test with coverage, the files in 4 workers
+	@bun test --parallel=$(TEST_WORKERS) --timeout=$(TEST_TIMEOUT_MS) $(call JUNIT,unit)
 
 pack-test: ## Pack both packages, install the tarballs outside the workspace, import every export
 	@bun scripts/pack-test.ts
