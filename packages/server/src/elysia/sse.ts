@@ -1,3 +1,6 @@
+import { t } from 'elysia'
+import type { Static, TSchema } from 'typebox'
+
 /**
  * A Server-Sent Events response from an async generator. What the servers that wrote frames by hand all do:
  * `text/event-stream` with `no-cache`, a comment line every so often so a quiet connection is not cut on the way,
@@ -137,4 +140,13 @@ export function sseResponse(
     { highWaterMark: 0 },
   )
   return new Response(body, { headers: HEADERS })
+}
+
+/**
+ * The response schema of an `sseResponse` route: `frame` (the titled schema of one frame) typed as the stream it
+ * describes. Elysia types a route by its response schema, so without this the client reads the answer as one frame.
+ * The title is what `checkContract`'s `contentTypes` names as `text/event-stream`.
+ */
+export function sseSchema<T extends TSchema>(frame: T) {
+  return t.Unsafe<AsyncGenerator<Static<T>>>(frame)
 }

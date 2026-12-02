@@ -17,6 +17,7 @@ export {
   encodeFrame,
   SSE_HEARTBEAT_MS,
   sseResponse,
+  sseSchema,
   type SseFrame,
   type SseOptions,
 } from './sse.ts'
