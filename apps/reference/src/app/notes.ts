@@ -3,7 +3,7 @@ import type { Clock, Ids } from '../ports/clock.ts'
 import type { Note, NoteStore } from '../ports/notes.ts'
 import type { Transactions } from '../ports/transactions.ts'
 import { queueMessage, type OutboxPorts } from './delivery.ts'
-import type { NoteFeed } from './note-feed.ts'
+import type { Feed } from 'basalt-server/elysia'
 
 export const NOTE_BODY_MAX = 2000
 /** `GET /notes` answers the newest this many; there is no paging yet. */
@@ -14,7 +14,7 @@ export type NotePorts<Tx> = OutboxPorts<Tx> & {
   readonly transactions: Transactions<Tx>
   readonly clock: Clock
   readonly ids: Ids
-  readonly feed: NoteFeed
+  readonly feed: Feed<Note>
 }
 
 export type NoteNotFound = { readonly error: 'note_not_found' }

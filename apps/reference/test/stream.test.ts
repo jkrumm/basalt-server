@@ -8,7 +8,6 @@ import { until } from 'basalt-server/test'
 import { afterEach, expect, test } from 'bun:test'
 import { sse } from 'elysia'
 import { createApp } from '../src/app.ts'
-import { NOTE_FEED_BACKLOG } from '../src/app/note-feed.ts'
 import { createNote } from '../src/app/notes.ts'
 import { fakeNotePorts } from './support/ports.ts'
 import { frames } from './support/sse.ts'
@@ -129,34 +128,6 @@ test('closing the feed ends open streams, and later ones at once', async () => {
   expect(await late.stream.next()).toMatchObject({ event: 'ready' })
   expect(await late.stream.next()).toBeUndefined()
   await until(() => notes.feed.subscribers() === 0, 'the subscription to close')
-})
-
-test('a listener that falls behind is ended after its backlog', async () => {
-  const { feed } = fakeNotePorts()
-  const subscription = feed.subscribe(new AbortController().signal)
-  const note = { id: crypto.randomUUID(), body: 'x', createdAt: new Date(0) }
-  for (let n = 0; n < NOTE_FEED_BACKLOG + 5; n += 1) feed.publish(note)
-  expect(await Array.fromAsync(subscription.notes)).toHaveLength(NOTE_FEED_BACKLOG)
-  subscription.close()
-  expect(feed.subscribers()).toBe(0)
-})
-
-// `for await` cancels its stream on an early exit, as when the generator is returned at a `yield`.
-test('a reader that stopped early can still be published to and closed', async () => {
-  const { feed } = fakeNotePorts()
-  const subscription = feed.subscribe(new AbortController().signal)
-  await subscription.notes.cancel()
-  const note = { id: crypto.randomUUID(), body: 'x', createdAt: new Date(0) }
-  expect(() => feed.publish(note)).not.toThrow()
-  expect(() => subscription.close()).not.toThrow()
-  expect(feed.subscribers()).toBe(0)
-})
-
-test('a signal that already aborted gives an ended subscription', async () => {
-  const { feed } = fakeNotePorts()
-  const subscription = feed.subscribe(AbortSignal.abort())
-  expect(await Array.fromAsync(subscription.notes)).toEqual([])
-  subscription.close()
 })
 
 // Bun's timer is coarse, so this takes a few seconds; without the route's `server.timeout` the

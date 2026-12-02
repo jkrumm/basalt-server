@@ -4,8 +4,8 @@
  * `--write` rewrites the file (`make spec`).
  */
 import { fileURLToPath } from 'node:url'
+import type { Note } from '../apps/reference/src/ports/notes.ts'
 import { createApp } from '../apps/reference/src/app.ts'
-import { createNoteFeed } from '../apps/reference/src/app/note-feed.ts'
 import { OPENAPI_INFO } from '../apps/reference/src/http/openapi.ts'
 import { systemClock, systemIds } from '../apps/reference/src/ports/clock.ts'
 import {
@@ -15,7 +15,7 @@ import {
   memoryTransactions,
 } from '../apps/reference/src/ports/fakes.ts'
 // By path: the root has no dependency on the workspace package, and it is the same module the app resolves.
-import { checkContract, parseTokens } from '../packages/server/src/elysia/index.ts'
+import { checkContract, createFeed, parseTokens } from '../packages/server/src/elysia/index.ts'
 import { createHealth } from '../packages/server/src/lifecycle/index.ts'
 
 export const SPEC_FILE = fileURLToPath(new URL('../apps/reference/openapi.json', import.meta.url))
@@ -31,7 +31,7 @@ export function specApp() {
       jobs: memoryJobs(systemClock),
       clock: systemClock,
       ids: systemIds,
-      feed: createNoteFeed(),
+      feed: createFeed<Note>(),
     },
     report: console.error,
   })

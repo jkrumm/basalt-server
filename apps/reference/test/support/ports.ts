@@ -1,6 +1,7 @@
 /** The note ports on fakes, as the route and use case tests wire them. */
+import { createFeed } from 'basalt-server/elysia'
 import { manualClock } from 'basalt-server/test'
-import { createNoteFeed } from '../../src/app/note-feed.ts'
+import type { Note } from '../../src/ports/notes.ts'
 import {
   memoryJobs,
   memoryNotes,
@@ -18,6 +19,6 @@ export function fakeNotePorts() {
     jobs: memoryJobs(clock),
     clock,
     ids: sequentialIds(),
-    feed: createNoteFeed(),
+    feed: createFeed<Note>(),
   }
 }

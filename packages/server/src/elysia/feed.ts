@@ -1,42 +1,41 @@
 /**
- * New notes, told to whoever is listening in this process. A second replica would not see them: that
- * needs the database to carry the signal.
+ * A broadcast of items to whoever listens in this process: what an event stream reads. A second replica would
+ * announce only its own items: that needs a shared store to carry the signal.
  */
-import type { Note } from '../ports/notes.ts'
 
 /** A listener this far behind is ended instead of held in memory. */
-export const NOTE_FEED_BACKLOG = 100
+export const FEED_BACKLOG = 100
 
-export type NoteSubscription = {
+export type FeedSubscription<T> = {
   /** ends when the signal aborts, the feed closes or the listener falls behind */
-  readonly notes: ReadableStream<Note>
+  readonly items: ReadableStream<T>
   /** forgets the listener; its owner calls it when it stops reading */
   close(): void
 }
 
-export type NoteFeed = {
-  publish(note: Note): void
-  subscribe(signal: AbortSignal): NoteSubscription
+export type Feed<T> = {
+  publish(item: T): void
+  subscribe(signal: AbortSignal): FeedSubscription<T>
   /** ends every subscription, and every later one at once */
   close(): void
   /** subscriptions not yet closed by their owner */
   subscribers(): number
 }
 
-type Listener = { push(note: Note): void; end(): void }
+type Listener<T> = { push(item: T): void; end(): void }
 
-export function createNoteFeed(): NoteFeed {
-  const listeners = new Set<Listener>()
+export function createFeed<T>(): Feed<T> {
+  const listeners = new Set<Listener<T>>()
   let closed = false
 
   return {
-    publish(note) {
-      for (const listener of listeners) listener.push(note)
+    publish(item) {
+      for (const listener of listeners) listener.push(item)
     },
     subscribe(signal) {
       let ended = false
       // A reader that cancels has ended the stream itself: nothing may be written to it afterwards.
-      const { readable, writable } = backlog(() => {
+      const { readable, writable } = backlog<T>(() => {
         ended = true
       })
       const end = () => {
@@ -44,11 +43,11 @@ export function createNoteFeed(): NoteFeed {
         ended = true
         writable.close()
       }
-      const listener: Listener = {
-        push(note) {
+      const listener: Listener<T> = {
+        push(item) {
           if (ended) return
           if ((writable.desiredSize ?? 0) <= 0) end()
-          else writable.enqueue(note)
+          else writable.enqueue(item)
         },
         end,
       }
@@ -56,7 +55,7 @@ export function createNoteFeed(): NoteFeed {
       signal.addEventListener('abort', end, { once: true })
       if (closed || signal.aborted) end()
       return {
-        notes: readable,
+        items: readable,
         close() {
           listeners.delete(listener)
           signal.removeEventListener('abort', end)
@@ -72,16 +71,16 @@ export function createNoteFeed(): NoteFeed {
   }
 }
 
-function backlog(cancelled: () => void) {
-  let writable: ReadableStreamDefaultController<Note> | undefined
-  const readable = new ReadableStream<Note>(
+function backlog<T>(cancelled: () => void) {
+  let writable: ReadableStreamDefaultController<T> | undefined
+  const readable = new ReadableStream<T>(
     {
       start(controller) {
         writable = controller
       },
       cancel: cancelled,
     },
-    new CountQueuingStrategy({ highWaterMark: NOTE_FEED_BACKLOG }),
+    new CountQueuingStrategy({ highWaterMark: FEED_BACKLOG }),
   )
   // `start` runs inside the constructor.
   if (!writable) throw new Error('no stream controller')

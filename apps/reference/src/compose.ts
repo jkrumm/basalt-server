@@ -2,6 +2,7 @@
  * The composition root: builds the adapters from the parsed environment and says what to release at
  * shutdown. Source: free-planning-poker, `apps/api/src/app/compose.ts`.
  */
+import { createFeed } from 'basalt-server/elysia'
 import { metrics } from 'basalt-server/telemetry'
 import { httpGateway } from './adapters/http-gateway.ts'
 import { startPgBossJobs } from './adapters/pgboss-jobs.ts'
@@ -10,12 +11,12 @@ import { postgresNotes } from './adapters/postgres-notes.ts'
 import { postgresOutbox } from './adapters/postgres-outbox.ts'
 import type { AppDeps } from './app.ts'
 import { startDelivery, type AttemptOutcome } from './app/delivery.ts'
-import { createNoteFeed } from './app/note-feed.ts'
 import { createDb, dbTransactions, type DbTx } from './db/client.ts'
 import type { Env } from './env.ts'
 import { retentionJob } from './jobs/retention.ts'
 import { systemClock, systemIds } from './ports/clock.ts'
 import type { Gateway } from './ports/gateway.ts'
+import type { Note } from './ports/notes.ts'
 
 export type Step = { readonly name: string; run(): Promise<unknown> }
 
@@ -47,7 +48,7 @@ export async function compose(env: Env, options: ComposeOptions): Promise<Compos
     poolMax: env.jobsPoolMax,
     report: options.report,
   })
-  const feed = createNoteFeed()
+  const feed = createFeed<Note>()
   const notes = {
     notes: postgresNotes(database.db),
     outbox: postgresOutbox(database.db),

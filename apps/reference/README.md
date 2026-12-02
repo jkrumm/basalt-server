@@ -103,7 +103,7 @@ single run.
 | `src/app.ts`, `src/env.ts` | the bearer guard, the request span and the token parser come from `basalt-server/elysia` | argo `apps/api/src/lib/auth-guard.ts`; spike S1 |
 | `src/app/` | use cases over ports; no `status()` | iris |
 | `basalt-server/lifecycle` `drainListener` | the listener's drain step | software-factory `apps/server/src/shutdown.ts` |
-| `src/app/note-feed.ts` | new notes, told to the open streams | written here |
+| `createFeed<Note>()` in `src/compose.ts` | new notes, told to the open streams | `basalt-server/elysia` (written here first) |
 | `src/jobs/` | croner jobs | written here |
 | `src/http/openapi.ts` | the document's route and what the contract check is told about this app | written here |
 | `src/ports/` | one interface per dependency, fakes in `fakes.ts` | iris `server/src/ports/` |

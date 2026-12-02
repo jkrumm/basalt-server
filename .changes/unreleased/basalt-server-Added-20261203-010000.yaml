@@ -1,0 +1,4 @@
+project: basalt-server
+kind: Added
+body: "`basalt-server/elysia` exports `createFeed<T>()`, an in-process broadcast with a bounded backlog per listener, that feeds `sseResponse` on a stream route."
+time: 2026-12-03T01:00:00.000000+01:00
