@@ -1,0 +1,4 @@
+project: basalt-server
+kind: Added
+body: basalt-server/elysia gives a route `sseSchema(frame)`, the response schema of an event stream built from a titled frame and typed as the stream, so a route needs no `t.Unsafe` and no typebox import of its own.
+time: 2026-12-03T12:00:00.000000+01:00

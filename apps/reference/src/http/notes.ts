@@ -1,7 +1,6 @@
 /** The notes resource and its event stream. Route schemas are Elysia's `t`. */
-import { sseResponse } from 'basalt-server/elysia'
+import { sseResponse, sseSchema } from 'basalt-server/elysia'
 import { Elysia, t } from 'elysia'
-import type { Static } from 'typebox'
 import { createNote, getNote, listNotes, NOTE_BODY_MAX, type NotePorts } from '../app/notes.ts'
 import type { Note } from '../ports/notes.ts'
 import { guardedProblems, Problem, problem } from './problem.ts'
@@ -38,12 +37,6 @@ const noteEvent = t.Union(
   { title: 'NoteEvent' },
 )
 
-/**
- * The same schema, typed as the stream it describes: a response schema's type wins over the generator's,
- * so Eden would otherwise read the answer as one frame.
- */
-const noteEvents = t.Unsafe<AsyncGenerator<Static<typeof noteEvent>>>(noteEvent)
-
 const answer = (stored: Note) => ({
   id: stored.id,
   body: stored.body,
@@ -68,7 +61,7 @@ export function noteRoutes<Tx>(ports: NotePorts<Tx>) {
     }))
     .get(
       '/notes/events',
-      { response: { 200: noteEvents, ...guardedProblems } },
+      { response: { 200: sseSchema(noteEvent), ...guardedProblems } },
       ({ request, server }) => {
         // Bun closes a connection that is quiet for 10 s.
         server?.timeout(request, 0)

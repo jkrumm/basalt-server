@@ -86,7 +86,7 @@ app.get('/health', () => lifecycle.health.response())
 `elysia` and `@elysia/openapi` are peers at the exact versions in `basalt-server/versions.json`: one copy of Elysia a server.
 
 ```ts
-import { bearer, checkContract, parseTokens, requestSpan, sseResponse } from 'basalt-server/elysia'
+import { bearer, checkContract, parseTokens, requestSpan, sseResponse, sseSchema } from 'basalt-server/elysia'
 
 const tokens = parseTokens(value, 'API_TOKENS') // throws naming the key, never the value
 new Elysia()
@@ -97,6 +97,7 @@ new Elysia()
 - `bearer`: `name:token` pairs, tokens 32 characters or more, names unique. Deny by default in `onRequest` (never `onTransform` or `derive`), before routing: an unknown path answers 401 with `WWW-Authenticate: Bearer` and a problem document. `caller` is the token's name.
 - `requestSpan`: one server span `{METHOD} {route}` (status; Error from 500; no header, body, cookie or query); an inbound `traceparent` continues.
 - `sseResponse((signal) => generator, { signal: request.signal })` yields `{ event, data, id, retry }`, sends a comment every 15 s (`heartbeatMs`), and on abort runs the generator's `finally`. Pass `signal` to what it awaits; add `server?.timeout(request, 0)`.
+- `sseSchema(frame)` is that route's `200` schema: the titled frame union, typed as the stream so Eden reads a stream and not one frame. Its title goes in `checkContract`'s `contentTypes` as `text/event-stream`.
 - `checkContract({ app, file, title, version, auth, write })` (`auth: 'none'` for a server with no bearer guard: the document then has no `security` or `securitySchemes`; default `'bearer'`) returns what is wrong (`[]` is clean): a byte difference with the committed OpenAPI file, a route with no 2xx schema, an error answer that is no `Problem`. Call it from a test; `write: true` rewrites the file.
 
 For a handler that takes longer than Bun's default 10-second idle timeout without sending a response, set `app.listen({ port, idleTimeout: 255 })` to allow up to 255 seconds of inactivity across the listener. To extend the timeout only for one route, call `server?.timeout(request, seconds)` before the long work starts (maximum 255 seconds).

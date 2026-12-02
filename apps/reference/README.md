@@ -62,8 +62,8 @@ so a second replica would announce only its own notes.
 `test/stream.test.ts` is what a new Elysia 2 candidate has to pass before a server with such a route moves to
 it. Two things it holds that Elysia does not do alone: `server.timeout(request, 0)`, or Bun cuts a stream that
 is quiet for 10 s, and a first `ready` frame, because headers are sent with the first one. On 2.0.0-rc.5 the
-response schema of a stream describes the whole frame (one for the data alone strips it), and the schema is
-typed as the stream (`t.Unsafe`) so that Eden reads it as one.
+response schema of a stream describes the whole frame (one for the data alone strips it), and `sseSchema`
+of `basalt-server/elysia` types it as the stream so that Eden reads it as one.
 
 Boot is environment, telemetry, migration, composition, listen, schedules; a failed step prints one line and exits
 1. SIGTERM and SIGINT turn `/health` to 503, end the event streams, stop the listener, stop the scheduled job and
