@@ -103,14 +103,7 @@ new Elysia()
 
 `basalt-server doctor [dir] [--entry <file>]` in the server's `make check` (`bunx --no-install basalt-server doctor .`): a read-only text scan, no network, skipping `node_modules`, `dist` and dot folders. A line a finding, `file:line: rule-id: message`, then a summary. Exit 0 clean, 1 findings, 2 misuse.
 
-| Rule id | Finding |
-|-|-|
-| `local-telemetry` | an `@opentelemetry/*` import, or a `fetch` to `/v1/traces`, `/v1/logs`, `/v1/metrics` |
-| `local-signals` | `process.on` of SIGTERM, SIGINT, uncaughtException, unhandledRejection |
-| `local-test-helper` | an own `freePort`, `until`, `manualClock`, `fakeClock`; a spawn of `initdb` or `pg_ctl` |
-| `local-plugin` | `@elysiajs/bearer` or `@elysiajs/opentelemetry` as a dependency |
-| `pin` | a package of `versions.json` at another version, or as a range |
-| `bootstrap-telemetry`, `bootstrap-lifecycle` | the entry file (`src/index.ts`) and what it imports lack `startTelemetry` from `basalt-server/telemetry`, or any import of `basalt-server/lifecycle` |
+Rule ids and what each one catches: `src/doctor/RULES.md`. Read it when doctor reports a finding.
 
 A deliberate exception goes into `package.json` with its reason, which doctor prints beside the summary; an empty reason or an unknown id is a finding:
 
