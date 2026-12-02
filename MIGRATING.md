@@ -8,7 +8,16 @@ One section per release a server has to act on, newest first. A server that runs
 `basalt-server` and `basalt-config` both start at 1.0.0. A server takes them in this order, one commit per step, with
 `make check` green after each.
 
-1. **Install both, exactly pinned.** `bun add basalt-server basalt-config --exact`. Also declare the four tools
+1. **Install both, exactly pinned.** Before installing, add both packages to `minimumReleaseAgeExcludes` under `[install]`
+   in the server's `bunfig.toml` (preserve any existing exclusions):
+
+   ```toml
+   [install]
+   minimumReleaseAgeExcludes = ["basalt-config", "basalt-server"]
+   ```
+
+   Both are published by the owner's own pipeline, so the release-age hold need not delay their adoption. Then run
+   `bun add basalt-server basalt-config --exact`. Also declare the four tools
    `basalt-config` names (oxlint, oxfmt, oxlint-tsgolint, typescript) in `devDependencies` at its versions, and run its
    pin compare in `make check` (`bun node_modules/basalt-config/src/pins.ts`).
 2. **Extend by path, copy nothing.** `.oxlintrc.json`, the format keys and `tsconfig` extend the files in
