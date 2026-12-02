@@ -72,14 +72,14 @@ In the server's `bunfig.toml`, under `[test]`: `coverage = true`, `coverageRepor
 ```ts
 const lifecycle = createLifecycle({ version: process.env['GIT_SHA'] }) // first line of the entry file
 const env = await lifecycle.boot('environment', () => parseEnv(process.env))
-lifecycle.onDrain('listener', stopListener)
+lifecycle.onDrain('listener', () => drainListener(server))
 app.get('/health', () => lifecycle.health.response())
 ```
 
 - A failed boot step prints `boot failed at "<name>": <message>` and exits 1. SIGTERM and SIGINT run the drain steps once, in registration order, and exit 0 (1 if a step threw); an uncaught exception or unhandled rejection does the same and exits 1.
 - After 20 s (`deadlineMs`) it exits 1 naming the running step: give the supervisor 30 s.
 - `/health` answers `{ status, version, reasons }`: 200 `ok` or `degraded`, 503 `draining`. It reads memory only: probe a dependency in the background and call `lifecycle.health.setReason(key, code | null)`, with a fixed code, never an error message.
-- `server.stop(false)` closes the listener at once: wait (bounded) for requests in flight first, or probes never read the 503.
+- `drainListener(server, graceMs?)` waits (bounded) for requests in flight, then `stop(false)`: a probe still reads the 503 meanwhile.
 
 ## Elysia
 

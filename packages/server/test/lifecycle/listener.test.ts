@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test'
-import { drainListener } from '../src/listener.ts'
+import { drainListener } from '../../src/lifecycle/index.ts'
 
 /** Records each stop with the number of requests in flight at that moment. */
 function listener(pending: number) {

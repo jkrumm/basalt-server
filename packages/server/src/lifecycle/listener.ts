@@ -1,7 +1,3 @@
-/**
- * The listener's drain step. Source: software-factory, `apps/server/src/shutdown.ts`.
- */
-
 /** How long the listener stays open for the requests in flight, so a probe still reads the 503. */
 const OPEN_GRACE_MS = 5_000
 const POLL_MS = 20

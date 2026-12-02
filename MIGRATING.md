@@ -18,8 +18,8 @@ One section per release a server has to act on, newest first. A server that runs
    after the environment is parsed), migrations, composition, the listener, schedules. Delete the server's own
    `process.on` and `process.exit`, its own OpenTelemetry setup and its own signal handling.
 4. **The drain.** Register the steps with `lifecycle.onDrain(name, fn)` in drain order: event streams, the listener
-   (wait for requests in flight, then `stop`), what composition opened, and `telemetry.shutdown()` last. Give the
-   supervisor 30 s; the deadline is 20 s. `/health` answers `lifecycle.health.response()`.
+   (`drainListener(server)` from `basalt-server/lifecycle`: wait for requests in flight, then `stop`), what composition
+   opened, and `telemetry.shutdown()` last. Give the supervisor 30 s; the deadline is 20 s. `/health` answers `lifecycle.health.response()`.
 5. **Elysia parts.** Replace a local bearer guard, request span or event-stream helper with `bearer`, `requestSpan` and
    `sseResponse` from `basalt-server/elysia`, and call `checkContract` from a test against the committed OpenAPI file.
 6. **Lint preset.** Extend `basalt-server/oxlint.json`, run `oxlint --type-aware --deny-warnings`, and move Elysia
