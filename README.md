@@ -11,6 +11,26 @@ Two packages are built here:
 
 **Status:** the reference server runs, and both packages are released: `basalt-config` and `basalt-server` start at 1.0.0 on npm. A server moves onto them in the order of [MIGRATING.md](MIGRATING.md).
 
+## What the packages are for
+
+`basalt-config` is the shared base for lint, format, tsconfig and tool pins. `basalt-server` is what a Bun and Elysia server shares on top of it:
+
+- boot and drain: `lifecycle`, one health body and the drain order;
+- telemetry: the OpenTelemetry bootstrap;
+- the Elysia parts: `bearer`, the request span, the event-stream helper;
+- the test kit: port finder, clock, wait helper, Postgres starter;
+- the backend lint preset, `doctor` (checks a server against this standard) and `versions.json` (the one Elysia release every server takes).
+
+They are not:
+
+- a framework over Elysia: a server calls Elysia, the packages hold parts of it;
+- product logic: nothing one product's routes or rules decide;
+- a database layer: the test kit starts a cluster, nothing models data;
+- a job runner: the Jobs port on pg-boss stays in `apps/reference` (spike S7, `docs/spikes/s7.md`);
+- anything only one server needs. It stays there until a second server writes the same.
+
+A server that needs a change files a signal; how a lead judges it is in [AGENTS.md](AGENTS.md#judging-a-signal-from-a-server).
+
 ## Releases
 
 Each package has its own version line and its own [GitHub releases](https://github.com/jkrumm/basalt-server/releases), tagged `<package>@<version>`, with notes written alongside each change. Packages are published from CI only, with [provenance](https://docs.npmjs.com/generating-provenance-statements). How a release is cut: [docs/release.md](docs/release.md).
