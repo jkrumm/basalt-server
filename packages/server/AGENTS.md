@@ -99,6 +99,8 @@ new Elysia()
 - `sseResponse((signal) => generator, { signal: request.signal })` yields `{ event, data, id, retry }`, sends a comment every 15 s (`heartbeatMs`), and on abort runs the generator's `finally`. Pass `signal` to what it awaits; add `server?.timeout(request, 0)`.
 - `checkContract({ app, file, title, version, auth, write })` (`auth: 'none'` for a server with no bearer guard: the document then has no `security` or `securitySchemes`; default `'bearer'`) returns what is wrong (`[]` is clean): a byte difference with the committed OpenAPI file, a route with no 2xx schema, an error answer that is no `Problem`. Call it from a test; `write: true` rewrites the file.
 
+For a handler that takes longer than Bun's default 10-second idle timeout without sending a response, set `app.listen({ port, idleTimeout: 255 })` to allow up to 255 seconds of inactivity across the listener. To extend the timeout only for one route, call `server?.timeout(request, seconds)` before the long work starts (maximum 255 seconds).
+
 ## Doctor
 
 `basalt-server doctor [dir] [--entry <file>]` in the server's `make check` (`bunx --no-install basalt-server doctor .`): a read-only text scan, no network, skipping `node_modules`, `dist` and dot folders. A line a finding, `file:line: rule-id: message`, then a summary. Exit 0 clean, 1 findings, 2 misuse.
