@@ -22,11 +22,7 @@ depends on this package, about 80 MB of tools a running server never loads. A re
 | `typescript` | 7.0.2 |
 
 The pin compare fails a repo whose tool is missing, asked for in another version or as a range, or installed in another
-version, and names the tool and both versions. Add it to `make check`, run where `package.json` is:
-
-```sh
-bun node_modules/basalt-config/src/pins.ts
-```
+version, and names the tool and both versions. Add it to `make check`. The script ships in the installed package, not in this repo: run `bun node_modules/basalt-config/src/pins.ts` where `package.json` is.
 
 ## Lint
 
