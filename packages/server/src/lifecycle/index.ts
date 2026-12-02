@@ -1,8 +1,9 @@
 /**
- * `basalt-server/lifecycle`: what a server does between start and stop. It knows no listener and no database: a
- * step is a name and an async function.
+ * `basalt-server/lifecycle`: what a server does between start and stop. It knows no database: a step is a name and
+ * an async function; `drainListener` takes any server with a `stop`.
  */
 export { errorLine } from './error-line.ts'
+export { drainListener, type Listener } from './listener.ts'
 export { createHealth, type Health, type HealthReport } from './health.ts'
 export {
   createLifecycle,

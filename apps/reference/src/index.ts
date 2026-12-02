@@ -3,13 +3,12 @@
  * the drain is the event streams, the listener, what composition opened, then the telemetry flush. Signals, the
  * deadline and the exit are `basalt-server/lifecycle`'s.
  */
-import { createLifecycle, errorLine } from 'basalt-server/lifecycle'
+import { createLifecycle, drainListener, errorLine } from 'basalt-server/lifecycle'
 import { fileURLToPath } from 'node:url'
 import { createApp } from './app.ts'
 import { compose } from './compose.ts'
 import { migrateOnStart } from './db/client.ts'
 import { parseEnv } from './env.ts'
-import { drainListener } from './listener.ts'
 import { startAppTelemetry } from './telemetry.ts'
 
 const MIGRATIONS = fileURLToPath(new URL('../drizzle', import.meta.url))

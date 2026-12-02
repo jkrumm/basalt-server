@@ -1,0 +1,4 @@
+project: basalt-server
+kind: Added
+body: 'basalt-server/lifecycle exports drainListener(server, graceMs?) and its Listener type: the listener drain step (wait for requests in flight, then stop) that a server otherwise copies.'
+time: 2026-12-03T00:20:00.000000+01:00
