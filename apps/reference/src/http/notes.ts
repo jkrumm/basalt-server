@@ -71,7 +71,7 @@ export function noteRoutes<Tx>(ports: NotePorts<Tx>) {
             try {
               // The first frame says the stream is subscribed.
               yield { event: 'ready', data: {} }
-              for await (const created of subscription.notes) {
+              for await (const created of subscription.items) {
                 yield { event: 'note', data: answer(created) }
               }
             } finally {

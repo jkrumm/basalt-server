@@ -17,7 +17,7 @@ The package ships TypeScript source, for Bun. It depends on `basalt-config` at o
 | `basalt-server/telemetry` | `startTelemetry`: traces, metrics and logs over OTLP, and the OpenTelemetry API a server records its own signals with |
 | `basalt-server/lifecycle` | `createLifecycle`: boot steps, signals, the drain with a deadline, `drainListener` and the health body |
 | `basalt-server/test` | a private PostgreSQL cluster per test run, a free port, a manual clock, a recording fetch, `until` |
-| `basalt-server/elysia` | bearer guard, request span, event stream response, contract check |
+| `basalt-server/elysia` | bearer guard, request span, event stream response, in-process feed, contract check |
 | `basalt-server/oxlint.json` | the backend lint preset, on top of the `basalt-config` base |
 | `basalt-server/versions.json` | the one Elysia and `@elysia/openapi` release the package was tested with |
 

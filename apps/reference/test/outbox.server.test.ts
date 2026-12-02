@@ -1,4 +1,5 @@
 /** The outbox on a real Postgres with the real job queue, in a database of this file. */
+import { createFeed } from 'basalt-server/elysia'
 import { startTestDatabase, type TestDatabase, until } from 'basalt-server/test'
 import { afterAll, beforeAll, beforeEach, expect, test } from 'bun:test'
 import { sql } from 'drizzle-orm'
@@ -7,13 +8,13 @@ import { fileURLToPath } from 'node:url'
 import { postgresNotes } from '../src/adapters/postgres-notes.ts'
 import { postgresOutbox } from '../src/adapters/postgres-outbox.ts'
 import { DELIVERY_QUEUE } from '../src/app/delivery.ts'
-import { createNoteFeed } from '../src/app/note-feed.ts'
 import { createNote, NOTE_CREATED_MESSAGE } from '../src/app/notes.ts'
 import { compose } from '../src/compose.ts'
 import { createDb, dbTransactions, type DbClient, type DbTx } from '../src/db/client.ts'
 import { parseEnv } from '../src/env.ts'
 import { systemClock, systemIds } from '../src/ports/clock.ts'
 import type { Jobs } from '../src/ports/jobs.ts'
+import type { Note } from '../src/ports/notes.ts'
 import { migrate, testJobs } from './support/jobs.ts'
 
 const WORKER = fileURLToPath(new URL('support/delivery-worker.ts', import.meta.url))
@@ -49,7 +50,7 @@ const ports = (queue: Jobs<DbTx> = jobs) => ({
   jobs: queue,
   clock: systemClock,
   ids: systemIds,
-  feed: createNoteFeed(),
+  feed: createFeed<Note>(),
 })
 
 async function counts() {
@@ -164,9 +165,9 @@ test('compose starts the schedule only when asked and ends the streams before th
     lines.length = 0
     composed.start()
     expect(lines).toEqual([expect.stringMatching(line)])
-    const { notes } = composed.deps.notes.feed.subscribe(new AbortController().signal)
+    const { items } = composed.deps.notes.feed.subscribe(new AbortController().signal)
     for (const step of composed.beforeStop) await step.run()
-    expect(await Array.fromAsync(notes)).toEqual([])
+    expect(await Array.fromAsync(items)).toEqual([])
     for (const step of composed.release) await step.run()
   }
 }, 30_000)
