@@ -17,6 +17,8 @@ export type ContractOptions = {
   readonly write?: boolean
   readonly title: string
   readonly version: string
+  /** `'bearer'` (default) declares a bearer scheme on every route; `'none'` leaves `security` and `securitySchemes` out. */
+  readonly auth?: 'bearer' | 'none'
   /** Answers whose schema `title` is not JSON: `{ NoteEvent: 'text/event-stream' }`. `Problem` is known. */
   readonly contentTypes?: Readonly<Record<string, string>>
   /** Non-2xx answers that are no problem document, as `'GET /health 503'` (the document's path template). */
@@ -41,7 +43,7 @@ function withContentTypes(operation: Operation, types: Readonly<Record<string, s
 /** The document of `app`; the same bytes on every build. */
 export async function openApiDocument(
   app: AnyElysia,
-  options: Pick<ContractOptions, 'title' | 'version' | 'contentTypes'>,
+  options: Pick<ContractOptions, 'title' | 'version' | 'contentTypes' | 'auth'>,
 ) {
   const { toOpenAPISchema } = await import('@elysia/openapi')
   const { paths, components } = toOpenAPISchema(app)
@@ -51,9 +53,11 @@ export async function openApiDocument(
       if (isOperation(operation)) withContentTypes(operation, types)
     }
   }
+  const info = { title: options.title, version: options.version }
+  if (options.auth === 'none') return { openapi: '3.1.2', info, paths, components }
   return {
     openapi: '3.1.2',
-    info: { title: options.title, version: options.version },
+    info,
     security: [{ bearer: [] }],
     paths,
     components: {

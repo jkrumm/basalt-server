@@ -1,0 +1,4 @@
+project: basalt-server
+kind: Added
+body: "`checkContract` and `openApiDocument` take `auth: 'none'` for a server with no bearer guard: the document then declares no `security` or `securitySchemes`."
+time: 2026-12-03T00:15:00.000000+01:00
