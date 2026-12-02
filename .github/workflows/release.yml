@@ -60,12 +60,12 @@ jobs:
           bun-version-file: package.json
       - run: bun install --frozen-lockfile
       - name: version and notes
-        run: bun scripts/release-plan.ts "$PACKAGE" --sha "$SHA" --require "$VERSION" --notes-out "$RUNNER_TEMP/notes.md"
+        run: bun scripts/release-plan.ts "$PACKAGE" --sha "$SHA" --require "$VERSION" --notes-out "$RUNNER_TEMP/notes.md" --name-out "$RUNNER_TEMP/name.txt"
       - name: tag and GitHub release
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-        run: gh release create "$PACKAGE@$VERSION" --target "$SHA" --title "$PACKAGE@$VERSION" --notes-file "$RUNNER_TEMP/notes.md"
+        run: gh release create "$PACKAGE@$VERSION" --target "$SHA" --title "$(cat "$RUNNER_TEMP/name.txt")" --notes-file "$RUNNER_TEMP/notes.md"
       - name: publish from the tag
         env:
           GH_TOKEN: ${{ github.token }}
