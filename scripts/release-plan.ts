@@ -5,14 +5,14 @@
  * previews on a developer's machine and decides in the release workflow.
  *
  * usage: bun scripts/release-plan.ts <package> [--sha <commit>] [--json]
- *        bun scripts/release-plan.ts <package> --sha <commit> --require <version> --notes-out <file>
+ *        bun scripts/release-plan.ts <package> --sha <commit> --require <version> --notes-out <file> [--name-out <file>]
  * The second form exits 1 unless exactly that version is due and may be released.
  */
 import { writeFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { parseArgs } from 'node:util'
 import { git, lines } from './git.ts'
-import { pending, renderNotes } from './release-notes.ts'
+import { pending, releaseName, renderNotes } from './release-notes.ts'
 
 export type Bump = 'first' | 'major' | 'minor' | 'patch'
 
@@ -159,6 +159,7 @@ export function main(argv: string[], repo: string): number {
       json: { type: 'boolean' },
       require: { type: 'string' },
       'notes-out': { type: 'string' },
+      'name-out': { type: 'string' },
     },
   })
   const [name] = positionals
@@ -176,6 +177,8 @@ export function main(argv: string[], repo: string): number {
     return 1
   }
   if (values['notes-out'] !== undefined) writeFileSync(values['notes-out'], result.notes)
+  if (values['name-out'] !== undefined)
+    writeFileSync(values['name-out'], `${releaseName(result.notes)}\n`)
   return 0
 }
 

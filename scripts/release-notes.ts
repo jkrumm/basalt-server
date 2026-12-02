@@ -4,6 +4,8 @@
  * holds only those. The tree is not changed and no fragment is consumed.
  *
  * Fragments are `.changes/unreleased/*.yaml` with a `project`; a package's lead is `<package>.lead.md` there.
+ * A lead may open with `# <title>`: it names the release, so it goes onto the version heading instead of into
+ * the lead text, and `releaseName` reads it back for the GitHub release.
  */
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -50,6 +52,19 @@ export function pending(repo: string, name: string, sha: string, since: string |
   }
 }
 
+/** A lead's optional `# <title>` first line, kept apart from the text changie prints under the heading. */
+function splitLead(lead: string): { title: string | null; text: string } {
+  const titled = /^# (.+)\r?\n?/.exec(lead)
+  if (titled === null) return { title: null, text: lead.trim() }
+  return { title: titled[1]?.trim() ?? null, text: lead.slice(titled[0].length).trim() }
+}
+
+/** The first line, the version heading, with the release's title after the day. */
+function withTitle(notes: string, title: string): string {
+  const [heading = '', ...rest] = notes.split('\n')
+  return [`${heading.trimEnd()} — ${title}`, ...rest].join('\n')
+}
+
 /** The release text: changie's batch of exactly these fragments, under the version heading. */
 export function renderNotes(
   repo: string,
@@ -61,10 +76,18 @@ export function renderNotes(
   const scratch = mkdtempSync(join(tmpdir(), 'release-notes-'))
   try {
     mkdirSync(join(scratch, UNRELEASED), { recursive: true })
-    for (const path of ['.changie.yaml', ...fragments, ...(lead === null ? [] : [lead])]) {
+    for (const path of ['.changie.yaml', ...fragments]) {
       writeFileSync(join(scratch, path), git(repo, ['show', `${sha}:${path}`]))
     }
-    const header = lead === null ? [] : ['--header-path', lead.slice(UNRELEASED.length + 1)]
+    // changie resolves --header-path inside the unreleased directory; the title line must not reach it.
+    const header: string[] = []
+    let title: string | null = null
+    if (lead !== null) {
+      const split = splitLead(git(repo, ['show', `${sha}:${lead}`]))
+      title = split.title
+      writeFileSync(join(scratch, lead), split.text === '' ? '' : `${split.text}\n`)
+      if (split.text !== '') header.push('--header-path', lead.slice(UNRELEASED.length + 1))
+    }
     const env = { ...process.env }
     delete env['CHANGIE_CONFIG_PATH']
     const done = Bun.spawnSync(
@@ -75,11 +98,21 @@ export function renderNotes(
       throw new Error(`changie batch ${version} failed: ${done.stderr.toString().trim()}`)
     }
     // changie leaves two blank lines under a lead that ends in a newline.
-    return `${done.stdout
+    const notes = done.stdout
       .toString()
       .replace(/\n{3,}/g, '\n\n')
-      .trim()}\n`
+      .trim()
+    return `${title === null ? notes : withTitle(notes, title)}\n`
   } finally {
     rmSync(scratch, { recursive: true, force: true })
   }
+}
+
+/** The release's name: the version heading's version and title as `v<version> — <title>`, or the bare version. */
+export function releaseName(notes: string): string {
+  const heading = notes.split('\n', 1)[0] ?? ''
+  const match = /^## (\S+) - \d{4}-\d{2}-\d{2}(?: — (.+))?$/.exec(heading)
+  if (match === null) throw new Error(`no version heading to name the release by: ${heading}`)
+  const [, version = '', title] = match
+  return title === undefined ? `v${version}` : `v${version} — ${title}`
 }

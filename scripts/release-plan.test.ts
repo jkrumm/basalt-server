@@ -8,6 +8,7 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { git } from './git.ts'
 import { levelOf, main, nextVersion, plan, report, type Plan } from './release-plan.ts'
+import { releaseName } from './release-notes.ts'
 
 // Each case runs git and changie, which takes seconds on a loaded host.
 const TIMEOUT_MS = 60_000
@@ -101,12 +102,49 @@ describe('plan', () => {
       expect(result.notes).toMatch(
         /^## 1\.0\.0 - \d{4}-\d{2}-\d{2}\nWhat the package is for\.\n\n### Added\n/,
       )
+      expect(releaseName(result.notes)).toBe('v1.0.0')
       expect(result.notes).toContain('* The first sentence.')
       expect(result.notes).not.toContain('Another package.')
       expect(report(result)).toContain(
         'previous: no tag yet\nnext:     1.0.0\nbump:     first release',
       )
       expect(git(repo, ['status', '--porcelain'])).toBe('')
+    },
+    TIMEOUT_MS,
+  )
+
+  test(
+    'a titled lead names the heading and the release, and stays out of the body',
+    async () => {
+      const repo = await newRepo()
+      await commit(repo, 'feat: first words', {
+        'packages/basalt-config/index.ts': '1',
+        ...fragment('one', 'The first sentence.'),
+        [LEAD]: '# A Title\n\nWhat the package is for.\n',
+      })
+      const result = due(plan(repo, 'basalt-config'))
+      expect(result.notes).toMatch(
+        /^## 1\.0\.0 - \d{4}-\d{2}-\d{2} — A Title\nWhat the package is for\.\n\n### Added\n/,
+      )
+      expect(result.notes).not.toContain('# A Title')
+      expect(releaseName(result.notes)).toBe('v1.0.0 — A Title')
+    },
+    TIMEOUT_MS,
+  )
+
+  test(
+    'a lead that is only a title adds no lead text',
+    async () => {
+      const repo = await newRepo()
+      await commit(repo, 'feat: first words', {
+        'packages/basalt-config/index.ts': '1',
+        ...fragment('one', 'The first sentence.'),
+        [LEAD]: '# A Title\n',
+      })
+      const result = due(plan(repo, 'basalt-config'))
+      expect(result.notes).toMatch(/^## 1\.0\.0 - \d{4}-\d{2}-\d{2} — A Title\n\n### Added\n/)
+      expect(result.notes).not.toContain('# A Title')
+      expect(releaseName(result.notes)).toBe('v1.0.0 — A Title')
     },
     TIMEOUT_MS,
   )
@@ -139,6 +177,7 @@ describe('plan', () => {
       expect(patch.notes).toContain('A fixed thing.')
       expect(patch.notes).not.toContain('Released already.')
       expect(patch.notes).not.toContain('The old lead.')
+      expect(releaseName(patch.notes)).toBe('v1.0.1')
 
       await commit(repo, 'feat: more', { 'packages/basalt-config/index.ts': '3' })
       expect(due(plan(repo, 'basalt-config'))).toMatchObject({
@@ -208,14 +247,26 @@ describe('the command', () => {
         [LEAD]: 'A lead.\n',
       })
       const out = join(root, 'notes.md')
+      const nameOut = join(root, 'name.txt')
       const log = spyOn(console, 'log').mockImplementation(() => {})
       const error = spyOn(console, 'error').mockImplementation(() => {})
       try {
-        const args = ['basalt-config', '--sha', 'HEAD', '--notes-out', out, '--require']
+        const args = [
+          'basalt-config',
+          '--sha',
+          'HEAD',
+          '--notes-out',
+          out,
+          '--name-out',
+          nameOut,
+          '--require',
+        ]
         expect(main([...args, '1.0.1'], repo)).toBe(1)
         expect(await Bun.file(out).exists()).toBe(false)
+        expect(await Bun.file(nameOut).exists()).toBe(false)
         expect(main([...args, '1.0.0'], repo)).toBe(0)
         expect(await Bun.file(out).text()).toContain('* A sentence.')
+        expect((await Bun.file(nameOut).text()).trim()).toBe('v1.0.0')
         expect(main(['basalt-config', '--json'], repo)).toBe(0)
         expect(JSON.parse(String(log.mock.calls.at(-1)?.[0]))).toMatchObject({ version: '1.0.0' })
         expect(main(['basalt-config'], repo)).toBe(0)

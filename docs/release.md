@@ -35,6 +35,10 @@ The notes are the package's changie fragments and its lead `.changes/unreleased/
 `CHANGELOG.md`: the GitHub releases are the changelog. A first, minor or major release needs a lead, a patch takes
 none, and no release goes out without a fragment.
 
+A lead may open with `# <title>`, a few words a user would repeat. That line is kept out of the lead text and added
+to the version heading (`## 1.2.0 - 2026-12-02 — <title>`), and the GitHub release is named `v<version> — <title>`.
+A lead without one, and a release without a lead, keep the bare heading and the name `v<version>`.
+
 ## Publishing
 
 `release.yml` runs on master, computes the version again, requires it to be the one you typed, tags the commit,
