@@ -84,12 +84,12 @@ test('a request that never ends is forced closed before later drain steps run', 
 test.each([true, false])('node:http drains an active response (finishes: %s)', async (finishes) => {
   const entered = Promise.withResolvers<() => void>()
   const server = createServer((_, response) => entered.resolve(() => response.end('done')))
-  await new Promise<void>((resolve) => server.listen(0, 'localhost', resolve))
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
   const address = server.address()
   if (!address || typeof address === 'string') throw new Error('no HTTP port')
   try {
     const result = Promise.withResolvers<string | undefined>()
-    const request = get({ host: 'localhost', port: address.port, agent: false }, (response) => {
+    const request = get({ host: '127.0.0.1', port: address.port, agent: false }, (response) => {
       let body = ''
       response.setEncoding('utf8')
       response.on('data', (chunk: string) => (body += chunk))
