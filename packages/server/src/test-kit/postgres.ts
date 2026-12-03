@@ -19,6 +19,10 @@ export type TestCluster = {
   readonly dir: string
   /** stops the server and removes the directory */
   stop(): Promise<void>
+  /** stops the server and keeps its directory and data, for a test of an outage; `resume` starts it again */
+  halt(): Promise<void>
+  /** starts a halted server again on the same port, with its data; throws if it does not start */
+  resume(): Promise<void>
 }
 
 export type TestDatabase = {
@@ -195,6 +199,10 @@ async function sweep(bin: string): Promise<void> {
   }
 }
 
+/** The options of `pg_ctl start`: the port, then the settings. */
+const serverOptions = (port: number, settings: string[]) =>
+  [`-p ${port}`, ...settings.map((setting) => `-c ${setting}`)].join(' ')
+
 /** Starts the server on a free port; only a taken port is tried again. */
 async function startServer(
   bin: string,
@@ -205,9 +213,8 @@ async function startServer(
   const log = join(dir, 'postgres.log')
   for (let attempt = 1; ; attempt++) {
     const port = await pickPort()
-    const options = [`-p ${port}`, ...settings.map((setting) => `-c ${setting}`)].join(' ')
     const data = ['-D', join(dir, 'data'), '-l', log]
-    const start = ['-o', options, '-w', '-t', '60', 'start']
+    const start = ['-o', serverOptions(port, settings), '-w', '-t', '60', 'start']
     const started = await run([join(bin, 'pg_ctl'), ...data, ...start])
     if (started.ok) return port
     // A `start` that timed out leaves its server running.
@@ -218,6 +225,36 @@ async function startServer(
     }
     // The next attempt is judged by its own log.
     await rm(log, { force: true })
+  }
+}
+
+/** The handle of a started cluster: `halt` and `resume` keep its directory, its data and its port. */
+function clusterOf(bin: string, dir: string, port: number, settings: string[]): TestCluster {
+  const data = join(dir, 'data')
+  return {
+    url: urlOf(port, SUPERUSER, SUPERUSER),
+    dir,
+    stop: () => removeCluster(bin, dir),
+    halt: async () => {
+      const halted = await run([join(bin, 'pg_ctl'), '-D', data, '-m', 'fast', '-w', 'stop'])
+      if (!halted.ok) throw new Error(`postgres did not stop: ${halted.output}`)
+    },
+    resume: async () => {
+      const started = await run([
+        join(bin, 'pg_ctl'),
+        '-D',
+        data,
+        '-l',
+        join(dir, 'postgres.log'),
+        '-o',
+        serverOptions(port, settings),
+        '-w',
+        '-t',
+        '60',
+        'start',
+      ])
+      if (!started.ok) throw new Error(`postgres did not start again: ${started.output}`)
+    },
   }
 }
 
@@ -256,14 +293,13 @@ export async function launchCluster(
   const bin = await findBinDir(binDir)
   await sweep(bin)
   const dir = await mkdtemp(join(ROOT, `${PREFIX}${owner}-`))
-  const stop = () => removeCluster(bin, dir)
   try {
     // Before the start, so that a run killed during it leaves nothing either.
     if (watched) await watch(bin, owner, dir)
     const port = await initAndStart({ bin, dir, pickPort })
-    return { url: urlOf(port, SUPERUSER, SUPERUSER), dir, stop }
+    return clusterOf(bin, dir, port, SETTINGS)
   } catch (error) {
-    await stop()
+    await removeCluster(bin, dir)
     throw error
   }
 }

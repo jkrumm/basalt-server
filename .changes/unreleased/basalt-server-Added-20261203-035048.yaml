@@ -1,0 +1,4 @@
+project: basalt-server
+kind: Added
+body: 'TestCluster gains halt() and resume(): halt stops the server and keeps the directory and its data, resume starts it again on the same port.'
+time: 2026-12-03T03:50:48.514598+01:00
