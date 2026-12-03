@@ -165,6 +165,18 @@ test('without an endpoint nothing is registered and shutdown resolves', async ()
   await started.shutdown()
 })
 
+test('without an endpoint a prod resource without a commit sha still starts', async () => {
+  const started = start({ endpoint: undefined, appEnv: 'prod', gitSha: 'local' })
+  expect(trace.getTracer('test').startSpan('work').isRecording()).toBe(false)
+  await started.shutdown()
+})
+
+test('with an endpoint a prod resource without a commit sha throws naming GIT_SHA', () => {
+  expect(() => start({ endpoint: 'http://127.0.0.1:1', appEnv: 'prod', gitSha: 'local' })).toThrow(
+    'GIT_SHA',
+  )
+})
+
 test('without an endpoint nothing is sent and the process exits without shutdown', async () => {
   const { seen, endpoint } = receiver(() => new Response())
   const child = Bun.spawn(
