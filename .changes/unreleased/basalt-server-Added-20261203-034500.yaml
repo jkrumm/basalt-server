@@ -1,0 +1,4 @@
+project: basalt-server
+kind: Added
+body: "`basalt-server/telemetry` takes `metricLabels`, the attribute keys each instrument keeps: an attribute a metric does not list is dropped before export."
+time: 2026-12-03T03:45:00.000000+01:00

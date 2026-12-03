@@ -96,6 +96,28 @@ test("a server's own span, metric and log leave through what the package exports
   expect(sent).not.toContain('server.too_early')
 })
 
+test('metricLabels exports only the listed attributes of its instrument', async () => {
+  const bodies: string[] = []
+  const server = Bun.serve({
+    port: 0,
+    hostname: '127.0.0.1',
+    async fetch(request) {
+      bodies.push(await request.text())
+      return new Response()
+    },
+  })
+  servers.push(server)
+  const started = start({ endpoint: server.url.href, metricLabels: { 'a.count': ['build'] } })
+  const counter = metrics.getMeter('test').createCounter('a.count')
+  counter.add(1, { build: '1', room: 'x' })
+  counter.add(1, { room: 'y' })
+  await started.shutdown()
+  const sent = bodies.join()
+  expect(sent).toContain('a.count')
+  expect(sent).toContain('build')
+  expect(sent).not.toContain('room')
+})
+
 test('a refused export writes one line a signal to stderr and quotes nothing', async () => {
   using stderr = spyOn(console, 'error').mockImplementation(() => {})
   const { endpoint } = receiver(() => new Response('bad key example', { status: 401 }))
