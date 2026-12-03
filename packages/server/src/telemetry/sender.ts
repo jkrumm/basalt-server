@@ -7,7 +7,9 @@ export type OtlpSenderOptions = {
 }
 
 export type OtlpSendResult =
-  | { outcome: 'accepted' | 'disabled' | 'busy' | 'timeout' | 'unreachable' }
+  | { outcome: 'accepted' | 'disabled' | 'busy' }
+  /** `error` is the caught fetch error's message, so a caller can log the cause. */
+  | { outcome: 'timeout' | 'unreachable'; error: string }
   | { outcome: 'refused'; status: number }
 
 type OtlpBatch = {
@@ -51,8 +53,11 @@ export function createOtlpSender(options: OtlpSenderOptions) {
         return response.ok
           ? { outcome: 'accepted' }
           : { outcome: 'refused', status: response.status }
-      } catch {
-        return { outcome: signal.aborted ? 'timeout' : 'unreachable' }
+      } catch (error) {
+        return {
+          outcome: signal.aborted ? 'timeout' : 'unreachable',
+          error: error instanceof Error ? error.message : String(error),
+        }
       } finally {
         inFlight--
       }

@@ -1,0 +1,4 @@
+project: basalt-server
+kind: Changed
+body: 'createOtlpSender''s timeout and unreachable results now carry error, the fetch error''s message, so a caller can log the cause. The outcome union is unchanged.'
+time: 2026-12-04T09:00:00.000000+01:00
