@@ -1,0 +1,4 @@
+project: basalt-server
+kind: Added
+body: Replay encoded OTLP records with createOtlpSender, which preserves the original payload and reports the outcome of each bounded send.
+time: 2026-12-03T13:00:00.000000+01:00
