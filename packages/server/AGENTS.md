@@ -12,6 +12,7 @@ await telemetry.shutdown() // the drain's last step; never rejects
 ```
 
 - Call it once, right after parsing the environment; a refused option throws one line naming the key. `namespace` is the product; `appEnv` is `APP_ENV` (`'prod'` or `'dev'`, not `NODE_ENV`) and prod requires `gitSha`; `endpoint` is the OTLP base URL without `/v1/...`, and unset builds nothing.
+- `metricLabels: { 'a.count': ['build'] }` keeps only the listed attribute keys of that instrument on export: a stray label cannot reach a series. Spans and logs are not filtered.
 - The SDK versions are this package's own: add no `@opentelemetry/sdk-*` or exporter beside it.
 
 ### A server's own span, metric or log

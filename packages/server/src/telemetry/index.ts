@@ -10,7 +10,11 @@ import { OTLPLogExporter } from '@opentelemetry/exporter-logs-otlp-proto'
 import { OTLPMetricExporter } from '@opentelemetry/exporter-metrics-otlp-proto'
 import { OTLPTraceExporter } from '@opentelemetry/exporter-trace-otlp-proto'
 import { BatchLogRecordProcessor, LoggerProvider } from '@opentelemetry/sdk-logs'
-import { MeterProvider, PeriodicExportingMetricReader } from '@opentelemetry/sdk-metrics'
+import {
+  createAllowListAttributesProcessor,
+  MeterProvider,
+  PeriodicExportingMetricReader,
+} from '@opentelemetry/sdk-metrics'
 import { BatchSpanProcessor, TracerProvider } from '@opentelemetry/sdk-trace'
 import { reportExports } from './export-report.ts'
 import { telemetryResource, type ResourceOptions } from './resource.ts'
@@ -51,6 +55,8 @@ export type TelemetryOptions = ResourceOptions & {
   readonly headers?: Readonly<Record<string, string>> | undefined
   /** How often metrics are collected and sent. Default one minute. */
   readonly metricIntervalMs?: number | undefined
+  /** The attribute keys each instrument keeps, by instrument name: any other attribute of it is dropped before export. */
+  readonly metricLabels?: Readonly<Record<string, readonly string[]>> | undefined
 }
 
 export type Telemetry = {
@@ -61,7 +67,12 @@ export type Telemetry = {
 /** Call once, before the code that emits. Throws on a resource the telemetry contract refuses. */
 export function startTelemetry(options: TelemetryOptions): Telemetry {
   const resource = telemetryResource(options)
-  const { endpoint, headers = {}, metricIntervalMs = METRIC_INTERVAL_MS } = options
+  const {
+    endpoint,
+    headers = {},
+    metricIntervalMs = METRIC_INTERVAL_MS,
+    metricLabels = {},
+  } = options
   if (!endpoint) return { shutdown: () => Promise.resolve() }
 
   const target = (path: string) => ({
@@ -86,6 +97,10 @@ export function startTelemetry(options: TelemetryOptions): Telemetry {
   })
   const meterProvider = new MeterProvider({
     resource,
+    views: Object.entries(metricLabels).map(([instrumentName, keys]) => ({
+      instrumentName,
+      attributesProcessors: [createAllowListAttributesProcessor([...keys])],
+    })),
     readers: [
       new PeriodicExportingMetricReader({
         exporter: reportExports('metrics', new OTLPMetricExporter(target('metrics'))),
