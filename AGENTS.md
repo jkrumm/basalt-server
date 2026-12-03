@@ -60,6 +60,7 @@ It is a dev-host command: no part of `make check` or CI, and a gate that needs a
 - A new subpath goes into `exports` and must be covered by `files`; the pack test fails otherwise, and refuses a `*` pattern.
 - The compiler flags live in `packages/basalt-config/tsconfig.base.json`; the root `tsconfig.base.json` extends it with this repo's
   `lib` and `types`, and the root `tsconfig.json` extends that: a new source folder goes into its `include`.
+  A server compiles the shipped source under its own flags: `tsconfig.es2022.json` and `tsconfig.strict.json` check `packages/server/src`.
 - The coverage floor in `bunfig.toml` is per file and only rises; `packages/server/src/test-kit/COVERAGE.md` says how it is measured.
 - `.github/workflows/check.yml` is the reusable workflow other repos call, and `ci` is its own caller, with the full history the fragment gate needs.
 

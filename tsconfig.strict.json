@@ -1,0 +1,10 @@
+// A server compiles basalt-server's shipped source under its own flags: it has to typecheck with the two that
+// basalt-config leaves to each repo turned on. tsconfig.json covers both turned off.
+{
+  "extends": "./tsconfig.es2022.json",
+  "compilerOptions": {
+    "exactOptionalPropertyTypes": true,
+    "noPropertyAccessFromIndexSignature": true
+  },
+  "include": ["packages/server/src"]
+}
