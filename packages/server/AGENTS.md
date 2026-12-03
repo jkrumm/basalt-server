@@ -83,10 +83,12 @@ lifecycle.onDrain('listener', () => drainListener(server))
 app.get('/health', () => lifecycle.health.response())
 ```
 
-- A failed boot step prints `boot failed at "<name>": <message>` and exits 1. SIGTERM and SIGINT run the drain steps once, in registration order, and exit 0 (1 if a step threw); an uncaught exception or unhandled rejection does the same and exits 1.
+- A failed boot step prints `boot failed at "<name>": <message>`, drains registered steps, and exits 1. Register telemetry as soon as it starts with `{ last: true }` to flush after ordinary steps even on a failed boot. Each group runs in registration order.
+- SIGTERM and SIGINT exit 0 after draining (1 if a step failed). An uncaught exception or unhandled rejection drains and exits 1; a custom `console.error(line, cause)` receives the original crash value. Use `lifecycle.stop(reason, exitCode?)` instead of signaling yourself. An explicit exit code overrides failed steps, not a crash, failed boot, or the overall deadline.
+- `onDrain(name, run, { timeoutMs })` logs a named timeout and continues to the next step. It does not cancel the underlying work; use it only where later steps can safely run if the timed-out work is still pending.
 - After 20 s (`deadlineMs`) it exits 1 naming the running step: give the supervisor 30 s.
 - `/health` answers `{ status, version, reasons }`: 200 `ok` or `degraded`, 503 `draining`. It reads memory only: probe a dependency in the background and call `lifecycle.health.setReason(key, code | null)`, with a fixed code, never an error message.
-- `drainListener(server, graceMs?)` waits (bounded) for requests in flight, then `stop(false)`: a probe still reads 503 meanwhile.
+- `drainListener(server, graceMs?, boundMs?)` gives Bun up to `graceMs` (default 5 s) with admission still open, then waits up to `boundMs` (default 5 s) before forcing active connections closed. A Node HTTP server stops accepting immediately and uses only `boundMs`. Leave room in the overall deadline for later steps.
 
 ### A WebSocket server
 
@@ -106,7 +108,7 @@ lifecycle.onDrain('listener', async () => {
 
 - Close code `DRAIN_CLOSE_CODE` (4002) means "server draining, reconnect elsewhere": a client reconnects after a uniform random 0 to 2 s delay, so a restart does not meet one reconnect wave. Write down any other code your protocol uses beside it.
 - Write and release a socket's state (a room) in the step before `sockets`, or in your `close` handler: `drainSockets` only closes and waits, and the handler's deletion from the set is what ends the wait.
-- Never await `server.stop()` unbounded: before Bun 1.4.4 its promise did not resolve after server-side closes (Bun #36223). `drainListener` does not await it; the drain deadline ends the rest.
+- Never await `server.stop()` unbounded: before Bun 1.4.4 its promise did not resolve after server-side closes (Bun #36223). `drainListener` bounds that wait independently of the drain deadline.
 
 ## Elysia
 

@@ -1,0 +1,4 @@
+project: basalt-server
+kind: Added
+body: Drain on boot failure or an explicit stop, report named step timeouts and original crash causes, and bound listener shutdown for Bun and Node HTTP.
+time: 2026-12-03T14:00:00+01:00

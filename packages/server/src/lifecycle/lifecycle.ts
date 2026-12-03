@@ -28,21 +28,23 @@ export type LifecycleOptions = {
     after(ms: number, task: () => void): () => void
   }
   /** `log` takes what happened, `error` what failed; default `console` */
-  readonly console?: { log(line: string): void; error(line: string): void }
+  readonly console?: { log(line: string): void; error(line: string, cause?: unknown): void }
 }
 
 export type Lifecycle = {
   readonly health: Health
   /**
    * Runs one boot step and returns its result. A step that throws prints `boot failed at "<name>": <message>`
-   * and exits 1. Once a drain has begun no step starts, and the promise never settles.
+   * and drains before exiting 1. Once a drain has begun no boot step starts, and the promise never settles.
    */
   boot<T>(name: string, run: () => T | Promise<T>): Promise<T>
-  /** Adds a drain step. Steps run in the order they were added, each after the one before has ended. */
-  onDrain(name: string, run: () => unknown): void
+  /** Starts the drain once. An explicit code overrides step failures, but not crashes or the overall deadline. */
+  stop(reason: string, exitCode?: number): Promise<void>
+  /** Steps run in registration order, with `last` steps after ordinary ones. A timeout does not cancel work. */
+  onDrain(name: string, run: () => unknown, options?: { timeoutMs?: number; last?: boolean }): void
 }
 
-type Step = { readonly name: string; run(): unknown }
+type Step = { readonly name: string; readonly timeoutMs: number | undefined; run(): unknown }
 
 const realTimers: NonNullable<LifecycleOptions['timers']> = {
   after(ms, task) {
@@ -63,8 +65,14 @@ export function createLifecycle(options: LifecycleOptions): Lifecycle {
   } = options
   const health = createHealth(options.version)
   const steps: Step[] = []
+  const finalSteps: Step[] = []
+  function* drainSteps() {
+    yield* steps
+    yield* finalSteps
+  }
   let draining = false
   let failed = false
+  let stepFailed = false
   let ended = false
 
   const end = (code: number) => {
@@ -73,7 +81,7 @@ export function createLifecycle(options: LifecycleOptions): Lifecycle {
     exit(code)
   }
 
-  const drain = async (cause: string) => {
+  const drain = async (cause: string, exitCode?: number) => {
     if (draining) return
     draining = true
     health.drain()
@@ -85,22 +93,34 @@ export function createLifecycle(options: LifecycleOptions): Lifecycle {
       out.error(`drain: stuck in step "${current}" after ${deadlineMs} ms`)
       end(1)
     })
-    // The array is read as it grows, so a step added while another runs is drained too. The exit does not wait for a
-    // boot step in flight: with no step left to run, that step is cut off.
-    for (const step of steps) {
+    // Each queue is read as it grows. The exit does not wait for a boot step in flight.
+    for (const step of drainSteps()) {
       if (ended) return
       current = step.name
+      let cancelStep: (() => void) | undefined
       try {
-        await step.run()
+        const work = step.run()
+        if (step.timeoutMs === undefined) await work
+        else {
+          const ms = step.timeoutMs
+          await Promise.race([
+            work,
+            new Promise<never>((_, reject) => {
+              cancelStep = timers.after(ms, () => reject(new Error(`timed out after ${ms} ms`)))
+            }),
+          ])
+        }
       } catch (error) {
-        failed = true
+        stepFailed = true
         out.error(`drain: step "${step.name}" failed: ${errorLine(error)}`)
+      } finally {
+        cancelStep?.()
       }
     }
     if (ended) return
     cancel()
     out.log(`drained in ${Math.round(clock.now() - began)} ms`)
-    end(failed ? 1 : 0)
+    end(failed ? 1 : (exitCode ?? (stepFailed ? 1 : 0)))
   }
 
   for (const signal of ['SIGTERM', 'SIGINT'] as const) {
@@ -110,13 +130,16 @@ export function createLifecycle(options: LifecycleOptions): Lifecycle {
   for (const crash of ['uncaughtException', 'unhandledRejection'] as const) {
     events.on(crash, (cause) => {
       failed = true
-      out.error(`${crash}: ${errorLine(cause)}`)
+      const line = `${crash}: ${errorLine(cause)}`
+      if (options.console) out.error(line, cause)
+      else out.error(line)
       void drain(crash)
     })
   }
 
   return {
     health,
+    stop: drain,
     async boot(name, run) {
       if (draining) return new Promise<never>(() => {})
       try {
@@ -124,13 +147,13 @@ export function createLifecycle(options: LifecycleOptions): Lifecycle {
       } catch (error) {
         failed = true
         out.error(`boot failed at "${name}": ${errorLine(error)}`)
-        // A drain already running ends the process itself, with 1.
-        if (!draining) end(1)
+        void drain('boot failure')
         return new Promise<never>(() => {})
       }
     },
-    onDrain(name, run) {
-      steps.push({ name, run })
+    onDrain(name, run, options) {
+      const queue = options?.last ? finalSteps : steps
+      queue.push({ name, run, timeoutMs: options?.timeoutMs })
     },
   }
 }
