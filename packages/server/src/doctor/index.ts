@@ -4,12 +4,14 @@
  * network call and starts no process.
  */
 import { readdir } from 'node:fs/promises'
-import { dirname, join, relative, resolve } from 'node:path'
+import { dirname, join, normalize, relative, resolve } from 'node:path'
 
 export type Finding = { file: string; line: number; rule: string; message: string }
+/** An exception of package.json: the whole rule, or with `paths` only the files and directories it names. */
+export type Allowed = { rule: string; reason: string; paths?: string[] }
 export type Report = {
   findings: Finding[]
-  allowed: Array<[rule: string, reason: string]>
+  allowed: Allowed[]
   scanned: number
 }
 
@@ -101,6 +103,18 @@ function parse(text: string): unknown {
   } catch {
     return undefined
   }
+}
+
+/** `file` is `path` or lies under it, both relative to the checked directory. */
+const covers = (path: string, file: string) => file === path || file.startsWith(`${path}/`)
+
+/** The paths of an allow entry in the form findings name a file, undefined when it is no list of them. */
+function allowPaths(value: unknown): string[] | undefined {
+  if (!Array.isArray(value) || value.length === 0) return undefined
+  const paths = value.filter((path): path is string => typeof path === 'string' && path !== '')
+  return paths.length === value.length
+    ? paths.map((path) => normalize(path).replace(/\/$/, ''))
+    : undefined
 }
 
 /**
@@ -243,17 +257,37 @@ async function diagnose(dir: string, entry = ENTRY): Promise<Report> {
       'bootstrap-lifecycle',
     ),
   )
-  for (const [rule, reason] of Object.entries(
+  const named = ['package.json', ...[...files.keys()].map((path) => relative(root, path))]
+  for (const [rule, value] of Object.entries(
     record(record(record(manifest['basaltServer'])['doctor'])['allow']),
   )) {
     const line = manifestLine('allow', rule)
-    if (!rules.has(rule))
-      add('package.json', line, 'allow', `"${rule}" is no rule id: ${[...rules].join(', ')}`)
+    const refuse = (message: string) => add('package.json', line, 'allow', message)
+    const scoped = typeof value === 'object' && value !== null
+    const reason = scoped ? record(value)['reason'] : value
+    const paths = scoped ? allowPaths(record(value)['paths']) : undefined
+    if (!rules.has(rule)) refuse(`"${rule}" is no rule id: ${[...rules].join(', ')}`)
     else if (typeof reason !== 'string' || reason.trim() === '')
-      add('package.json', line, 'allow', `"${rule}" needs a reason: say why the server keeps it`)
-    else allowed.push([rule, reason])
+      refuse(`"${rule}" needs a reason: say why the server keeps it`)
+    else if (scoped && paths === undefined)
+      refuse(
+        `"${rule}" needs paths: a list of files and directories, or only the reason as a string`,
+      )
+    else {
+      for (const path of paths ?? []) {
+        if (!named.some((file) => covers(path, file)))
+          refuse(`"${rule}" allows "${path}", which holds no scanned file`)
+      }
+      allowed.push({ rule, reason, ...(paths && { paths }) })
+    }
   }
-  const kept = findings.filter((finding) => !allowed.some(([rule]) => rule === finding.rule))
+  const kept = findings.filter(
+    (finding) =>
+      !allowed.some(
+        ({ rule, paths }) =>
+          rule === finding.rule && (paths?.some((path) => covers(path, finding.file)) ?? true),
+      ),
+  )
   kept.sort(
     (a, b) => a.file.localeCompare(b.file) || a.line - b.line || a.rule.localeCompare(b.rule),
   )
@@ -272,7 +306,10 @@ function render({ findings, allowed, scanned }: Report): string[] {
       (finding) => `${finding.file}:${finding.line}: ${finding.rule}: ${finding.message}`,
     ),
     summary,
-    ...allowed.map(([rule, reason]) => `  allowed ${rule}: ${reason}`),
+    ...allowed.map(
+      ({ rule, reason, paths }) =>
+        `  allowed ${rule}${paths ? ` in ${paths.join(', ')}` : ''}: ${reason}`,
+    ),
   ]
 }
 

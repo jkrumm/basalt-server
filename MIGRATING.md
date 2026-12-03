@@ -57,7 +57,7 @@ This file describes the newest source, which can be ahead of the release you ins
    needs the PostgreSQL 16+ server binaries on the host. With `basalt-server` 1.4.0 or earlier, `tsc` also needs
    `ES2023` in `lib` here (`test-kit/postgres.ts` calls `toSorted`).
 8. **Doctor in `make check`.** `bunx --no-install basalt-server doctor .` (in a workspace, see below). A deliberate exception goes into
-   `package.json` under `basaltServer.doctor.allow` with its reason.
+   `package.json` under `basaltServer.doctor.allow` with its reason, and with `paths` when only some files need it (`packages/server/AGENTS.md`, "Doctor").
 9. **Coverage floor.** In `bunfig.toml` under `[test]` (in a workspace, see below): `coverage = true`, `coverageReporter = ["text", "lcov"]`,
    `coverageSkipTestFiles = true` and a per-file `coverageThreshold` of `lines` and `functions`. A threshold is a fraction
    of 1, not a percent: `0.9` is 90 %, while the text report prints percents. The first floor is each column's lowest file
