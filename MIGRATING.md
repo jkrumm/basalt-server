@@ -32,7 +32,7 @@ One section per release a server has to act on, newest first. A server that runs
    environment when it is imported (`export const env = parseEnv()`) loads with a dynamic `import()` inside the boot step
    that needs it, so it reads the environment only after the environment step has parsed it.
 4. **The drain.** Register the steps with `lifecycle.onDrain(name, fn)` in drain order: event streams, the listener
-   (`drainListener(server)` from `basalt-server/lifecycle`: wait for requests in flight, then `stop`), what composition
+   (`drainListener(server)` from `basalt-server/lifecycle`: wait for requests in flight, then `stop`; a WebSocket server drains its sockets first with `drainSockets`, see `AGENTS.md`, Lifecycle), what composition
    opened, and `telemetry.shutdown()` last. Give the supervisor 30 s; the deadline is 20 s. `/health` answers `lifecycle.health.response()`.
 5. **Elysia parts.** Replace a local bearer guard, request span or event-stream helper with `bearer`, `requestSpan` and
    `sseResponse` from `basalt-server/elysia`, and call `checkContract` from a test against the committed OpenAPI file.
