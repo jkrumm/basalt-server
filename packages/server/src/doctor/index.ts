@@ -74,7 +74,8 @@ const LINE_RULES: Array<{
   },
   {
     rule: 'local-signals',
-    pattern: /\bprocess\.exit\(/,
+    // `exit: (code) => process.exit(…)` is createLifecycle's own option, so the lifecycle still ends the process.
+    pattern: /(?<!\bexit\s*:\s*(?:\([^()]*\)|\w+)\s*=>\s*)\bprocess\.exit\(/,
     message: () =>
       "process.exit outside the lifecycle: createLifecycle from 'basalt-server/lifecycle' ends the process",
   },
