@@ -15,7 +15,8 @@ import {
   MeterProvider,
   PeriodicExportingMetricReader,
 } from '@opentelemetry/sdk-metrics'
-import { BatchSpanProcessor, TracerProvider } from '@opentelemetry/sdk-trace'
+import { BatchSpanProcessor, TracerProvider, type SpanProcessor } from '@opentelemetry/sdk-trace'
+export type { ReadableSpan, SpanProcessor } from '@opentelemetry/sdk-trace'
 import { reportExports } from './export-report.ts'
 export { parseOtlpHeaders } from './headers.ts'
 import { telemetryResource, type ResourceOptions } from './resource.ts'
@@ -29,6 +30,7 @@ export {
   logs,
   metrics,
   propagation,
+  ROOT_CONTEXT,
   SeverityNumber,
   SpanKind,
   SpanStatusCode,
@@ -36,6 +38,7 @@ export {
 } from '@opentelemetry/api'
 export type {
   Attributes,
+  AttributeValue,
   Context,
   Counter,
   Histogram,
@@ -61,6 +64,8 @@ export type TelemetryOptions = ResourceOptions & {
   readonly metricIntervalMs?: number | undefined
   /** The attribute keys each instrument keeps, by instrument name: any other attribute of it is dropped before export. */
   readonly metricLabels?: Readonly<Record<string, readonly string[]>> | undefined
+  /** Called in order before the trace exporter. Does not affect logs or metrics. */
+  readonly spanProcessors?: readonly SpanProcessor[] | undefined
 }
 
 export type Telemetry = {
@@ -90,6 +95,7 @@ export function startTelemetry(options: TelemetryOptions): Telemetry {
     resource,
     idGenerator,
     spanProcessors: [
+      ...(options.spanProcessors ?? []),
       new BatchSpanProcessor({
         exporter: reportExports('traces', new OTLPTraceExporter(target('traces'))),
       }),

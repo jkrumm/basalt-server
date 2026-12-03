@@ -1,0 +1,4 @@
+project: basalt-server
+kind: Added
+body: Pass ordered span processors to startTelemetry and recordingTelemetry to scrub or enrich spans before export or recording; import ROOT_CONTEXT and AttributeValue from basalt-server/telemetry.
+time: 2026-12-03T13:10:08.094675+01:00

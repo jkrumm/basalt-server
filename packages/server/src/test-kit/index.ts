@@ -12,5 +12,6 @@ export {
   type RecordedLog,
   type RecordedSpan,
   type RecordingTelemetry,
+  type RecordingTelemetryOptions,
 } from './telemetry.ts'
 export { until } from './until.ts'
