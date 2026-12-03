@@ -133,3 +133,5 @@ Two flags are a repo's choice, not the base's: `noPropertyAccessFromIndexSignatu
 repos, mostly `process.env.X` reads) and `exactOptionalPropertyTypes` (56 and 383 errors in two). Four repos turned off at least one. A
 repo that takes them adds them to its own `compilerOptions` and fixes the sites in the same change: `process.env['X']`
 for the first, `prop?: T | undefined` where a value may be absent for the second.
+
+A server on 1.0.0 with both flags on sets them in its own `compilerOptions` before the bump: [MIGRATING.md](https://github.com/jkrumm/basalt-server/blob/master/MIGRATING.md#basalt-config-110-the-two-flags).
