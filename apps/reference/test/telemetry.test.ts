@@ -48,7 +48,9 @@ test('replays an already encoded batch and reports collector failures', async ()
     release.resolve()
     await receiver.stop(true)
   }
-  expect(await sender.send(batch)).toEqual({ outcome: 'unreachable' })
+  const unreachable = await sender.send(batch)
+  expect(unreachable).toMatchObject({ outcome: 'unreachable' })
+  expect((unreachable as { error: string }).error).not.toBe('')
   expect(await createOtlpSender(options).send(batch)).toEqual({ outcome: 'disabled' })
   expect(() => createOtlpSender({ ...options, maxInFlight: 0 })).toThrow(RangeError)
   expect(() => createOtlpSender({ ...options, timeoutMs: 0 })).toThrow(RangeError)
@@ -75,7 +77,9 @@ test('a timed-out protobuf POST releases its slot without following redirects', 
   const sender = createOtlpSender({ endpoint: receiver.url.href, timeoutMs: 250, maxInFlight: 1 })
   const batch = { signal: 'traces', encoding: 'protobuf', body: new ArrayBuffer(0) } as const
   try {
-    expect(await sender.send(batch)).toEqual({ outcome: 'timeout' })
+    const timedOut = await sender.send(batch)
+    expect(timedOut).toMatchObject({ outcome: 'timeout' })
+    expect((timedOut as { error: string }).error).not.toBe('')
     expect(await sender.send({ ...batch, signal: 'metrics' })).toEqual({
       outcome: 'refused',
       status: 307,
