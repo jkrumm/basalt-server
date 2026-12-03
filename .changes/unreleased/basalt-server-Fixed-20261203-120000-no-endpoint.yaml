@@ -1,0 +1,4 @@
+project: basalt-server
+kind: Fixed
+body: startTelemetry starts without an endpoint whatever the resource, so a self-built prod image with no collector boots; an endpoint still needs a commit sha in prod
+time: 2026-12-03T12:00:00.000000+01:00

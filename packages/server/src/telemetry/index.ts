@@ -64,9 +64,11 @@ export type Telemetry = {
   shutdown(): Promise<void>
 }
 
-/** Call once, before the code that emits. Throws on a resource the telemetry contract refuses. */
+/**
+ * Call once, before the code that emits. Throws on a resource the telemetry contract refuses, but only when an
+ * endpoint is set: without one nothing is exported, so the resource is not checked and a self-built image boots.
+ */
 export function startTelemetry(options: TelemetryOptions): Telemetry {
-  const resource = telemetryResource(options)
   const {
     endpoint,
     headers = {},
@@ -74,6 +76,7 @@ export function startTelemetry(options: TelemetryOptions): Telemetry {
     metricLabels = {},
   } = options
   if (!endpoint) return { shutdown: () => Promise.resolve() }
+  const resource = telemetryResource(options)
 
   const target = (path: string) => ({
     url: `${endpoint.replace(/\/+$/, '')}/v1/${path}`,
