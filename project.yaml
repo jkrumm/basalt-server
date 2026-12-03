@@ -12,9 +12,9 @@ ship:
 signals:
   github: { author: jkrumm, since: 2026-11-30 } # the owner's new GitHub issues come in
 # The one step that takes a test slot. Its tests start their own Postgres clusters, so it needs the server binaries
-# (initdb, pg_ctl) beside Bun. The factory's step image carries them, but this step has not been seen passing in it
-# (the repo is admitted to no step host, 2026-12-01), so it stays on the host the leads run on.
+# (initdb, pg_ctl) beside Bun: the factory's step image carries them. Proven green on the VPS 2026-12-03 (406 pass),
+# so it may run there when the mini's line is long.
 steps:
-  test: { make: test, remote: false }
+  test: { make: test, remote: true }
 slots: { run: 5m } # 2026-12-01: the test step took 52 to 83 s with the test kit on a loaded host; 5m stops a hung run
 budgets: { peak: 640MiB } # a step's process tree, summed; 2026-12-01: `make check` 387 to 422 MiB, 602 with the test servers
