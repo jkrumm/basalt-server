@@ -1,0 +1,4 @@
+project: basalt-server
+kind: Fixed
+body: A server that sets exactOptionalPropertyTypes typechecks basalt-server/test again.
+time: 2026-12-03T17:46:06.629538+01:00

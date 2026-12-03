@@ -66,7 +66,13 @@ async function spawn(options: ServerProcessOptions) {
       ...preload.flatMap((module) => ['--preload', module]),
       entry,
     ],
-    { cwd, env: { ...env, [portVariable]: String(port) }, stdout: 'pipe', stderr: 'pipe' },
+    {
+      // Left out when unset: under exactOptionalPropertyTypes `cwd` does not take undefined.
+      ...(cwd === undefined ? {} : { cwd }),
+      env: { ...env, [portVariable]: String(port) },
+      stdout: 'pipe',
+      stderr: 'pipe',
+    },
   )
   const stdout = collect(child.stdout)
   const stderr = collect(child.stderr)
