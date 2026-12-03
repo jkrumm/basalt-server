@@ -1,0 +1,4 @@
+project: basalt-server
+kind: Fixed
+body: doctor's local-signals finds process.once or process.on of an event named by a variable, and process.exit outside the lifecycle
+time: 2026-12-03T03:31:16.855273+01:00

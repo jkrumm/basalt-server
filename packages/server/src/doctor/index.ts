@@ -65,6 +65,18 @@ const LINE_RULES: Array<{
       `own handling of ${match[1]}: createLifecycle from 'basalt-server/lifecycle' owns signals and fatal errors`,
   },
   {
+    rule: 'local-signals',
+    pattern: /\bprocess\.(?:on|once|addListener)\(\s*[A-Za-z_$]/,
+    message: () =>
+      "own handling of a signal or fatal event named by a variable: createLifecycle from 'basalt-server/lifecycle' owns signals and fatal errors",
+  },
+  {
+    rule: 'local-signals',
+    pattern: /\bprocess\.exit\(/,
+    message: () =>
+      "process.exit outside the lifecycle: createLifecycle from 'basalt-server/lifecycle' ends the process",
+  },
+  {
     rule: 'local-test-helper',
     pattern: DEFINES,
     message: (match) =>
