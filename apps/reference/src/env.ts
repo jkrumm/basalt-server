@@ -1,6 +1,7 @@
 /** The process's configuration, parsed once at boot from the environment object `index.ts` passes in. */
 import { z } from 'zod'
 import { parseTokens, type NamedToken } from 'basalt-server/elysia'
+import { parseOtlpHeaders } from 'basalt-server/telemetry'
 
 export type Env = {
   readonly port: number
@@ -36,32 +37,16 @@ const variables = z.object({
   DATABASE_URL: z.url({ protocol: /^postgres(ql)?$/ }),
   HOST_LABEL: z.string().default(''),
   OTEL_EXPORTER_OTLP_ENDPOINT: z.url({ protocol: /^https?$/ }).optional(),
-  // `name=value` pairs separated by commas, as the OpenTelemetry variable of this name is written.
   OTEL_EXPORTER_OTLP_HEADERS: z
     .string()
     .default('')
     .transform((value, context) => {
-      const pairs = value.split(',').filter((pair) => pair.trim() !== '')
-      const headers: Record<string, string> = {}
-      for (const [index, pair] of pairs.entries()) {
-        const at = pair.indexOf('=')
-        const name = pair.slice(0, at).trim()
-        if (at < 0 || name === '') {
-          context.addIssue({ code: 'custom', message: `entry ${index + 1}: expected name=value` })
-          return z.NEVER
-        }
-        try {
-          // The variable's values are percent-encoded.
-          headers[name] = decodeURIComponent(pair.slice(at + 1).trim())
-        } catch {
-          context.addIssue({
-            code: 'custom',
-            message: `entry ${index + 1}: the value is not percent-encoded`,
-          })
-          return z.NEVER
-        }
+      try {
+        return parseOtlpHeaders(value)
+      } catch (error) {
+        context.addIssue({ code: 'custom', message: error instanceof Error ? error.message : '' })
+        return z.NEVER
       }
-      return headers
     }),
   API_TOKENS: z.string().transform((value, context) => {
     try {

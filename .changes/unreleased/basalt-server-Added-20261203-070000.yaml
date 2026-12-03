@@ -1,0 +1,4 @@
+project: basalt-server
+kind: Added
+body: 'basalt-server/telemetry exports parseOtlpHeaders: OTEL_EXPORTER_OTLP_HEADERS into the headers option of startTelemetry, split at the first =, percent-decoded, one error line that never quotes a value.'
+time: 2026-12-03T07:00:00.000000+01:00

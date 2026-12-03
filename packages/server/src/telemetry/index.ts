@@ -17,6 +17,7 @@ import {
 } from '@opentelemetry/sdk-metrics'
 import { BatchSpanProcessor, TracerProvider } from '@opentelemetry/sdk-trace'
 import { reportExports } from './export-report.ts'
+export { parseOtlpHeaders } from './headers.ts'
 import { telemetryResource, type ResourceOptions } from './resource.ts'
 
 // What a server records its own signals with: the API alone, which does nothing until a provider is registered.
