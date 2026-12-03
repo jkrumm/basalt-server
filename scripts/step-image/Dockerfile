@@ -17,6 +17,9 @@ RUN mkdir -p /etc/postgresql-common && echo "create_main_cluster = false" > /etc
 RUN apt-get update \
  && apt-get install -y --no-install-recommends ca-certificates curl git jq make postgresql-16 unzip xz-utils \
  && rm -rf /var/lib/apt/lists/*
+# A step runs as the step host's uid (501 on the MacBook), which this image does not know, and initdb refuses a uid with
+# no passwd entry: the `test` target adds one, so /etc/passwd is writable for that user.
+RUN chmod 666 /etc/passwd
 ENV PG_BIN_DIR=/usr/lib/postgresql/16/bin
 ENV PATH=/usr/lib/postgresql/16/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
 

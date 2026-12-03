@@ -14,8 +14,10 @@ signals:
 # The one step that takes a test slot. Its tests start their own Postgres clusters, so it needs the server binaries
 # (initdb, pg_ctl) beside Bun, and they spawn oxlint, tsc and drizzle-kit by path, whose shims run under `node`: the
 # factory's image has no Node, so the step names its own (scripts/step-image/Dockerfile). `network`: the pack tests
-# install the packed tarballs and their dependencies from the registry. 2026-12-03: 16 tests failed on the VPS for
-# those two needs and passed on the mini.
+# install the packed tarballs and their dependencies from the registry. The MacBook host runs a step as uid 501, which
+# the image does not know and initdb needs: the image's /etc/passwd is writable and `make test` adds the entry.
+# 2026-12-03: 16 tests failed on the VPS for the first two needs and passed on the mini; the test kit's cluster tests
+# failed on the MacBook host for the uid.
 steps:
   test: { make: test, needs: [network], remote: true, dockerfile: scripts/step-image/Dockerfile }
 slots: { run: 5m } # 2026-12-01: the test step took 52 to 83 s with the test kit on a loaded host; 5m stops a hung run
