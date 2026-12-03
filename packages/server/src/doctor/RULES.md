@@ -10,3 +10,8 @@ What each finding of `basalt-server doctor` means. The command, its output and t
 | `local-plugin` | `@elysiajs/bearer` or `@elysiajs/opentelemetry` as a dependency |
 | `pin` | a package of `versions.json` at another version, or as a range |
 | `bootstrap-telemetry`, `bootstrap-lifecycle` | the entry file (`src/index.ts`) and what it imports lack `startTelemetry` from `basalt-server/telemetry`, or any import of `basalt-server/lifecycle` |
+
+The scan reads text, line by line, comments aside. So:
+
+- Code inside a string literal (a child script or fixture in a template string) counts. Allow the rule for that file by `paths`.
+- The `fetch` finding of `local-telemetry` sees only a literal `/v1/traces`, `/v1/logs` or `/v1/metrics` on the `fetch` line. A path built from parts (`\`${endpoint}/v1/${signal}\``), passed to a helper or on another line reports clean.

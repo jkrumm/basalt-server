@@ -383,6 +383,63 @@ describe('allow', () => {
   })
 })
 
+describe('allow with paths', () => {
+  const scripts = {
+    'src/migrate.ts': 'process.exit(1)\n',
+    'scripts/seed.ts': 'process.exit(1)\n',
+    'src/index.ts': `${ENTRY}process.on('SIGTERM', stop)\n`,
+  }
+
+  test('it hides the rule in the named files and directories only, and prints them', async () => {
+    const dir = await server({
+      manifest: allow({
+        'local-signals': { reason: 'one-shot commands', paths: ['./src/migrate.ts', 'scripts/'] },
+      }),
+      files: { ...scripts, 'scripts-old/a.ts': 'process.exit(1)\n' },
+    })
+    const { code, stdout } = await run(['doctor', dir])
+    expect(code).toBe(1)
+    expect(stdout.map((line) => line.split(': ').slice(0, 2).join(': '))).toEqual([
+      'scripts-old/a.ts:1: local-signals',
+      'src/index.ts:4: local-signals',
+      'basalt-server doctor: 2 findings, 4 files scanned, 1 allowed',
+      '  allowed local-signals in src/migrate.ts, scripts: one-shot commands',
+    ])
+  })
+
+  test('a path that holds no scanned file is a finding', async () => {
+    const dir = await server({
+      manifest: allow({
+        'local-signals': { reason: 'commands', paths: ['scripts', 'src/gone.ts'] },
+      }),
+      files: { 'scripts/seed.ts': 'process.exit(1)\n' },
+    })
+    expect(await findings(dir)).toEqual([
+      expect.stringContaining(': allow: "local-signals" allows "src/gone.ts", which holds no'),
+    ])
+  })
+
+  test('an entry without a reason or without a list of paths is a finding and hides nothing', async () => {
+    for (const entry of [
+      { paths: ['scripts'] },
+      { reason: 'commands' },
+      { reason: 'commands', paths: [] },
+      { reason: 'commands', paths: 'scripts' },
+      { reason: 'commands', paths: ['scripts', ''] },
+      ['scripts'],
+    ]) {
+      const dir = await server({
+        manifest: allow({ 'local-signals': entry }),
+        files: { 'scripts/seed.ts': 'process.exit(1)\n' },
+      })
+      expect((await findings(dir)).map((line) => line.split(': ')[1])).toEqual([
+        'allow',
+        'local-signals',
+      ])
+    }
+  })
+})
+
 describe('exit codes', () => {
   test('1 with findings, with a summary that counts them', async () => {
     const dir = await server({ files: { 'src/stop.ts': "process.on('SIGINT', stop)\n" } })
