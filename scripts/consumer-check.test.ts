@@ -209,6 +209,26 @@ describe('consumer check', () => {
   )
 
   test(
+    'packs each package at the exact version the server pins it to',
+    async () => {
+      const { name } = await server('pinned', {
+        'package.json': JSON.stringify({
+          private: true,
+          dependencies: { 'basalt-config': '1.2.3' },
+        }),
+        Makefile:
+          'check:\n\t@grep -q \'"version": "1.2.3"\' node_modules/basalt-config/package.json\n',
+      })
+
+      const { code, lines } = await consumerCheck([name])
+
+      expect(lines.at(-1)).toBe('consumer check: pass; scratch worktree removed')
+      expect(code).toBe(0)
+    },
+    TIMEOUT_MS,
+  )
+
+  test(
     'takes the branch origin/HEAD names over a local master',
     async () => {
       const { name, repo } = await server('tracked')

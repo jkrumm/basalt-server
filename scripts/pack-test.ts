@@ -6,9 +6,9 @@
  *
  * usage: bun scripts/pack-test.ts [package-dir...]   (default: every directory under packages/)
  */
-import { mkdtemp, readdir, rm } from 'node:fs/promises'
+import { cp, mkdtemp, readdir, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { join, resolve } from 'node:path'
+import { basename, join, resolve } from 'node:path'
 
 import { EXPECTED, lintFixtures } from '../packages/server/test/oxlint/lint.ts'
 
@@ -75,15 +75,37 @@ export async function directories(parent: string): Promise<string[]> {
 
 export type Packed = { manifest: Manifest; tarball: string }
 
+/** A copy of `dir` in `into` whose package.json says `version`; the workspace's own manifest stays as it is. */
+async function copyAtVersion(dir: string, into: string, version: string): Promise<string> {
+  await cp(dir, into, {
+    recursive: true,
+    filter: (source) => basename(source) !== 'node_modules',
+  })
+  const path = join(into, 'package.json')
+  const json = await Bun.file(path).json()
+  await Bun.write(path, `${JSON.stringify({ ...json, version }, null, 2)}\n`)
+  return into
+}
+
 /**
  * Packs each package with `bun pm pack` into its own directory under `into`, an absolute path, and
- * yields it before the next one is packed.
+ * yields it before the next one is packed. `versions` maps a package name to the version it is packed
+ * at; a name it does not hold keeps the version in its own package.json.
  */
-export async function* packPackages(packageDirs: string[], into: string): AsyncGenerator<Packed> {
+export async function* packPackages(
+  packageDirs: string[],
+  into: string,
+  versions: Record<string, string> = {},
+): AsyncGenerator<Packed> {
   for (const [index, dir] of packageDirs.entries()) {
     const manifest = await readManifest(dir)
+    const version = versions[manifest.name]
+    const source =
+      version === undefined
+        ? resolve(dir)
+        : await copyAtVersion(dir, join(into, `source-${index}`), version)
     const out = join(into, `tarball-${index}`)
-    await run(['bun', 'pm', 'pack', '--destination', out, '--quiet'], resolve(dir))
+    await run(['bun', 'pm', 'pack', '--destination', out, '--quiet'], source)
     const [file] = await readdir(out)
     if (file === undefined) throw new Error(`${manifest.name}: bun pm pack wrote no tarball`)
     yield { manifest, tarball: join(out, file) }
