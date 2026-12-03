@@ -12,6 +12,13 @@ test('starts where told and moves only on advance', () => {
   expect(first).toEqual(new Date('2026-01-01T00:00:00.000Z'))
 })
 
+test('passes now unbound and still reads the advanced time', () => {
+  const clock = manualClock('2026-01-01T00:00:00.000Z')
+  const source = { now: clock.now }
+  clock.advance(60_000)
+  expect(source.now()).toEqual(new Date('2026-01-01T00:01:00.000Z'))
+})
+
 test('takes a date and keeps its own copy', () => {
   const start = new Date('2026-01-01T00:00:00.000Z')
   const clock = manualClock(start)

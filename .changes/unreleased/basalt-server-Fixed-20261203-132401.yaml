@@ -1,0 +1,4 @@
+project: basalt-server
+kind: Fixed
+body: '`ManualClock.now` is a function property, so `{ now: clock.now }` passes the clock unbound and lints clean with the preset.'
+time: 2026-12-03T13:24:01+01:00

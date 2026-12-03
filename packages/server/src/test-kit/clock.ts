@@ -1,5 +1,5 @@
 export type ManualClock = {
-  now(): Date
+  now: () => Date
   advance(ms: number): void
 }
 
