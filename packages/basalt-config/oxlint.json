@@ -22,7 +22,8 @@
     "typescript/no-unnecessary-type-assertion": "off",
     "typescript/consistent-return": "off",
     "typescript/no-base-to-string": "off",
-    "unicorn/consistent-function-scoping": "off"
+    "unicorn/consistent-function-scoping": "off",
+    "no-shadow": "off"
   },
   "overrides": [
     {

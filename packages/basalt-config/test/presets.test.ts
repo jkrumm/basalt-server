@@ -50,6 +50,13 @@ beforeAll(async () => {
       'export function early(x: number): number | undefined {',
       '  if (x > 1) return 1',
       '}',
+      'export function shadowed(x: number): number {',
+      '  const value = x',
+      '  {',
+      '    const value = 2',
+      '    return value + x',
+      '  }',
+      '}',
       'export const label = String({})',
       '',
     ].join('\n'),
@@ -120,6 +127,7 @@ describe('the oxlint base, rules left off', () => {
         'no-unnecessary-type-assertion',
         'consistent-return',
         'no-base-to-string',
+        'no-shadow',
         'consistent-function-scoping',
       ])
         expect(stdout).not.toContain(rule)

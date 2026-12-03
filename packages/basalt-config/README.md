@@ -39,7 +39,7 @@ A server or an app normally extends its backend or frontend preset instead, and 
 `ignorePatterns`, `env`, `globals` and `settings` are not inherited through `extends`, so each repo writes its own.
 
 The base holds the categories `correctness` and `suspicious` at `error`, type-aware linting, the plugins
-`typescript`, `import`, `unicorn`, `promise` and `oxc`, ten rules, and five rules switched off. Nothing is a warning.
+`typescript`, `import`, `unicorn`, `promise` and `oxc`, ten rules, and six rules switched off. Nothing is a warning.
 
 A frontend preset beside the base goes first in `extends`, the base or a backend preset last: a later entry wins, so the
 base's levels hold. In the other order the preset's `suspicious: "warn"` turns every finding of the category into a
@@ -70,7 +70,7 @@ A rule that a category already holds is still named, so a preset or repo that lo
 ### Left off
 
 The `suspicious` category brings rules that fired in volume on type-aware adoption, where the fix is a runtime guard or a
-rewrite that changes behaviour. The base sets five off, and one off in test files, so no repo needs its own switch. Counts
+rewrite that changes behaviour. The base sets six off, and one off in test files, so no repo needs its own switch. Counts
 are from eight consumer servers and apps on 2026-12-01; "Repos" counts those with about 30 findings or more.
 
 | Rule | Repos | Highest | Why it is off |
@@ -80,13 +80,13 @@ are from eight consumer servers and apps on 2026-12-01; "Repos" counts those wit
 | `typescript/no-unnecessary-type-assertion` | 3 of 8 | 128 | The autofix is wrong in a directory without its own `tsconfig`, where the tool reads `Bun` and `Buffer` as error types |
 | `typescript/consistent-return` | 2 of 8 | 57 | An exhaustive `switch` over a closed union that returns from every case counts as a missing return |
 | `typescript/no-base-to-string` | 2 of 8 | 64 | Each of the 39 to 64 sites in two repos needs its own conversion at the call |
+| `no-shadow` | 1 of 8 | 81 | It enters through the `suspicious` category, and the basalt-ui preset allows it: a server with a basalt-ui client got 5 findings from this default alone |
 | `typescript/await-thenable` in `*.test.ts` and `*.test.tsx` | 3 of 8 | 59 | `bun-types` types `expect(…).rejects.x()` as `void`, so every awaited rejects assertion is flagged; the rule stays at `error` in source files |
 
 A repo that wants one back sets it in its own `rules` after `extends` and fixes the sites first.
 
 Left on, though a repo fires them: `typescript/unbound-method` (30 in one repo, 15 in another: a lost `this` is a real
-defect), `unicorn/no-array-sort` (199 in one repo, 11 and 10 in two: `toSorted` is the fix), `no-shadow` (81 in one repo, 2 in
-another), `typescript/no-misused-spread` (39 in one repo), `typescript/no-redundant-type-constituents` (5) and
+defect), `unicorn/no-array-sort` (199 in one repo, 11 and 10 in two: `toSorted` is the fix), `typescript/no-misused-spread` (39 in one repo), `typescript/no-redundant-type-constituents` (5) and
 `typescript/no-unnecessary-type-conversion` (22). Each is over 30 in one repo at most, so it stays a repo's own switch.
 
 A repo for which a rule is wrong sets it off itself, with its count in a comment. One large repo did so for 16 more rules,
