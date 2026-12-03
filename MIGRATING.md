@@ -41,14 +41,22 @@ One section per release a server has to act on, newest first. A server that runs
    override (`packages/server/AGENTS.md`, "Lint").
 7. **Test kit.** Replace a local port finder, clock, wait helper or Postgres starter with `basalt-server/test`. It
    needs the PostgreSQL 16+ server binaries on the host.
-8. **Doctor in `make check`.** `bunx --no-install basalt-server doctor .`. A deliberate exception goes into
+8. **Doctor in `make check`.** `bunx --no-install basalt-server doctor .` (in a workspace, see below). A deliberate exception goes into
    `package.json` under `basaltServer.doctor.allow` with its reason.
-9. **Coverage floor.** In `bunfig.toml` under `[test]`: `coverage = true`, `coverageReporter = ["text", "lcov"]`,
+9. **Coverage floor.** In `bunfig.toml` under `[test]` (in a workspace, see below): `coverage = true`, `coverageReporter = ["text", "lcov"]`,
    `coverageSkipTestFiles = true` and a per-file `coverageThreshold` of `lines` and `functions`. The first floor is each
    column's lowest file, rounded down to two decimals; it only rises.
 10. **`versions.json` and the Elysia pin.** Pin `elysia` and `@elysia/openapi` to the versions in
     `basalt-server/versions.json`, in `dependencies`, as exact versions. One copy of Elysia a server; doctor fails a
     server whose pin differs.
+
+### In a workspace
+
+A server at `apps/<name>` of a Bun workspace takes three changes the single-package steps do not show:
+
+- **Doctor** runs the server's own bin with its directory and entry: `apps/<name>/node_modules/.bin/basalt-server doctor apps/<name> --entry src/main.ts`. The bin lives in `apps/<name>/node_modules/.bin` and the root does not declare the package, so step 8 finds nothing at the root.
+- **No-console** exempts only `**/src/index.ts`. An entry named otherwise gets its own override beside `extends` in the server's `.oxlintrc.json`: `{ "overrides": [{ "files": ["**/src/main.ts"], "rules": { "no-console": "off" } }] }`.
+- **Coverage** in the root `bunfig.toml` applies to every `bun test` run there, so a suite that loads a file it never calls fails the threshold. Keep the floor in `bunfig.toml` and pass `--coverage` in the server's gate runs instead.
 
 Run `make consumer-check REPO=<name>` in the `basalt-server` repo against a server's own gate before relying on a
 release. No hostname, token or private name belongs in a server's copy of these steps.
