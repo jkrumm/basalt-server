@@ -1,5 +1,3 @@
-# Process smoke helper
+# Lifecycle drain, OTLP replay and MIGRATING
 
-`basalt-server/test` runs a server's real entry file as a process, so a smoke test of boot, `/health` and the drain spawns nothing by hand. Recorded test spans carry their start and end times, and an observable gauge no longer repeats a series nothing observes.
-
-Lifecycle drains now run after boot failures and can be started explicitly. Bound listener and step waits to leave time for database cleanup and telemetry flushes.
+A failed boot now drains the lifecycle and an explicit stop bounds listener and step waits, so database cleanup and telemetry flushes get their time. `createOtlpSender` replays encoded OTLP records and reports the outcome of each bounded send. A doctor allow can name `paths`, so a one-shot script keeps its `process.exit` while the server entry stays checked. MIGRATING.md covers moving an existing server onto this release.
