@@ -15,7 +15,9 @@ const TIMEOUT_MS = 30_000
 const STUBS = {
   launchctl: `echo "$1" >> "$STATE/launchctl"
 case "$1" in
-  print) [ -f "$STATE/loaded" ] ;;
+  print)
+    cat "$STATE/print" 2>/dev/null
+    [ -f "$STATE/loaded" ] ;;
   bootstrap | kickstart) touch "$STATE/loaded"; basename "$(readlink "$ROOT_DIR/current")" > "$STATE/running" ;;
   bootout) rm -f "$STATE/loaded" "$STATE/running" ;;
 esac`,
@@ -28,6 +30,8 @@ case "$last" in
     printf '{"status":"ok","version":"%s"}' "$running" ;;
 esac`,
   bun: `exit 0`,
+  ps: `cat "$STATE/etime"`,
+  sleep: `echo "$1" >> "$STATE/sleeps"`,
 }
 
 let tmp: string
@@ -121,6 +125,23 @@ describe('deploy', () => {
       expect((await readdir(join(root, 'releases'))).toSorted()).toEqual(shas.slice(1).toSorted())
       const starts = (await calls()).filter((verb) => verb !== 'print')
       expect(starts).toEqual(['bootstrap', 'kickstart', 'kickstart', 'kickstart'])
+    },
+    TIMEOUT_MS,
+  )
+
+  test(
+    'waits out the minimum runtime of a young process before it restarts it',
+    async () => {
+      await commit()
+      await deploy()
+      await Bun.write(join(state, 'print'), '\tminimum runtime = 60\n\tpid = 4242\n')
+      await Bun.write(join(state, 'etime'), '   00:07\n')
+      await commit()
+      expect((await deploy()).out).toContain('is 7s old')
+      expect((await Bun.file(join(state, 'sleeps')).text()).trim()).toBe('53')
+      await Bun.write(join(state, 'etime'), '01-00:00:07\n')
+      await commit()
+      expect((await deploy()).out).not.toContain('waiting until')
     },
     TIMEOUT_MS,
   )

@@ -56,8 +56,25 @@ switch_current() { # <sha>
   mv -fh "$next" "$CURRENT" 2>/dev/null || mv -fT "$next" "$CURRENT"
 }
 
+# launchd does not respawn a job within its minimum runtime of the last start: a restart that early leaves the
+# port closed until that time has passed. Waiting first lets the old process serve meanwhile.
+wait_out_throttle() {
+  local info minimum pid age
+  info=$(launchctl print "$DOMAIN/$LABEL" 2>/dev/null)
+  minimum=$(sed -n 's/^[[:space:]]*minimum runtime = //p' <<<"$info" | head -n 1)
+  pid=$(sed -n 's/^[[:space:]]*pid = //p' <<<"$info" | head -n 1)
+  [[ -n "$minimum" && -n "$pid" ]] || return 0
+  # etime is [[days-]hours:]minutes:seconds
+  age=$(ps -o etime= -p "$pid" 2>/dev/null |
+    awk -F'[-:]' '{ split("1 60 3600 86400", unit, " "); for (i = NF; i > 0; i--) s += $i * unit[NF - i + 1]; print s }')
+  [[ -n "$age" ]] && ((age < minimum)) || return 0
+  log "the running process is ${age}s old: waiting until it is ${minimum}s, so that launchd starts the next one at once"
+  sleep $((minimum - age))
+}
+
 restart() {
   if loaded; then
+    wait_out_throttle
     launchctl kickstart -k "$DOMAIN/$LABEL"
   else
     launchctl bootstrap "$DOMAIN" "$PLIST"
