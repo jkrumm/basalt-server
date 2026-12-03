@@ -1,5 +1,6 @@
 import { afterEach, expect, spyOn, test } from 'bun:test'
 import { fileURLToPath } from 'node:url'
+import { until } from '../../src/test-kit/until.ts'
 import {
   context,
   logs,
@@ -171,6 +172,35 @@ test('metricLabels exports only the listed attributes of its instrument', async 
   expect(sent).toContain('a.count')
   expect(sent).toContain('build')
   expect(sent).not.toContain('room')
+})
+
+test('an observable gauge exports only the series observed in the current collection', async () => {
+  const bodies: string[] = []
+  const server = Bun.serve({
+    port: 0,
+    hostname: '127.0.0.1',
+    async fetch(request) {
+      if (new URL(request.url).pathname === '/v1/metrics') bodies.push(await request.text())
+      return new Response()
+    },
+  })
+  servers.push(server)
+  start({ endpoint: server.url.href, metricIntervalMs: 100 })
+  let collection = 0
+  const meter = metrics.getMeter('test')
+  meter.createCounter('queue.total').add(1)
+  meter.createHistogram('queue.latency').record(1)
+  meter.createObservableGauge('queue.waiting').addCallback((gauge) => {
+    collection += 1
+    if (collection <= 3) gauge.observe(collection, { reason: `reason-${collection}` })
+  })
+  await until(() => bodies.length >= 4, 'four metric exports')
+  expect(bodies[2]).toContain('reason-3')
+  expect(bodies[2]).not.toContain('reason-1')
+  expect(bodies[2]).not.toContain('reason-2')
+  expect(bodies[2]).toContain('queue.total')
+  expect(bodies[2]).toContain('queue.latency')
+  expect(bodies[3]).not.toContain('queue.waiting')
 })
 
 test('a refused export writes one line a signal to stderr and quotes nothing', async () => {

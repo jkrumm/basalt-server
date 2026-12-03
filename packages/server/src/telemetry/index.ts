@@ -11,7 +11,9 @@ import { OTLPMetricExporter } from '@opentelemetry/exporter-metrics-otlp-proto'
 import { OTLPTraceExporter } from '@opentelemetry/exporter-trace-otlp-proto'
 import { BatchLogRecordProcessor, LoggerProvider } from '@opentelemetry/sdk-logs'
 import {
+  AggregationTemporality,
   createAllowListAttributesProcessor,
+  InstrumentType,
   MeterProvider,
   PeriodicExportingMetricReader,
 } from '@opentelemetry/sdk-metrics'
@@ -54,6 +56,23 @@ export type {
 const METRIC_INTERVAL_MS = 60_000
 /** The exporter alone takes up to 10 s against a collector that is gone. */
 const SHUTDOWN_BOUND_MS = 1500
+
+/**
+ * Under cumulative temporality the SDK repeats every attribute set an observable gauge ever observed, at its
+ * last value. Delta sends only what the current collection observed. A gauge point carries no temporality, so
+ * nothing else changes on the wire; the other instruments keep what the exporter selects.
+ */
+function metricExporter(
+  ...options: ConstructorParameters<typeof OTLPMetricExporter>
+): OTLPMetricExporter {
+  const exporter = new OTLPMetricExporter(...options)
+  const select = exporter.selectAggregationTemporality.bind(exporter)
+  exporter.selectAggregationTemporality = (instrumentType) =>
+    instrumentType === InstrumentType.OBSERVABLE_GAUGE
+      ? AggregationTemporality.DELTA
+      : select(instrumentType)
+  return exporter
+}
 
 export type TelemetryOptions = ResourceOptions & {
   /** The OTLP base URL, without `/v1/...`. Absent or empty: nothing is built. */
@@ -117,7 +136,7 @@ export function startTelemetry(options: TelemetryOptions): Telemetry {
     })),
     readers: [
       new PeriodicExportingMetricReader({
-        exporter: reportExports('metrics', new OTLPMetricExporter(target('metrics'))),
+        exporter: reportExports('metrics', metricExporter(target('metrics'))),
         exportIntervalMillis: metricIntervalMs,
       }),
     ],
