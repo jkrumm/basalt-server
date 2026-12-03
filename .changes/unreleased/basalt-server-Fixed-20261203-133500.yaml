@@ -1,0 +1,4 @@
+project: basalt-server
+kind: Fixed
+body: Observable gauges stop exporting attribute sets that are no longer observed.
+time: 2026-12-03T13:35:00+01:00

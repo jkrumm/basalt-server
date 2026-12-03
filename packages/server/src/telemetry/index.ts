@@ -11,7 +11,9 @@ import { OTLPMetricExporter } from '@opentelemetry/exporter-metrics-otlp-proto'
 import { OTLPTraceExporter } from '@opentelemetry/exporter-trace-otlp-proto'
 import { BatchLogRecordProcessor, LoggerProvider } from '@opentelemetry/sdk-logs'
 import {
+  AggregationTemporality,
   createAllowListAttributesProcessor,
+  InstrumentType,
   MeterProvider,
   PeriodicExportingMetricReader,
 } from '@opentelemetry/sdk-metrics'
@@ -54,6 +56,17 @@ export type {
 const METRIC_INTERVAL_MS = 60_000
 /** The exporter alone takes up to 10 s against a collector that is gone. */
 const SHUTDOWN_BOUND_MS = 1500
+
+class MetricExporter extends OTLPMetricExporter {
+  constructor(options: ConstructorParameters<typeof OTLPMetricExporter>[0]) {
+    super(options)
+  }
+
+  override selectAggregationTemporality(instrumentType: InstrumentType): AggregationTemporality {
+    if (instrumentType === InstrumentType.OBSERVABLE_GAUGE) return AggregationTemporality.DELTA
+    return super.selectAggregationTemporality(instrumentType)
+  }
+}
 
 export type TelemetryOptions = ResourceOptions & {
   /** The OTLP base URL, without `/v1/...`. Absent or empty: nothing is built. */
@@ -117,7 +130,7 @@ export function startTelemetry(options: TelemetryOptions): Telemetry {
     })),
     readers: [
       new PeriodicExportingMetricReader({
-        exporter: reportExports('metrics', new OTLPMetricExporter(target('metrics'))),
+        exporter: reportExports('metrics', new MetricExporter(target('metrics'))),
         exportIntervalMillis: metricIntervalMs,
       }),
     ],
