@@ -42,7 +42,7 @@ Run `oxlint --type-aware --deny-warnings`. On top of the `basalt-config` base:
 
 - Elysia (`elysia`, `@elysia/*`, `@elysiajs/*`) only in `src/app.ts`, `src/http/` and `test/`. The `@opentelemetry/*` ban holds in `test/` too.
 - No `mock.module`: make the dependency a port with a fake.
-- `no-console`, except in the logger path `**/src/index.ts` and under `scripts/`, which print to a terminal. Another logger file gets its own override with `"no-console": "off"`.
+- `no-console`, except in the logger path `**/src/index.ts` and under `scripts/`, which print to a terminal. Another logger file gets its own override with `"no-console": "off"`; so is a workspace's `src/main.ts`.
 
 An edge folder with another name (`routes`, `api`) needs this beside `extends`; it restates the telemetry ban, because an override replaces the rule's whole list:
 
@@ -54,8 +54,8 @@ An edge folder with another name (`routes`, `api`) needs this beside `extends`; 
 
 `import { freePort, manualClock, recordingFetch, startTestDatabase, until } from 'basalt-server/test'`
 
-- `await startTestDatabase()` in `beforeAll` (60_000 ms): `database.url` is your `DATABASE_URL`, migrate it; `await database.stop()` in `afterAll`. One private cluster per `bun test` run, shared by the workers of `bun test --parallel`, a database and a non-superuser role per call. `startTestCluster()` gives a cluster of your own with a superuser URL, for server settings and restarts.
-- Needs PostgreSQL 16+: `PG_BIN_DIR`, else `initdb` on `PATH`, else Homebrew's or `/usr/lib/postgresql`'s newest. Missing, the run fails: never skip around it.
+- `await startTestDatabase()` in `beforeAll` (60_000 ms): `database.url` is your `DATABASE_URL`, migrate it; `await database.stop()` in `afterAll`. One private cluster per `bun test` run, shared by its `--parallel` workers; a database and a non-superuser role per call. `startTestCluster()` gives your own cluster with a superuser URL, for settings and restarts.
+- Needs PostgreSQL 16+: `PG_BIN_DIR`, else `initdb` on `PATH`, else Homebrew's or `/usr/lib/postgresql`'s newest. Missing, the run fails; never skip it.
 - `await freePort()`. `await until(check, label, timeoutMs = 5000)` returns the first truthy value. `manualClock(start)` has `now()` and `advance(ms)`. `recordingFetch((request) => new Response())` returns `{ fetch, calls }`: inject `fetch`, never assign `globalThis.fetch`.
 
 ## Coverage
@@ -63,8 +63,9 @@ An edge folder with another name (`routes`, `api`) needs this beside `extends`; 
 In the server's `bunfig.toml`, under `[test]`: `coverage = true`, `coverageReporter = ["text", "lcov"]`, `coverageSkipTestFiles = true`, `coverageThreshold = { lines = <floor>, functions = <floor> }`.
 
 - Keep `text` (`lcov` alone skips the threshold on Bun 1.3.0) and write both keys: an omitted one is 0.9.
-- The threshold holds for each file; a source file no test loads is missing from the report.
+- The threshold holds per file; a source file no test loads is missing from the report.
 - First floor: each column's lowest file, rounded down to two decimals; it only rises.
+- In a workspace, leave `coverage` out of the root `bunfig.toml` (all suites there get it): keep the floor, and pass `--coverage` in the gate's test commands.
 
 ## Lifecycle
 
@@ -80,7 +81,7 @@ app.get('/health', () => lifecycle.health.response())
 - A failed boot step prints `boot failed at "<name>": <message>` and exits 1. SIGTERM and SIGINT run the drain steps once, in registration order, and exit 0 (1 if a step threw); an uncaught exception or unhandled rejection does the same and exits 1.
 - After 20 s (`deadlineMs`) it exits 1 naming the running step: give the supervisor 30 s.
 - `/health` answers `{ status, version, reasons }`: 200 `ok` or `degraded`, 503 `draining`. It reads memory only: probe a dependency in the background and call `lifecycle.health.setReason(key, code | null)`, with a fixed code, never an error message.
-- `drainListener(server, graceMs?)` waits (bounded) for requests in flight, then `stop(false)`: a probe still reads the 503 meanwhile.
+- `drainListener(server, graceMs?)` waits (bounded) for requests in flight, then `stop(false)`: a probe still reads 503 meanwhile.
 
 ## Elysia
 
@@ -101,13 +102,13 @@ new Elysia()
 - `optionalJson`: `parse: optionalJson` on an optional body; empty is `{}`, non-JSON 400.
 - `checkContract({ app, file, title, version, auth, write })` (`auth: 'none'` for a server with no bearer guard: the document then has no `security` or `securitySchemes`; default `'bearer'`) returns what is wrong (`[]` is clean): a byte difference with the committed OpenAPI file, a route with no 2xx schema, an error answer that is no `Problem`. Call it from a test; `write: true` rewrites the file.
 
-For a handler that takes longer than Bun's default 10-second idle timeout without sending a response, set `app.listen({ port, idleTimeout: 255 })` to allow up to 255 seconds of inactivity across the listener. To extend the timeout only for one route, call `server?.timeout(request, seconds)` before the long work starts (maximum 255 seconds).
+A handler slower than Bun's 10 s idle timeout: `app.listen({ port, idleTimeout: 255 })`, or `server?.timeout(request, seconds)` before its long work for one route (max 255 s).
 
 ## Doctor
 
-`basalt-server doctor [dir] [--entry <file>]` in the server's `make check` (`bunx --no-install basalt-server doctor .`): a read-only text scan, no network, skipping `node_modules`, `dist` and dot folders. A line a finding, `file:line: rule-id: message`, then a summary. Exit 0 clean, 1 findings, 2 misuse.
+`basalt-server doctor [dir] [--entry <file>]` in the server's `make check` (`bunx --no-install basalt-server doctor .`): a read-only text scan, no network, skipping `node_modules`, `dist` and dot folders. In a workspace, run its own bin: `apps/<name>/node_modules/.bin/basalt-server doctor apps/<name> --entry src/main.ts`. Findings print `file:line: rule-id: message`, then a summary. Exit 0 clean, 1 findings, 2 misuse.
 
-Rule ids and what each one catches: `src/doctor/RULES.md`. Read it when doctor reports a finding.
+Rule ids: `src/doctor/RULES.md`, read when doctor reports one.
 
 A deliberate exception goes into `package.json` with its reason, which doctor prints beside the summary; an empty reason or an unknown id is a finding:
 
