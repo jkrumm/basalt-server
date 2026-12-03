@@ -10,7 +10,7 @@ commits that ask for it and the notes. It changes no file.
 
 `make release PKG=<package>` shows the same preview, asks you to type the version, dispatches `release.yml`, follows
 `publish.yml` and polls npm for up to an hour. It needs `gh` signed in with write access, `npm` and `jq`, and a
-finished green `ci` run on the head of master; without one it refuses before it dispatches anything.
+finished green `ci` run on the head of master; without one it refuses before it dispatches the release. Publishing an existing tag again (below) needs none.
 
 The codes are those of `scripts/release.sh`; `make` shows a failing recipe as `Error N` and exits 2 itself.
 
