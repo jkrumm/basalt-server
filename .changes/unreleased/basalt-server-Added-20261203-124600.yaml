@@ -1,0 +1,4 @@
+project: basalt-server
+kind: Added
+body: recordingTelemetry spans carry startTime and endTime, as the SDK reports them, so a test can assert a span's duration through basalt-server/test.
+time: 2026-12-03T12:46:00.000000+01:00

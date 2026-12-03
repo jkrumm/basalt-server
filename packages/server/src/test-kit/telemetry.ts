@@ -8,6 +8,7 @@ import {
   propagation,
   trace,
   type Attributes,
+  type HrTime,
   type SeverityNumber,
   type SpanKind,
   type SpanStatus,
@@ -41,6 +42,9 @@ export type RecordedSpan = {
   readonly attributes: Attributes
   readonly status: SpanStatus
   readonly events: readonly { readonly name: string; readonly attributes: Attributes }[]
+  /** when the span started and ended, as the SDK clock reads them: [seconds, nanoseconds] */
+  readonly startTime: HrTime
+  readonly endTime: HrTime
   /** the tracer's name */
   readonly scope: string
 }
@@ -82,6 +86,8 @@ function recordedSpan(span: ReadableSpan): RecordedSpan {
     attributes: span.attributes,
     status: span.status,
     events: span.events.map((event) => ({ name: event.name, attributes: event.attributes ?? {} })),
+    startTime: span.startTime,
+    endTime: span.endTime,
     scope: span.instrumentationScope.name,
   }
 }

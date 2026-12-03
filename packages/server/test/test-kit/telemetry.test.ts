@@ -45,6 +45,8 @@ test('records a span and the log emitted inside it, as plain data', async () => 
     attributes: { 'a.key': 'value' },
     status: { code: SpanStatusCode.ERROR, message: 'TypeError' },
     events: [{ name: 'step', attributes: {} }],
+    startTime: expect.any(Array),
+    endTime: expect.any(Array),
     scope: 'unit',
   })
   expect(recorded.logs).toEqual([
@@ -58,6 +60,19 @@ test('records a span and the log emitted inside it, as plain data', async () => 
       scope: 'unit',
     },
   ])
+})
+
+test('a recorded span carries its start and end, so a test can assert its duration', async () => {
+  const recorded = record()
+  const timed = tracer.startSpan('timed')
+  await Bun.sleep(25)
+  timed.end()
+  const [span] = recorded.spans
+  const [startSeconds = 0, startNanos = 0] = span?.startTime ?? []
+  const [endSeconds = 0, endNanos = 0] = span?.endTime ?? []
+  const durationMs = (endSeconds - startSeconds) * 1e3 + (endNanos - startNanos) / 1e6
+  expect(durationMs).toBeGreaterThanOrEqual(20)
+  expect(durationMs).toBeLessThan(5000)
 })
 
 test('a root span takes the chosen trace id and no parent, even inside another span', () => {
