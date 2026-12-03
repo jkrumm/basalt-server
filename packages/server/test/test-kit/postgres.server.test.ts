@@ -149,6 +149,55 @@ test(
 )
 
 test(
+  'a cluster halts, refuses connections, and resumes on its port with its data',
+  async () => {
+    const cluster = await startTestCluster()
+    try {
+      await query(cluster.url, 'CREATE TABLE kept (id int)')
+      await query(cluster.url, 'INSERT INTO kept VALUES (7)')
+      await cluster.halt()
+      expect(existsSync(cluster.dir)).toBe(true)
+      const port = Number(new URL(cluster.url).port)
+      const refused = await Bun.connect({
+        hostname: '127.0.0.1',
+        port,
+        socket: { data() {} },
+      }).then(
+        () => 'connected',
+        (error: { code?: string }) => error.code,
+      )
+      expect(refused).toBe('ECONNREFUSED')
+      await cluster.resume()
+      expect(await query(cluster.url, 'SELECT id FROM kept')).toEqual([{ id: 7 }])
+    } finally {
+      await cluster.stop()
+    }
+    expect(existsSync(cluster.dir)).toBe(false)
+  },
+  TIMEOUT_MS,
+)
+
+test(
+  'resume throws when another process took the port while the cluster was halted',
+  async () => {
+    const cluster = await startTestCluster()
+    const port = Number(new URL(cluster.url).port)
+    try {
+      await cluster.halt()
+      const holder = Bun.serve({ port, hostname: '127.0.0.1', fetch: () => new Response() })
+      try {
+        expect(await cluster.resume().catch(String)).toContain('postgres did not start again')
+      } finally {
+        await holder.stop(true)
+      }
+    } finally {
+      await cluster.stop()
+    }
+  },
+  TIMEOUT_MS,
+)
+
+test(
   'the next start sweeps a cluster whose owner is gone, and no other',
   async () => {
     // The owner lives while the cluster starts, so that no other run's sweep takes it before this one.
