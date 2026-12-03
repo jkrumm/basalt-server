@@ -54,7 +54,7 @@ This file describes the newest source, which can be ahead of the release you ins
    `{ "overrides": [{ "files": ["src/**"], "rules": { "no-console": "off" } }] }`.
 7. **Test kit.** Replace a local port finder, clock, wait helper or Postgres starter with `basalt-server/test`, and a
    process smoke's own spawn with its `startServerProcess` and `runServerProcess`. It
-   needs the PostgreSQL 16+ server binaries on the host. With `basalt-server` 1.3.0 or earlier, `tsc` also needs
+   needs the PostgreSQL 16+ server binaries on the host. With `basalt-server` 1.4.0 or earlier, `tsc` also needs
    `ES2023` in `lib` here (`test-kit/postgres.ts` calls `toSorted`).
 8. **Doctor in `make check`.** `bunx --no-install basalt-server doctor .` (in a workspace, see below). A deliberate exception goes into
    `package.json` under `basaltServer.doctor.allow` with its reason.
