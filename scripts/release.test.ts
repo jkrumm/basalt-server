@@ -18,6 +18,10 @@ case "$1 $2" in
   "run list")
     workflow=""
     while [ $# -gt 0 ]; do [ "$1" = --workflow ] && workflow="$2"; shift; done
+    if [ "$workflow" = ci.yml ]; then
+      if [ -f "$STUB/ci-pending" ]; then echo false; else echo true; fi
+      exit 0
+    fi
     [ -f "$STUB/ran-$workflow" ] && echo 7
     ;;
   "workflow run")
@@ -178,6 +182,18 @@ describe('make release-dry and make release', () => {
       const unreleased = await release('', 'basalt-server')
       expect(unreleased.code).toBe(0)
       expect(unreleased.output).toContain('no release is due')
+    },
+    TIMEOUT_MS,
+  )
+
+  test(
+    'nothing is dispatched for a commit ci has not passed yet',
+    async () => {
+      await put(stub, { serves: '0.0.0\n', 'ci-pending': '' })
+      const result = await release('1.0.0\n')
+      expect(result.code).toBe(1)
+      expect(result.output).toContain('ci has no successful push run')
+      expect(await dispatched()).toEqual([])
     },
     TIMEOUT_MS,
   )

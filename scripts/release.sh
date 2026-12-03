@@ -134,6 +134,12 @@ gh auth status >/dev/null 2>&1 || die "gh is not authenticated"
 before=$(registry_version "$name") || die "cannot read the registry"
 # Without the name on npm there is no trusted publisher, and a tag would be cut that nothing can publish.
 [ -n "$before" ] || die "$name is not on npm yet: run scripts/npm-bootstrap.sh $name first (docs/release.md)"
+# release.yml refuses a commit ci has not passed, and that refusal is a red run on the commit: ask before dispatching.
+if [ "$resume" = 0 ]; then
+  green=$(gh run list --repo "$REPO" --workflow ci.yml --commit "$sha" --event push \
+    --json conclusion --jq 'any(.[]; .conclusion == "success")') || die "cannot read ci's runs"
+  [ "$green" = true ] || die "ci has no successful push run on $sha: wait for it, then release again"
+fi
 
 confirm "$version"
 
