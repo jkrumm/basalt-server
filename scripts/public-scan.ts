@@ -35,11 +35,12 @@ const RULES: Array<{ rule: string; pattern: RegExp }> = [
   { rule: 'token:aws', pattern: /\bAKIA[0-9A-Z]{16}\b/g },
   { rule: 'token:pem', pattern: /-----BEGIN (?:[A-Z]+ )*PRIVATE KEY-----/g },
   { rule: 'token:jwt', pattern: /\beyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]*/g },
-  // A long value with letters and digits, given to a name that says it is secret.
+  // A long value with letters and digits, given to a name that says it is secret, by `:`, `=` or one
+  // of make's `:=`, `::=`, `:::=`, `?=` and `+=`.
   {
     rule: 'token:assigned-secret',
     pattern:
-      /(?:key|token|secret|password|passwd)[A-Za-z0-9_]*["']?\s*[:=]\s*["']?(?=[A-Za-z0-9+/_=-]*\d)(?=[A-Za-z0-9+/_=-]*[A-Za-z])[A-Za-z0-9+/_=-]{24,}/gi,
+      /(?:key|token|secret|password|passwd)[A-Za-z0-9_]*["']?\s*(?:(?::{1,3}|[?+])?=|:)\s*["']?(?=[A-Za-z0-9+/_=-]*\d)(?=[A-Za-z0-9+/_=-]*[A-Za-z])[A-Za-z0-9+/_=-]{24,}/gi,
   },
   { rule: 'op-reference', pattern: /\bop:\/\/[\w$<{-]/g },
 ]

@@ -28,6 +28,10 @@ const RED: Array<[rule: string, line: string]> = [
   ['token:jwt', glue('ey', 'J', filler, '.', filler, '.sig')],
   ['token:assigned-secret', `API_TOKEN=${filler}`],
   ['token:assigned-secret', `"clientSecret": "${filler}"`],
+  ...[':=', '::=', ':::=', '?=', '+='].map((operator): [string, string] => [
+    'token:assigned-secret',
+    `export API_KEY ${operator} ${filler}`,
+  ]),
   ['op-reference', glue('op:', '//', 'vault/item/field')],
 ]
 
