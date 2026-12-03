@@ -1,4 +1,5 @@
 {
   "entry": ["apps/reference/test/support/delivery-worker.ts"],
-  "ignorePatterns": ["docs/spikes/s3/**", "packages/server/test/oxlint/fixtures/**"]
+  "ignorePatterns": ["docs/spikes/s3/**", "packages/server/test/oxlint/fixtures/**"],
+  "ignoreDependencies": ["basalt-config", "changie"]
 }
