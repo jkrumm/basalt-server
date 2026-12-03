@@ -7,4 +7,10 @@ export {
   type TestCluster,
   type TestDatabase,
 } from './postgres.ts'
+export {
+  recordingTelemetry,
+  type RecordedLog,
+  type RecordedSpan,
+  type RecordingTelemetry,
+} from './telemetry.ts'
 export { until } from './until.ts'

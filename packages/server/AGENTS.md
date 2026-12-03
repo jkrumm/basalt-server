@@ -15,6 +15,7 @@ await telemetry.shutdown() // the drain's last step; never rejects
 - `headers: parseOtlpHeaders(process.env.OTEL_EXPORTER_OTLP_HEADERS)`: `name=value` pairs separated by commas, split at the first `=`, values percent-decoded, blank pairs skipped; a malformed entry throws `entry N: ...` without quoting a value. Do not parse the variable by hand.
 - `metricLabels: { 'a.count': ['build'] }` keeps only the listed attribute keys of that instrument on export: a stray label cannot reach a series. Spans and logs are not filtered.
 - The SDK versions are this package's own: add no `@opentelemetry/sdk-*` or exporter beside it.
+- Before starting a root span on your own trace id (a job id) or asserting on spans or logs in a test, read `src/telemetry/TRACES.md`: `startRootSpan` and `recordingTelemetry` own both.
 
 ### A server's own span, metric or log
 
@@ -53,7 +54,7 @@ An edge folder with another name (`routes`, `api`) needs this beside `extends`; 
 
 ## Test kit
 
-`import { freePort, manualClock, recordingFetch, startTestDatabase, until } from 'basalt-server/test'`
+`import { freePort, manualClock, recordingFetch, recordingTelemetry, startTestDatabase, until } from 'basalt-server/test'`
 
 - `await startTestDatabase()` in `beforeAll` (60_000 ms): `database.url` is your `DATABASE_URL`, migrate it; `await database.stop()` in `afterAll`. One private cluster per `bun test` run, shared by its `--parallel` workers; a database and a non-superuser role per call. `startTestCluster()` gives your own cluster with a superuser URL, for settings and restarts; `halt()` and `resume()` stop and start it on its port, data kept.
 - Needs PostgreSQL 16+: `PG_BIN_DIR`, else `initdb` on `PATH`, else Homebrew's or `/usr/lib/postgresql`'s newest. Missing, the run fails; never skip it.

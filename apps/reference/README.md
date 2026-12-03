@@ -108,10 +108,10 @@ single run.
 | `src/http/openapi.ts` | the document's route and what the contract check is told about this app | written here |
 | `src/ports/` | one interface per dependency, fakes in `fakes.ts` | iris `server/src/ports/` |
 | `src/adapters/` | the ports on Postgres, pg-boss and HTTP | iris `server/src/adapters/` |
-| `src/app/delivery.ts` | the outbox, its delivery job and the backoff ladder | the ladder from email-gateway `src/db/jobs.ts` |
+| `src/app/delivery.ts` | the outbox, its delivery job, the backoff ladder and a root span per attempt on the row's trace | the ladder from email-gateway `src/db/jobs.ts` |
 | `src/db/client.ts` | the Drizzle client and the migration lock | free-planning-poker `apps/api/src/db/client.ts` |
 | `test/migrations.test.ts` | the drift test | free-planning-poker `apps/api/src/db/migrations.test.ts` |
-| `basalt-server/test` | the test database, `freePort`, `until`, the manual clock, the recording `fetch` | the package |
+| `basalt-server/test` | the test database, `freePort`, `until`, the manual clock, the recording `fetch`, the recorded telemetry | the package |
 
 No classes, no container, and nothing happens at import except in `src/index.ts` (and the worker a test spawns).
 

@@ -1,0 +1,4 @@
+project: basalt-server
+kind: Added
+body: basalt-server/telemetry adds `startRootSpan`, a span with no parent on a trace id you choose, so a trace joins a stored row (a job id) without a synthetic parent.
+time: 2026-12-03T07:22:44.453298+01:00
