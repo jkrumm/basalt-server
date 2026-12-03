@@ -15,6 +15,7 @@ await telemetry.shutdown() // the drain's last step; never rejects
 - `headers: parseOtlpHeaders(process.env.OTEL_EXPORTER_OTLP_HEADERS)`: `name=value` pairs separated by commas, split at the first `=`, values percent-decoded, blank pairs skipped; a malformed entry throws `entry N: ...` without quoting a value. Do not parse the variable by hand.
 - `metricLabels: { 'a.count': ['build'] }` keeps only the listed attribute keys of that instrument on export: a stray label cannot reach a series. Spans and logs are not filtered.
 - The SDK versions are this package's own: add no `@opentelemetry/sdk-*` or exporter beside it.
+- To replay records that already have a resource, IDs and timestamps, use `createOtlpSender({ endpoint, headers, timeoutMs, maxInFlight })` from `basalt-server/telemetry`. Call `send({ signal, encoding, body })` with serialized JSON or a protobuf `ArrayBuffer`. Count the returned `outcome`; `accepted` means HTTP 2xx, not record-level acceptance. The sender does not queue, follow redirects or retry.
 - Before starting a root span on your own trace id (a job id) or asserting on spans or logs in a test, read `src/telemetry/TRACES.md`: `startRootSpan` and `recordingTelemetry` own both.
 
 ### A server's own span, metric or log

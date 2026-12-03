@@ -21,6 +21,7 @@ import { BatchSpanProcessor, TracerProvider, type SpanProcessor } from '@opentel
 export type { ReadableSpan, SpanProcessor } from '@opentelemetry/sdk-trace'
 import { reportExports } from './export-report.ts'
 export { parseOtlpHeaders } from './headers.ts'
+export { createOtlpSender, type OtlpSendResult, type OtlpSenderOptions } from './sender.ts'
 import { telemetryResource, type ResourceOptions } from './resource.ts'
 import { idGenerator } from './root-span.ts'
 export { startRootSpan, type RootSpanOptions } from './root-span.ts'
