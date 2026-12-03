@@ -192,11 +192,12 @@ async function diagnose(dir: string, entry = ENTRY): Promise<Report> {
     return lines.findIndex((line, index) => index > start && line.includes(`"${name}"`)) + 1 || 1
   }
 
+  const entryPath = resolve(root, entry)
   const files = await sources(root)
   for (const [path, content] of files) {
     const file = relative(root, path)
-    // A one-shot script under scripts/ exits with no lifecycle to drain, so local-signals does not check it.
-    const oneShot = covers('scripts', file)
+    // A one-shot script under scripts/ exits with no lifecycle to drain, so local-signals does not check it; the entry does.
+    const oneShot = covers('scripts', file) && path !== entryPath
     for (const [index, line] of content.split('\n').entries()) {
       for (const { rule, pattern, message } of LINE_RULES) {
         if (oneShot && rule === 'local-signals') continue
@@ -232,7 +233,6 @@ async function diagnose(dir: string, entry = ENTRY): Promise<Report> {
     }
   }
 
-  const entryPath = resolve(root, entry)
   const bootstrap = reachable(entryPath, files)
   const entryFile = relative(root, entryPath)
   const missing = files.has(entryPath) ? '' : `entry file ${entryFile} not found: pass --entry`

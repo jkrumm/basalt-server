@@ -131,6 +131,15 @@ describe('local-signals', () => {
     ])
   })
 
+  test('the entry stays checked when it is a file under scripts/', async () => {
+    const dir = await server({
+      files: { 'scripts/server.ts': `${ENTRY}process.on('SIGTERM', stop)\n` },
+    })
+    expect(await findings(dir, '--entry', 'scripts/server.ts')).toEqual([
+      expect.stringContaining('scripts/server.ts:4: local-signals: own handling of SIGTERM'),
+    ])
+  })
+
   test("process.exit as the lifecycle's exit option is clean, beside another one it is not", async () => {
     const dir = await server({
       files: {
@@ -417,14 +426,14 @@ describe('allow', () => {
 describe('allow with paths', () => {
   const scripts = {
     'src/migrate.ts': 'process.exit(1)\n',
-    'scripts/seed.ts': 'process.exit(1)\n',
+    'tools/seed.ts': 'process.exit(1)\n',
     'src/index.ts': `${ENTRY}process.on('SIGTERM', stop)\n`,
   }
 
   test('it hides the rule in the named files and directories only, and prints them', async () => {
     const dir = await server({
       manifest: allow({
-        'local-signals': { reason: 'one-shot commands', paths: ['./src/migrate.ts', 'scripts/'] },
+        'local-signals': { reason: 'one-shot commands', paths: ['./src/migrate.ts', 'tools/'] },
       }),
       files: { ...scripts, 'scripts-old/a.ts': 'process.exit(1)\n' },
     })
@@ -434,7 +443,7 @@ describe('allow with paths', () => {
       'scripts-old/a.ts:1: local-signals',
       'src/index.ts:4: local-signals',
       'basalt-server doctor: 2 findings, 4 files scanned, 1 allowed',
-      '  allowed local-signals in src/migrate.ts, scripts: one-shot commands',
+      '  allowed local-signals in src/migrate.ts, tools: one-shot commands',
     ])
   })
 

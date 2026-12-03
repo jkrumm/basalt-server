@@ -1,4 +1,4 @@
 project: basalt-server
 kind: Added
-body: A doctor allow can name `paths` (`{ "reason", "paths" }`), so one-shot scripts keep their process.exit while the server entry stays checked.
+body: A doctor allow can name `paths` (`{ "reason", "paths" }`) for a one-shot command under `src/`, while the server entry stays checked; `scripts/` needs no allow.
 time: 2026-12-03T13:58:45.892724+01:00
