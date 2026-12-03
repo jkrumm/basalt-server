@@ -47,7 +47,9 @@ fmt: ## Format every file in place
 spec: ## Rewrite apps/reference/openapi.json from the routes
 	@bun scripts/openapi.ts --write
 
+# In a step container the host's uid has no passwd entry, and the test kit's initdb needs one (scripts/step-image/Dockerfile).
 test: ## bun test with coverage, the files in 4 workers
+	@if ! getent passwd $$(id -u) >/dev/null 2>&1 && [ -w /etc/passwd ]; then echo "step:x:$$(id -u):$$(id -g)::$${HOME:-/tmp}:/bin/sh" >> /etc/passwd; fi
 	@bun test --parallel=$(TEST_WORKERS) --timeout=$(TEST_TIMEOUT_MS) $(call JUNIT,unit)
 
 pack-test: ## Pack both packages, install the tarballs outside the workspace, import every export
