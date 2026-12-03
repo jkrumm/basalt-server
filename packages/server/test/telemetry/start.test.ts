@@ -5,12 +5,15 @@ import {
   logs,
   metrics,
   propagation,
+  ROOT_CONTEXT,
   SeverityNumber,
   SpanKind,
   SpanStatusCode,
   startRootSpan,
   startTelemetry,
   trace,
+  type AttributeValue,
+  type SpanProcessor,
   type Telemetry,
   type TelemetryOptions,
 } from '../../src/telemetry/index.ts'
@@ -95,6 +98,57 @@ test("a server's own span, metric and log leave through what the package exports
   const sent = bodies.join()
   for (const name of ['server.span', 'server.log', 'server.count']) expect(sent).toContain(name)
   expect(sent).not.toContain('server.too_early')
+})
+
+test('span processors run in order before OTLP export', async () => {
+  const bodies: string[] = []
+  const server = Bun.serve({
+    port: 0,
+    hostname: '127.0.0.1',
+    async fetch(request) {
+      if (new URL(request.url).pathname === '/v1/traces') bodies.push(await request.text())
+      return new Response()
+    },
+  })
+  servers.push(server)
+  const attribute: AttributeValue = 'original-attribute'
+  const scrub: SpanProcessor = {
+    onStart(span) {
+      span.setAttribute('example', attribute)
+    },
+    onEnd(span) {
+      expect(span.attributes['example']).toBe(attribute)
+      span.attributes['example'] = 'scrubbed-attribute'
+      span.events.splice(0, 1)
+      span.status.message = 'scrubbed-status'
+    },
+    forceFlush: () => Promise.resolve(),
+    shutdown: () => Promise.resolve(),
+  }
+  const started = start({
+    endpoint: server.url.href,
+    spanProcessors: [
+      scrub,
+      {
+        ...scrub,
+        onStart() {},
+        onEnd(span) {
+          span.attributes['example'] = `${String(span.attributes['example'])}-second`
+        },
+      },
+    ],
+  })
+  const span = trace.getTracer('test').startSpan('processed', {}, ROOT_CONTEXT)
+  span.addEvent('original-event')
+  span.addEvent('kept-event')
+  span.setStatus({ code: SpanStatusCode.ERROR, message: 'original-status' })
+  span.end()
+  await started.shutdown()
+  const sent = bodies.join()
+  for (const value of ['scrubbed-attribute-second', 'kept-event', 'scrubbed-status']) {
+    expect(sent).toContain(value)
+  }
+  expect(sent).not.toContain('original-')
 })
 
 test('metricLabels exports only the listed attributes of its instrument', async () => {

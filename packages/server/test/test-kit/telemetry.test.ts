@@ -107,6 +107,38 @@ test('one recording at a time', () => {
   expect(() => recordingTelemetry()).toThrow('stop() the recording under way first')
 })
 
+test('runs processors for this recording, including on spans from a cached tracer', () => {
+  telemetry = recordingTelemetry({
+    spanProcessors: [
+      {
+        onStart(span) {
+          span.setAttribute('example', 'original')
+        },
+        onEnding(span) {
+          span.addEvent('ending')
+        },
+        onEnd(span) {
+          expect(span.attributes['example']).toBe('original')
+          span.attributes['example'] = 'scrubbed'
+        },
+        forceFlush: () => Promise.resolve(),
+        shutdown: () => Promise.resolve(),
+      },
+    ],
+  })
+  tracer.startSpan('processed').end()
+  expect(telemetry.spans[0]).toMatchObject({
+    attributes: { example: 'scrubbed' },
+    events: [{ name: 'ending' }],
+  })
+  const unfinished = tracer.startSpan('unfinished')
+  telemetry.stop()
+  const next = record()
+  unfinished.end()
+  tracer.startSpan('unprocessed').end()
+  expect(next.spans).toMatchObject([{ name: 'unprocessed', attributes: {}, events: [] }])
+})
+
 test('refuses to record beside a registered startTelemetry', async () => {
   const started = startTelemetry({
     serviceName: 'example-server',

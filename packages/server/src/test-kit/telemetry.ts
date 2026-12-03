@@ -25,6 +25,8 @@ import {
   SimpleSpanProcessor,
   TracerProvider,
   type ReadableSpan,
+  type Span as SdkSpan,
+  type SpanProcessor,
 } from '@opentelemetry/sdk-trace'
 
 import { idGenerator } from '../telemetry/root-span.ts'
@@ -56,12 +58,17 @@ export type RecordedLog = {
 }
 
 export type RecordingTelemetry = {
-  /** The spans ended so far, in the order they ended. */
+  /** Spans started and ended in this recording, in the order they ended. */
   readonly spans: readonly RecordedSpan[]
   /** The log records emitted so far. */
   readonly logs: readonly RecordedLog[]
   /** Unregisters the providers; `spans` and `logs` keep what they held. */
   stop(): void
+}
+
+export type RecordingTelemetryOptions = {
+  /** Span hooks run in order before recording; the caller owns processor cleanup. */
+  readonly spanProcessors?: readonly SpanProcessor[] | undefined
 }
 
 function recordedSpan(span: ReadableSpan): RecordedSpan {
@@ -91,6 +98,34 @@ function recordedLog(record: ReadableLogRecord): RecordedLog {
   }
 }
 
+let activeProcessors: readonly SpanProcessor[] | undefined
+
+// Cached tracers keep this provider; choose the hooks for the current recording, not the first one.
+class RecordingSpanProcessor extends SimpleSpanProcessor {
+  readonly #started = new WeakMap<ReadableSpan, readonly SpanProcessor[]>()
+
+  constructor(exporter: InMemorySpanExporter) {
+    super({ exporter })
+  }
+
+  override onStart(span: SdkSpan, parent: Parameters<SpanProcessor['onStart']>[1]): void {
+    if (!activeProcessors) return
+    this.#started.set(span, activeProcessors)
+    for (const processor of activeProcessors) processor.onStart(span, parent)
+  }
+
+  onEnding(span: SdkSpan): void {
+    if (!activeProcessors || this.#started.get(span) !== activeProcessors) return
+    for (const processor of activeProcessors) processor.onEnding?.(span)
+  }
+
+  override onEnd(span: ReadableSpan): void {
+    if (!activeProcessors || this.#started.get(span) !== activeProcessors) return
+    for (const processor of activeProcessors) processor.onEnd(span)
+    super.onEnd(span)
+  }
+}
+
 function build() {
   const spans = new InMemorySpanExporter()
   const records = new InMemoryLogRecordExporter()
@@ -99,7 +134,7 @@ function build() {
     records,
     tracerProvider: new TracerProvider({
       idGenerator,
-      spanProcessors: [new SimpleSpanProcessor({ exporter: spans })],
+      spanProcessors: [new RecordingSpanProcessor(spans)],
     }),
     loggerProvider: new LoggerProvider({
       processors: [new SimpleLogRecordProcessor({ exporter: records })],
@@ -116,7 +151,7 @@ let recording = false
  * Starts recording. Call it before the code under test emits, and `stop()` in `afterEach` or
  * `afterAll`: one recording at a time, and none beside a `startTelemetry` with an endpoint. Metrics are not recorded.
  */
-export function recordingTelemetry(): RecordingTelemetry {
+export function recordingTelemetry(options: RecordingTelemetryOptions = {}): RecordingTelemetry {
   if (recording) throw new Error('recordingTelemetry: stop() the recording under way first')
   providers ??= build()
   const { spans, records, tracerProvider, loggerProvider } = providers
@@ -124,6 +159,7 @@ export function recordingTelemetry(): RecordingTelemetry {
     throw new Error('recordingTelemetry: telemetry is already registered in this process')
   }
   recording = true
+  activeProcessors = [...(options.spanProcessors ?? [])]
   spans.reset()
   records.reset()
   logs.setGlobalLoggerProvider(loggerProvider)
@@ -146,6 +182,7 @@ export function recordingTelemetry(): RecordingTelemetry {
       if (kept) return
       kept = read()
       recording = false
+      activeProcessors = undefined
       for (const api of [trace, logs, propagation, context]) api.disable()
     },
   }
