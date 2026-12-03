@@ -16,7 +16,7 @@ bun src/index.ts
 | `PORT` | `3000` | `0` takes a free port; the boot line names it |
 | `HOST` | `127.0.0.1` | |
 | `APP_ENV` | `dev` | `prod` or `dev` |
-| `GIT_SHA` | `unknown` | the version `/health` and telemetry report; with `APP_ENV=prod` it must be a commit sha |
+| `GIT_SHA` | `unknown` | the version `/health` and telemetry report; with `APP_ENV=prod` and an OTLP endpoint it must be a commit sha |
 | `DATABASE_URL` | required | the role needs `CREATE` on the database: the migrator creates schema `reference` |
 | `API_TOKENS` | required | `name:token` pairs separated by commas, each token 32 characters or more, without whitespace |
 | `DATABASE_POOL_MAX` | `2` | sessions of the app's pool |
