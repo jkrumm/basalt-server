@@ -1,0 +1,4 @@
+project: basalt-server
+kind: Added
+body: 'basalt-server/lifecycle exports drainSockets and DRAIN_CLOSE_CODE (4002): a drain step that closes the tracked WebSockets with a close code, waits for them within a bound, and leaves the listener to drainListener.'
+time: 2026-12-03T10:00:00.000000+01:00
