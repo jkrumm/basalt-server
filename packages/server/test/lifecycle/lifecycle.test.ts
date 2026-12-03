@@ -172,6 +172,9 @@ test('boot steps run as called and return their results', async () => {
 
 test('a failing boot step prints one line and exits 1', async () => {
   const { lifecycle, errors, exits } = setup()
+  const drained: string[] = []
+  lifecycle.onDrain('telemetry', () => drained.push('telemetry'), { last: true })
+  lifecycle.onDrain('database', () => drained.push('database'))
   let after = false
   const next = async () => {
     await lifecycle.boot('migration', () => Promise.reject(new Error('no\n  database')))
@@ -182,6 +185,27 @@ test('a failing boot step prints one line and exits 1', async () => {
   expect(errors).toEqual(['boot failed at "migration": no database'])
   expect(exits).toEqual([1])
   expect(after).toBe(false)
+  expect(drained).toEqual(['database', 'telemetry'])
+})
+
+test('a requested clean stop reports a timed-out step and still flushes', async () => {
+  const { lifecycle, errors, exits } = setup({ realTimers: true })
+  let flushed = false
+  lifecycle.onDrain('jobs', () => new Promise(() => {}), { timeoutMs: 10 })
+  lifecycle.onDrain('telemetry', () => (flushed = true))
+  await lifecycle.stop('watchdog', 0)
+  expect(errors).toEqual(['drain: step "jobs" failed: timed out after 10 ms'])
+  expect([flushed, exits]).toEqual([true, [0]])
+})
+
+test('an uncaught exception reaches the logger with its original stack', async () => {
+  const causes: unknown[] = []
+  const { emit, exited } = setup({ console: { log() {}, error: (_, cause) => causes.push(cause) } })
+  const error = new Error('broken')
+  emit('uncaughtException', error)
+  expect(await exited).toBe(1)
+  expect(causes[0]).toBe(error)
+  expect(error.stack).toContain('lifecycle.test.ts')
 })
 
 test('no boot step starts once the drain has begun', async () => {
