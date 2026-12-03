@@ -77,6 +77,9 @@ function absent(error: unknown): undefined {
   throw error
 }
 
+/** Git's rule: a file is binary when a NUL byte is in its first 8000 bytes. */
+const BINARY_PROBE_BYTES = 8000
+
 /** Every finding in the tracked text files of the repository at `root`. */
 async function scanRepo(root: string): Promise<Finding[]> {
   const paths = await trackedFiles(root)
@@ -88,7 +91,7 @@ async function scanRepo(root: string): Promise<Finding[]> {
       const stats = await lstat(full).catch(absent)
       if (stats?.isFile() !== true) return []
       const bytes = await Bun.file(full).bytes()
-      if (bytes.includes(0)) return []
+      if (bytes.subarray(0, BINARY_PROBE_BYTES).includes(0)) return []
       return scanText(path, new TextDecoder().decode(bytes))
     }),
   )
