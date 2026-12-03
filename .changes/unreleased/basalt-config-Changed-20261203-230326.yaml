@@ -1,0 +1,4 @@
+project: basalt-config
+kind: Changed
+body: basalt-config pins oxlint-tsgolint 7.0.2009.
+time: 2026-12-03T23:03:26.868946+01:00

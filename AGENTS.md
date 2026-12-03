@@ -72,7 +72,7 @@ It is a dev-host command: no part of `make check` or CI, and a gate that needs a
   count table of `packages/basalt-config/README.md`; `packages/basalt-config/test/presets.test.ts` holds what a consumer receives.
 - A tool version changes in `packages/basalt-config/package.json` (`toolPins`, never `peerDependencies`: a production install would carry the tools), the root `devDependencies` and the
   README together: an exact version at least seven days old (`npm view <pkg> time`) whose peer ranges agree. The pin
-  compare in `make check` fails when the first two differ.
+  compare in `make check` fails when the first two differ. A `toolPins` move releases as a patch whatever its commit type (`docs/release.md`), and its commit adds the changie fragment.
 - The public scan (`scripts/public-scan.ts`) knows shapes only; never give it a list of names. Its tests join their
   red values from parts, so the test file scans clean.
 

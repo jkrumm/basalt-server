@@ -24,7 +24,7 @@ The codes are those of `scripts/release.sh`; `make` shows a failing recipe as `E
 ## Version
 
 From the conventional commits that touch `packages/<dir>` (test files aside) since the package's last tag: `!` or
-`BREAKING CHANGE:` is a major, `feat` a minor, `fix`, `perf` and a revert a patch. The first release is 1.0.0. A
+`BREAKING CHANGE:` is a major, `feat` a minor, `fix`, `perf` and a revert a patch, and a commit that moves a `toolPins` entry of the manifest is a patch whatever its type. The first release is 1.0.0. A
 `private` package is not released. The tree holds `0.0.0`: the tag is the version, written into the manifest by the
 publish job.
 

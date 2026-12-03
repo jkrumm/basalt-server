@@ -114,6 +114,35 @@ describe('plan', () => {
   )
 
   test(
+    'a commit that moves a toolPins entry is a patch whatever its type, and a chore that moves none is no release',
+    async () => {
+      const repo = await newRepo()
+      await commit(repo, 'feat: first words', {
+        'packages/basalt-config/index.ts': '1',
+        ...fragment('one', 'The first sentence.'),
+        [LEAD]: 'What the package is for.\n',
+      })
+      git(repo, ['tag', 'basalt-config@1.0.0'])
+      await commit(repo, 'chore: tidy the package', { 'packages/basalt-config/index.ts': '2' })
+      expect(plan(repo, 'basalt-config')).toMatchObject({ due: false })
+      await commit(repo, 'chore: pin a tool', {
+        'packages/basalt-config/package.json':
+          '{ "name": "basalt-config", "toolPins": { "oxlint-tsgolint": "7.0.2009" } }',
+        ...fragment('pin', 'basalt-config pins a tool.'),
+      })
+      const result = due(plan(repo, 'basalt-config'))
+      expect(result).toMatchObject({
+        previous: '1.0.0',
+        version: '1.0.1',
+        bump: 'patch',
+        refusal: null,
+      })
+      expect(result.commits[0]).toContain('chore: pin a tool')
+    },
+    TIMEOUT_MS,
+  )
+
+  test(
     'a titled lead names the heading and the release, and stays out of the body',
     async () => {
       const repo = await newRepo()
