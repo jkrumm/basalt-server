@@ -119,6 +119,18 @@ describe('local-signals', () => {
     expect(found[0]).toContain("'basalt-server/lifecycle'")
   })
 
+  test('a one-shot script under scripts/ is not checked for signals or exit, the same code under src/ is', async () => {
+    const dir = await server({
+      files: {
+        'scripts/seed.ts': "process.on('SIGINT', stop)\nprocess.exit(1)\n",
+        'src/seed.ts': 'process.exit(1)\n',
+      },
+    })
+    expect(await findings(dir)).toEqual([
+      expect.stringContaining('src/seed.ts:1: local-signals: process.exit outside the lifecycle'),
+    ])
+  })
+
   test("process.exit as the lifecycle's exit option is clean, beside another one it is not", async () => {
     const dir = await server({
       files: {
@@ -449,7 +461,7 @@ describe('allow with paths', () => {
     ]) {
       const dir = await server({
         manifest: allow({ 'local-signals': entry }),
-        files: { 'scripts/seed.ts': 'process.exit(1)\n' },
+        files: { 'src/seed.ts': 'process.exit(1)\n' },
       })
       expect((await findings(dir)).map((line) => line.split(': ')[1])).toEqual([
         'allow',
