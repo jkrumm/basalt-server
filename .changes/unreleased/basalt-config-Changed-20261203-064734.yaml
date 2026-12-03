@@ -1,0 +1,4 @@
+project: basalt-config
+kind: Changed
+body: 'The oxlint base sets `no-shadow` off: it came in through the `suspicious` category, and a server with a basalt-ui client got 5 findings from this default alone.'
+time: 2026-12-03T06:47:34.223991+01:00
