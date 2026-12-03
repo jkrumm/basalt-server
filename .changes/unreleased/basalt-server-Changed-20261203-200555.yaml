@@ -1,0 +1,4 @@
+project: basalt-server
+kind: Changed
+body: 'The doctor''s local-signals rule skips a server''s scripts/ directory, because a one-shot script that exits has no lifecycle to drain. src/ is still checked, and an allow with paths still works.'
+time: 2026-12-03T20:05:55.000000+01:00

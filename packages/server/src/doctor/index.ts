@@ -194,10 +194,14 @@ async function diagnose(dir: string, entry = ENTRY): Promise<Report> {
 
   const files = await sources(root)
   for (const [path, content] of files) {
+    const file = relative(root, path)
+    // A one-shot script under scripts/ exits with no lifecycle to drain, so local-signals does not check it.
+    const oneShot = covers('scripts', file)
     for (const [index, line] of content.split('\n').entries()) {
       for (const { rule, pattern, message } of LINE_RULES) {
+        if (oneShot && rule === 'local-signals') continue
         const match = pattern.exec(line)
-        if (match) add(relative(root, path), index + 1, rule, message(match))
+        if (match) add(file, index + 1, rule, message(match))
       }
     }
   }

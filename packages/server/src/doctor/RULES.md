@@ -5,7 +5,7 @@ What each finding of `basalt-server doctor` means. The command, its output and t
 | Rule id | Finding |
 |-|-|
 | `local-telemetry` | an `@opentelemetry/*` import, or a `fetch` to `/v1/traces`, `/v1/logs`, `/v1/metrics` |
-| `local-signals` | `process.on`, `process.once` or `process.addListener` of SIGTERM, SIGINT, uncaughtException, unhandledRejection, or of an event named by a variable; `process.exit`, except as an `exit: (code) => process.exit(…)` property on one line, which is createLifecycle's option (the scan does not check which object holds it) |
+| `local-signals` | `process.on`, `process.once` or `process.addListener` of SIGTERM, SIGINT, uncaughtException, unhandledRejection, or of an event named by a variable; `process.exit`, except as an `exit: (code) => process.exit(…)` property on one line, which is createLifecycle's option (the scan does not check which object holds it). Neither is checked under the checked directory's `scripts/`: a one-shot script that exits has no lifecycle to drain. |
 | `local-test-helper` | an own `freePort`, `until`, `manualClock`, `fakeClock`; a spawn of `initdb` or `pg_ctl` |
 | `local-plugin` | `@elysiajs/bearer` or `@elysiajs/opentelemetry` as a dependency |
 | `pin` | a package of `versions.json` at another version, or as a range |
