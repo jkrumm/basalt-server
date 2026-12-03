@@ -103,6 +103,15 @@ describe('the public scan', () => {
     expect((await run(dir)).code).toBe(0)
   })
 
+  test('reads a file whose only NUL byte lies past its first 8000 bytes, and scans it', async () => {
+    const dir = await repo('late-nul', {
+      'notes.md': `${'x'.repeat(8000)}\0\n${glue('npm', '_', filler)}\n`,
+    })
+    const { code, output } = await run(dir)
+    expect(code).toBe(1)
+    expect(output).toContain('notes.md:2: token:npm (npm_…)')
+  })
+
   test('passes over a tracked file that was deleted and not yet staged', async () => {
     const dir = await repo('deleted', { 'kept.md': 'kept', 'gone.md': ipv4 })
     await rm(join(dir, 'gone.md'))
