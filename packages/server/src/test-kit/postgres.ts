@@ -95,7 +95,9 @@ const versionOf = (entry: string) => Number(entry.replace(/\D/g, ''))
 
 /** Version directories as `18` or `postgresql@18`, the newest first; one without a number is last. */
 export const newestFirst = (names: string[]) =>
-  names.toSorted((a, b) => versionOf(b) - versionOf(a))
+  // A copy, then `sort`: `toSorted` is ES2023, and a server's tsc reads this source under its own `lib`.
+  // oxlint-disable-next-line unicorn/no-array-sort
+  [...names].sort((a, b) => versionOf(b) - versionOf(a))
 
 /** `<parent>/<version>/bin` of every installed version, the newest first. */
 async function versionedBins(parent: string, name: RegExp): Promise<string[]> {

@@ -1,0 +1,4 @@
+project: basalt-server
+kind: Fixed
+body: basalt-server/test typechecks on a server whose tsconfig lib is ES2022; its Postgres starter no longer calls toSorted
+time: 2026-12-03T14:00:00.000000+01:00

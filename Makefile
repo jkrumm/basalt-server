@@ -29,6 +29,7 @@ check: ## The whole gate; CI runs it, then `make image`
 	@$(call step,format (oxfmt --check),bunx --no-install oxfmt --check)
 	@$(call step,lint (oxlint),bunx --no-install oxlint --type-aware --deny-warnings)
 	@$(call step,types (tsc),bunx --no-install tsc -p tsconfig.json)
+	@$(call step,types of the shipped source under ES2022,bunx --no-install tsc -p tsconfig.es2022.json)
 	@$(call step,doctor (basalt-server on apps/reference),bun packages/server/src/cli.ts doctor apps/reference)
 	@$(call step,pin compare,bun packages/basalt-config/src/pins.ts package.json)
 	@$(call step,public scan,bun scripts/public-scan.ts)
