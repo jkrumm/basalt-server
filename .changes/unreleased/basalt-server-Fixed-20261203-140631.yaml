@@ -1,0 +1,4 @@
+project: basalt-server
+kind: Fixed
+body: 'Doctor no longer flags `process.exit` written as createLifecycle''s `exit: (code) => process.exit(…)` option.'
+time: 2026-12-03T14:06:31.970021+01:00

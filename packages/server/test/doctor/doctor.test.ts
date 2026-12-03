@@ -119,6 +119,25 @@ describe('local-signals', () => {
     expect(found[0]).toContain("'basalt-server/lifecycle'")
   })
 
+  test("process.exit as the lifecycle's exit option is clean, beside another one it is not", async () => {
+    const dir = await server({
+      files: {
+        'src/stop.ts': [
+          'createLifecycle({ exit: (code) => process.exit(hung ? 0 : code) })',
+          'createLifecycle({ exit: (code: number) => process.exit(code) })',
+          'createLifecycle({ exit: code => process.exit(code) })',
+          'createLifecycle({ exit: (code) => process.exit(code) }); process.exit(1)',
+          'const onExit = (code: number) => process.exit(code)',
+          '',
+        ].join('\n'),
+      },
+    })
+    expect((await findings(dir)).map((line) => line.split(': ')[0])).toEqual([
+      'src/stop.ts:4',
+      'src/stop.ts:5',
+    ])
+  })
+
   test('process.on of another event is clean', async () => {
     const dir = await server({ files: { 'src/exit.ts': "process.on('beforeExit', flush)\n" } })
     expect(await findings(dir)).toEqual([])
