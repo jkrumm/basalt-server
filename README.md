@@ -18,7 +18,7 @@ Two packages are built here:
 - boot and drain: `lifecycle`, one health body and the drain order;
 - telemetry: the OpenTelemetry bootstrap;
 - the Elysia parts: `bearer`, the request span, the event-stream helper;
-- the test kit: port finder, clock, wait helper, Postgres starter;
+- the test kit: port finder, clock, wait helper, Postgres starter, process smoke;
 - the backend lint preset, `doctor` (checks a server against this standard) and `versions.json` (the one Elysia release every server takes).
 
 They are not:

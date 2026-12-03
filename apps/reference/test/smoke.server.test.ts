@@ -1,5 +1,13 @@
 /** The process shape: the real entry file against a test database, from boot to exit. */
-import { freePort, startTestDatabase, until, type TestDatabase } from 'basalt-server/test'
+import {
+  freePort,
+  runServerProcess,
+  startServerProcess,
+  startTestDatabase,
+  until,
+  type ServerProcess,
+  type TestDatabase,
+} from 'basalt-server/test'
 import { DRAIN_DEADLINE_MS } from 'basalt-server/lifecycle'
 import { afterAll, beforeAll, expect, test } from 'bun:test'
 import { fileURLToPath } from 'node:url'
@@ -10,60 +18,50 @@ const ENTRY = fileURLToPath(new URL('../src/index.ts', import.meta.url))
 const token = 'a'.repeat(32)
 
 let database: TestDatabase
-const children: Bun.Subprocess[] = []
+const servers: ServerProcess[] = []
 
 beforeAll(async () => {
   database = await startTestDatabase()
 }, 60_000)
 
 afterAll(async () => {
-  for (const child of children) child.kill('SIGKILL')
+  for (const server of servers) server.kill()
   await database?.stop()
 })
 
 /** Only what is listed reaches the process: no variable of the host's. */
-function start(env: Record<string, string>) {
-  const child = Bun.spawn([process.execPath, ENTRY], {
-    env: { PORT: '0', API_TOKENS: `ci:${token}`, GIT_SHA: 'smoke', ...env },
-    stdout: 'pipe',
-    stderr: 'pipe',
-  })
-  children.push(child)
-  return child
-}
+const entry = (env: Record<string, string>) => ({
+  entry: ENTRY,
+  env: { API_TOKENS: `ci:${token}`, GIT_SHA: 'smoke', ...env },
+})
 
-/**
- * Reads stdout up to the line about the schedule, which follows the one that says where the process
- * listens; `boot` is everything up to there.
- */
-async function listening(stream: ReadableStream<Uint8Array>) {
-  const decoder = new TextDecoder()
-  let seen = ''
-  for await (const chunk of stream) {
-    seen += decoder.decode(chunk, { stream: true })
-    const url = /listening on (\S+)[^]*\nretention[^\n]*\n/.exec(seen)?.[1]
-    if (url) return { base: url, boot: seen }
-  }
-  throw new Error(`the process ended before it listened: ${seen}`)
+async function start(env: Record<string, string>) {
+  const server = await startServerProcess(entry(env))
+  servers.push(server)
+  return server
 }
 
 /** The first answer of `/health` that is not a 200: the drain has begun. */
-const drainingAnswer = (base: string) =>
+const drainingAnswer = (server: ServerProcess) =>
   until(async () => {
-    const response = await fetch(`${base}/health`, { headers: { connection: 'close' } })
+    const response = await server.health()
     return response.status === 200 ? undefined : response
   }, 'the drain to begin')
 
 test('boots, serves each route group and exits 0 on SIGTERM', async () => {
-  const child = start({ DATABASE_URL: database.url, NOTE_RETENTION_DAYS: '30' })
-  const { base, boot } = await listening(child.stdout)
+  const server = await start({ DATABASE_URL: database.url, NOTE_RETENTION_DAYS: '30' })
+  const { base } = server
+  // The schedules step runs after the listener is up, so its line can follow the first answer.
+  await until(() => server.output().stdout.includes('\nretention: '), 'the schedule line')
+  const boot = server.output().stdout
+  expect(boot).toContain(`listening on ${base} `)
   expect(boot.split('\n').filter((line) => line.startsWith('delivery'))).toEqual([
     'delivery is off: EMAIL_GATEWAY_URL is unset, outbox rows stay pending',
   ])
 
   expect(boot).toMatch(/\nretention: scheduled, next run \d{4}-\d{2}-\d{2}T0[12]:00:00\.000Z\n/)
 
-  const health = await fetch(`${base}/health`)
+  const health = await server.health()
   expect([health.status, await health.json()]).toEqual([
     200,
     { status: 'ok', version: 'smoke', reasons: [] },
@@ -94,33 +92,32 @@ test('boots, serves each route group and exits 0 on SIGTERM', async () => {
   client.abort()
 
   const stopped = performance.now()
-  child.kill('SIGTERM')
-  expect(await child.exited).toBe(0)
+  const exit = await server.stop()
   expect(performance.now() - stopped).toBeLessThan(DRAIN_DEADLINE_MS)
-  expect(await new Response(child.stderr).text()).toBe('')
+  expect([exit.code, exit.stderr]).toEqual([0, ''])
+  expect(exit.stdout).toContain('drained in')
 }, 60_000)
 
 test('a drain with an open stream ends the stream and exits 0', async () => {
-  const child = start({ DATABASE_URL: database.url })
-  const { base } = await listening(child.stdout)
-  const events = await fetch(`${base}/notes/events`, {
+  const server = await start({ DATABASE_URL: database.url })
+  const events = await fetch(`${server.base}/notes/events`, {
     headers: { authorization: `Bearer ${token}` },
   })
   const stream = frames(events.body)
   expect(await stream.next()).toMatchObject({ event: 'ready' })
   const stopped = performance.now()
-  child.kill('SIGTERM')
+  const exited = server.stop()
   expect(await stream.next()).toBeUndefined()
   // A stream left open would hold the listener to the deadline, which exits 1.
-  expect(await child.exited).toBe(0)
+  const exit = await exited
   expect(performance.now() - stopped).toBeLessThan(DRAIN_DEADLINE_MS)
-  expect(await new Response(child.stderr).text()).toBe('')
+  expect([exit.code, exit.stderr]).toEqual([0, ''])
 }, 60_000)
 
 // The request in flight makes the listener step slow, and the listener stays open for it.
 test('while a request in flight drains, /health answers 503, and it is answered before the exit', async () => {
-  const child = start({ DATABASE_URL: database.url })
-  const base = new URL((await listening(child.stdout)).base)
+  const server = await start({ DATABASE_URL: database.url })
+  const base = new URL(server.base)
   const body = JSON.stringify({ body: 'in flight' })
   let answered = ''
   const seen = Promise.withResolvers<void>()
@@ -151,14 +148,14 @@ test('while a request in flight drains, /health answers 503, and it is answered 
     ].join('\r\n'),
   )
   await seen.promise
-  child.kill('SIGTERM')
-  const draining = await drainingAnswer(base.origin)
+  const exited = server.stop()
+  const draining = await drainingAnswer(server)
   expect([draining.status, await draining.json()]).toEqual([
     503,
     { status: 'draining', version: 'smoke', reasons: [] },
   ])
   socket.write(body)
-  expect(await child.exited).toBe(0)
+  expect((await exited).code).toBe(0)
   await closed.promise
   expect(answered).toContain('201 Created')
 }, 60_000)
@@ -166,8 +163,10 @@ test('while a request in flight drains, /health answers 503, and it is answered 
 test('a taken port fails the listen step', async () => {
   const holder = Bun.serve({ port: 0, hostname: '127.0.0.1', fetch: () => new Response() })
   try {
-    const child = start({ DATABASE_URL: database.url, PORT: String(holder.port) })
-    const [stderr, code] = await Promise.all([new Response(child.stderr).text(), child.exited])
+    const { code, stderr } = await runServerProcess({
+      ...entry({ DATABASE_URL: database.url }),
+      port: holder.port,
+    })
     expect(code).not.toBe(0)
     expect(stderr).toStartWith('boot failed at "listen": ')
   } finally {
@@ -183,8 +182,7 @@ test.each<[string, Record<string, string>]>([
   async (step, env) => {
     // Nothing listens on a port that was free a moment ago.
     const unreachable = `postgres://postgres@127.0.0.1:${await freePort()}/postgres`
-    const child = start({ DATABASE_URL: unreachable, ...env })
-    const [stderr, code] = await Promise.all([new Response(child.stderr).text(), child.exited])
+    const { code, stderr } = await runServerProcess(entry({ DATABASE_URL: unreachable, ...env }))
     expect(code).not.toBe(0)
     expect(stderr.trimEnd().split('\n')).toHaveLength(1)
     expect(stderr).toStartWith(`boot failed at "${step}": `)

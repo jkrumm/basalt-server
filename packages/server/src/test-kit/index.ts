@@ -2,6 +2,14 @@ export { manualClock, type ManualClock } from './clock.ts'
 export { recordingFetch, type RecordedCall } from './fetch.ts'
 export { freePort } from './port.ts'
 export {
+  runServerProcess,
+  startServerProcess,
+  type ProcessExit,
+  type ProcessOutput,
+  type ServerProcess,
+  type ServerProcessOptions,
+} from './process.ts'
+export {
   startTestCluster,
   startTestDatabase,
   type TestCluster,

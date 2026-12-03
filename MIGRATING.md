@@ -41,7 +41,8 @@ One section per release a server has to act on, newest first. A server that runs
 6. **Lint preset.** Extend `basalt-server/oxlint.json`, run `oxlint --type-aware --deny-warnings`, and move Elysia
    imports into `src/app.ts` and `src/http/`. An edge folder with another name restates the telemetry ban in its own
    override (`packages/server/AGENTS.md`, "Lint").
-7. **Test kit.** Replace a local port finder, clock, wait helper or Postgres starter with `basalt-server/test`. It
+7. **Test kit.** Replace a local port finder, clock, wait helper or Postgres starter with `basalt-server/test`, and a
+   process smoke's own spawn with its `startServerProcess` and `runServerProcess`. It
    needs the PostgreSQL 16+ server binaries on the host.
 8. **Doctor in `make check`.** `bunx --no-install basalt-server doctor .` (in a workspace, see below). A deliberate exception goes into
    `package.json` under `basaltServer.doctor.allow` with its reason.
