@@ -111,7 +111,7 @@ single run.
 | `src/app/delivery.ts` | the outbox, its delivery job, the backoff ladder and a root span per attempt on the row's trace | the ladder from email-gateway `src/db/jobs.ts` |
 | `src/db/client.ts` | the Drizzle client and the migration lock | free-planning-poker `apps/api/src/db/client.ts` |
 | `test/migrations.test.ts` | the drift test | free-planning-poker `apps/api/src/db/migrations.test.ts` |
-| `basalt-server/test` | the test database, `freePort`, `until`, the manual clock, the recording `fetch`, the recorded telemetry | the package |
+| `basalt-server/test` | the test database, the smoke's server process, `freePort`, `until`, the manual clock, the recording `fetch`, the recorded telemetry | the package |
 
 No classes, no container, and nothing happens at import except in `src/index.ts` (and the worker a test spawns).
 
@@ -130,7 +130,7 @@ A port with behaviour of its own has one contract suite that the fake and the ad
 | Route | `test/app.test.ts`, `test/eden.test.ts` | `createApp` on fakes, through `handle` or Eden |
 | Stream | `test/stream.test.ts` | `createApp` on fakes behind a real listener |
 | Store | `test/*.server.test.ts` | a database of the run's private cluster |
-| Process smoke | `test/smoke.server.test.ts` | the entry file as a process, on a test database |
+| Process smoke | `test/smoke.server.test.ts` | the entry file as a process (`startServerProcess`), on a test database |
 
 ## Migrations
 

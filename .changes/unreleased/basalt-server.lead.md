@@ -1,3 +1,3 @@
-# Span processors before export
+# Process smoke helper
 
-Pass ordered span processors to production and test telemetry to scrub or enrich spans before export. The processors affect traces only; they do not redact logs or metrics.
+`basalt-server/test` runs a server's real entry file as a process, so a smoke test of boot, `/health` and the drain spawns nothing by hand. Recorded test spans carry their start and end times, and an observable gauge no longer repeats a series nothing observes.

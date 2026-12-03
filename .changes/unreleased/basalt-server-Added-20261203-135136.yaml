@@ -1,0 +1,4 @@
+project: basalt-server
+kind: Added
+body: basalt-server/test gains startServerProcess and runServerProcess, which run a server's entry file as a process for a smoke test of boot, /health and the drain.
+time: 2026-12-03T13:51:36.32033+01:00
