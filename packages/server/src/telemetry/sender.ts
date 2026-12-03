@@ -7,7 +7,8 @@ export type OtlpSenderOptions = {
 }
 
 export type OtlpSendResult =
-  | { outcome: 'accepted' | 'disabled' | 'busy' | 'timeout' | 'unreachable' }
+  | { outcome: 'accepted' | 'disabled' | 'busy' }
+  | { outcome: 'timeout' | 'unreachable'; error: string }
   | { outcome: 'refused'; status: number }
 
 type OtlpBatch = {
@@ -51,8 +52,9 @@ export function createOtlpSender(options: OtlpSenderOptions) {
         return response.ok
           ? { outcome: 'accepted' }
           : { outcome: 'refused', status: response.status }
-      } catch {
-        return { outcome: signal.aborted ? 'timeout' : 'unreachable' }
+      } catch (error) {
+        const outcome = signal.aborted ? 'timeout' : 'unreachable'
+        return { outcome, error: error instanceof Error ? error.message : String(error) }
       } finally {
         inFlight--
       }
