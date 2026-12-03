@@ -1,0 +1,17 @@
+# basalt-server doctor
+
+`basalt-server doctor [dir] [--entry <file>]` in the server's `make check` (`bunx --no-install basalt-server doctor .`): a read-only text scan, no network, skipping `node_modules`, `dist` and dot folders. In a workspace, run its own bin: `apps/<name>/node_modules/.bin/basalt-server doctor apps/<name> --entry src/main.ts`. Findings print `file:line: rule-id: message`, then a summary. Exit 0 clean, 1 findings, 2 misuse.
+
+Rule ids: `src/doctor/RULES.md`, read when doctor reports one.
+
+A deliberate exception goes into `package.json` with its reason, which doctor prints beside the summary; an empty reason or an unknown id is a finding:
+
+```json
+{ "basaltServer": { "doctor": { "allow": { "local-telemetry": "replays stored rows with their own timestamps" } } } }
+```
+
+A string allows the rule in every file. Where only some files need it (one-shot scripts, test fixtures), name them, so the server's entry stays checked: each path is a file or a directory, relative to the checked directory, with no globs; a path that holds no scanned file is a finding.
+
+```json
+{ "basaltServer": { "doctor": { "allow": { "local-signals": { "reason": "one-shot commands that exit", "paths": ["scripts", "src/migrate.ts"] } } } } }
+```
