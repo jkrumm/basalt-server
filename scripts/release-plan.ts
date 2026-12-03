@@ -72,6 +72,19 @@ export function lastVersion(repo: string, name: string, sha: string): string | n
   return versions.toSorted((a, b) => Bun.semver.order(a, b)).at(-1) ?? null
 }
 
+/** The manifest's toolPins at `rev` as text; a manifest or a field that is absent there reads as null. */
+function toolPinsAt(repo: string, rev: string, manifest: string): string {
+  const shown = Bun.spawnSync(['git', '-C', repo, 'show', `${rev}:${manifest}`], { stderr: 'pipe' })
+  if (shown.exitCode !== 0) return 'null'
+  const parsed: { toolPins?: unknown } = JSON.parse(shown.stdout.toString())
+  return JSON.stringify(parsed.toolPins ?? null)
+}
+
+/** A commit that moves a tool pin is a patch whatever its type: consumers compare their tools with the pins. */
+function movesToolPins(repo: string, hash: string, manifest: string): boolean {
+  return toolPinsAt(repo, hash, manifest) !== toolPinsAt(repo, `${hash}^`, manifest)
+}
+
 function refusalFor(name: string, bump: Bump, fragments: number, lead: boolean): string | null {
   if (fragments === 0) {
     return `no fragment for ${name} since its last release: write one (bunx changie new --projects ${name})`
@@ -108,7 +121,8 @@ export function plan(repo: string, name: string, ref = 'HEAD'): Plan {
   let level: Level | null = null
   for (const entry of log.split('\0').filter(Boolean)) {
     const [hash = '', message = ''] = entry.split('\x01')
-    const asked = levelOf(message)
+    const asked =
+      levelOf(message) ?? (movesToolPins(repo, hash, `${found.dir}/package.json`) ? 'patch' : null)
     if (asked === null) continue
     commits.push(`${hash} ${message.split('\n', 1)[0] ?? ''}`)
     if (level === null || RANK[asked] > RANK[level]) level = asked
@@ -118,7 +132,7 @@ export function plan(repo: string, name: string, ref = 'HEAD'): Plan {
     return {
       ...base,
       due: false,
-      why: `no feat, fix, perf or revert on ${found.dir} since ${from}`,
+      why: `no feat, fix, perf, revert or toolPins move on ${found.dir} since ${from}`,
     }
   }
 
