@@ -209,6 +209,42 @@ describe('consumer check', () => {
   )
 
   test(
+    'does not fail on oxfmt finding no manifest to format, when the server ignores them',
+    async () => {
+      // Stands in for oxfmt: an ignored path is no target, so it exits 2 unless told the pattern may be unmatched.
+      const fakeOxfmt = [
+        '#!/bin/sh',
+        'for arg in "$@"; do',
+        '  [ "$arg" = --no-error-on-unmatched-pattern ] && exit 0',
+        'done',
+        "echo 'Expected at least one target file.' >&2",
+        'exit 2',
+        '',
+      ].join('\n')
+      const { name } = await server('ignores-manifests', {
+        'package.json': JSON.stringify({
+          private: true,
+          devDependencies: { oxfmt: 'file:./tools/oxfmt' },
+        }),
+        'tools/oxfmt/package.json': JSON.stringify({
+          name: 'oxfmt',
+          version: '0.0.0',
+          bin: 'bin.sh',
+        }),
+        'tools/oxfmt/bin.sh': fakeOxfmt,
+      })
+      await chmod(join(sources, name, 'tools/oxfmt/bin.sh'), 0o755)
+      await git(join(sources, name), 'commit', '--quiet', '--all', '--allow-empty', '-m', 'mode')
+
+      const { code, lines } = await consumerCheck([name])
+
+      expect(lines.at(-1)).toBe('consumer check: pass; scratch worktree removed')
+      expect(code).toBe(0)
+    },
+    TIMEOUT_MS,
+  )
+
+  test(
     'packs each package at the exact version the server pins it to',
     async () => {
       const { name } = await server('pinned', {

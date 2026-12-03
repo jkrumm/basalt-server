@@ -243,7 +243,12 @@ async function gate(
   // The edit must not turn the server's own format check red: sort the keys the way it does.
   const formatter = join(worktree, 'node_modules/.bin/oxfmt')
   if (existsSync(formatter)) {
-    const formatted = await run([formatter, ...manifests], worktree, options)
+    // oxfmt exits 2 when every path is ignored: a server that ignores its manifests has nothing to sort.
+    const formatted = await run(
+      [formatter, '--no-error-on-unmatched-pattern', ...manifests],
+      worktree,
+      options,
+    )
     if (formatted !== 0) throw new Error(`oxfmt on the edited manifests exited ${formatted}`)
   }
   return run(['make', 'check'], worktree, options)
