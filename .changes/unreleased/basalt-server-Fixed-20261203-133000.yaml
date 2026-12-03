@@ -1,0 +1,4 @@
+project: basalt-server
+kind: Fixed
+body: elysia is an optional peer, so installing basalt-server on an Elysia 1 server (or on none) no longer warns about an incorrect peer dependency
+time: 2026-12-03T13:30:00.000000+01:00

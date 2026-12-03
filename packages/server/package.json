@@ -58,6 +58,9 @@
   "peerDependenciesMeta": {
     "@elysia/openapi": {
       "optional": true
+    },
+    "elysia": {
+      "optional": true
     }
   }
 }
