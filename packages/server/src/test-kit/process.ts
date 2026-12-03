@@ -112,7 +112,9 @@ export async function startServerProcess(options: ServerProcessOptions): Promise
 
   await orKill(async () => {
     if (child.exitCode !== null || child.signalCode !== null) {
-      throw new Error(`the process ended with ${await child.exited} before /health answered`)
+      // `exit` also waits for the pipes, so the error below carries all the process wrote.
+      const { code } = await exit
+      throw new Error(`the process ended with ${code} before /health answered`)
     }
     // Refused until the listener is up.
     const response = await health().catch(() => undefined)
