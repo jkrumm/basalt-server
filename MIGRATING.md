@@ -21,11 +21,16 @@ One section per release a server has to act on, newest first. A server that runs
    `basalt-config` names (oxlint, oxfmt, oxlint-tsgolint, typescript) in `devDependencies` at its versions, and run its
    pin compare in `make check` (`bun node_modules/basalt-config/src/pins.ts`).
 2. **Extend by path, copy nothing.** `.oxlintrc.json`, the format keys and `tsconfig` extend the files in
-   `node_modules/basalt-config`; the lint preset is `./node_modules/basalt-server/oxlint.json`.
+   `node_modules/basalt-config`; the lint preset is `./node_modules/basalt-server/oxlint.json`. A repo that also holds
+   a basalt-ui client keeps two lint lanes: the server's config extends `basalt-server/oxlint.json`, the client's extends
+   basalt-ui's preset and `basalt-config/oxlint.json`. basalt-ui's preset overrides `no-restricted-imports` for
+   `**/*.{ts,tsx}` and replaces the Elysia and `@opentelemetry` patterns, so the two presets do not compose in one config.
 3. **Boot order.** In the entry file (`src/index.ts`) call `createLifecycle({ version })` first. Then boot in this order, each step in
    `lifecycle.boot(name, fn)`: environment, telemetry (`startTelemetry` from `basalt-server/telemetry`, called once right
    after the environment is parsed), migrations, composition, the listener, schedules. Delete the server's own
-   `process.on` and `process.exit`, its own OpenTelemetry setup and its own signal handling.
+   `process.on` and `process.exit`, its own OpenTelemetry setup and its own signal handling. A module that reads the
+   environment when it is imported (`export const env = parseEnv()`) loads with a dynamic `import()` inside the boot step
+   that needs it, so it reads the environment only after the environment step has parsed it.
 4. **The drain.** Register the steps with `lifecycle.onDrain(name, fn)` in drain order: event streams, the listener
    (`drainListener(server)` from `basalt-server/lifecycle`: wait for requests in flight, then `stop`), what composition
    opened, and `telemetry.shutdown()` last. Give the supervisor 30 s; the deadline is 20 s. `/health` answers `lifecycle.health.response()`.
