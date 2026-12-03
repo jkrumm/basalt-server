@@ -1,0 +1,6 @@
+// A server compiles basalt-server's shipped source under its own `lib`: it has to typecheck under ES2022 too.
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": { "lib": ["ES2022"] },
+  "include": ["packages/server/src"]
+}
