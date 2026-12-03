@@ -18,7 +18,7 @@ depends on this package, about 80 MB of tools a running server never loads. A re
 |-|-|
 | `oxlint` | 1.95.0 |
 | `oxfmt` | 0.80.0 |
-| `oxlint-tsgolint` | 7.0.2008 |
+| `oxlint-tsgolint` | 7.0.2009 |
 | `typescript` | 7.0.2 |
 
 The pin compare fails a repo whose tool is missing, asked for in another version or as a range, or installed in another
