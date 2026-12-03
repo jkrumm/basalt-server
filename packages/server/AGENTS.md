@@ -1,6 +1,6 @@
 # basalt-server
 
-What a server author needs to use this package.
+For a server author. Read the installed `node_modules/basalt-server/AGENTS.md`, not a checkout's, which may be ahead.
 
 ## Telemetry
 
@@ -45,7 +45,7 @@ Run `oxlint --type-aware --deny-warnings`. On top of the `basalt-config` base:
 
 - Elysia (`elysia`, `@elysia/*`, `@elysiajs/*`) only in `src/app.ts`, `src/http/` and `test/`. The `@opentelemetry/*` ban holds in `test/` too.
 - No `mock.module`: make the dependency a port with a fake.
-- `no-console`, except in the logger path `**/src/index.ts` and under `scripts/`, which print to a terminal. Another logger file gets its own override with `"no-console": "off"`; so is a workspace's `src/main.ts`.
+- `no-console`, except in `**/src/index.ts` and `scripts/`. Another logger file (a workspace's `src/main.ts`), or `src/**` where `console` is the logger, gets an override with `"no-console": "off"`.
 
 An edge folder with another name (`routes`, `api`) needs this beside `extends`; it restates the telemetry ban, because an override replaces the rule's whole list:
 
@@ -68,8 +68,8 @@ In the server's `bunfig.toml`, under `[test]`: `coverage = true`, `coverageRepor
 
 - Keep `text` (`lcov` alone skips the threshold on Bun 1.3.0) and write both keys: an omitted one is 0.9.
 - The threshold holds per file; a source file no test loads is missing from the report.
-- Thresholds are fractions of 1 per file, not percents: `0.9` is 90 %, while the text report prints percents. First floor: each column's lowest file's percent divided by 100, rounded down to two decimals (1.449 % becomes `0.01`); it only rises. A file under its floor makes `bun test` exit 1 with no message, so read the lowest file's percent in the report first.
-- In a workspace, leave `coverage` out of the root `bunfig.toml` (all suites there get it): keep the floor, and pass `--coverage` in the gate's test commands.
+- A threshold is a fraction of 1 (`0.9` is 90 %). First floor: each column's lowest percent / 100, rounded down to two decimals; it only rises. A loaded, never-called file makes it 0: list it in `coveragePathIgnorePatterns`. A miss exits 1 with no message.
+- In a workspace, Bun reads only the `bunfig.toml` of the directory a suite runs in. Running from the root, omit `coverage` there and pass `--coverage`.
 
 ## Lifecycle
 
