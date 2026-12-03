@@ -3,6 +3,23 @@
 One section per release a server has to act on, newest first. A server that runs without the packages starts at
 "Adopting 1.0".
 
+## basalt-config 1.1.0: the two flags
+
+basalt-config 1.1.0 leaves `noPropertyAccessFromIndexSignature` and `exactOptionalPropertyTypes` out of its
+`tsconfig.base.json`. A server written under 1.0.0 with both flags on keeps them: before the bump, add them to its own
+`compilerOptions` in a commit of its own, with `make check` green:
+
+```json
+"compilerOptions": {
+  "noPropertyAccessFromIndexSignature": true,
+  "exactOptionalPropertyTypes": true
+}
+```
+
+The snippet restores the 1.0.0 behaviour, so the code needs no change. Without it, the bumped server fails typecheck with
+TS2322, TS2345 or TS2769 around optional properties and index reads (`process.env.X`). A server that never had both
+flags on skips this step.
+
 ## Adopting 1.0
 
 `basalt-server` and `basalt-config` both start at 1.0.0. A server takes them in this order, one commit per step, with
