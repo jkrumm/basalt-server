@@ -44,8 +44,10 @@ One section per release a server has to act on, newest first. A server that runs
 8. **Doctor in `make check`.** `bunx --no-install basalt-server doctor .` (in a workspace, see below). A deliberate exception goes into
    `package.json` under `basaltServer.doctor.allow` with its reason.
 9. **Coverage floor.** In `bunfig.toml` under `[test]` (in a workspace, see below): `coverage = true`, `coverageReporter = ["text", "lcov"]`,
-   `coverageSkipTestFiles = true` and a per-file `coverageThreshold` of `lines` and `functions`. The first floor is each
-   column's lowest file, rounded down to two decimals; it only rises.
+   `coverageSkipTestFiles = true` and a per-file `coverageThreshold` of `lines` and `functions`. A threshold is a fraction
+   of 1, not a percent: `0.9` is 90 %, while the text report prints percents. The first floor is each column's lowest file
+   converted to that unit (its percent divided by 100), rounded down to two decimals, e.g. 1.449 % becomes `0.01`; it only
+   rises. A file under its floor makes `bun test` exit 1 with no message, so read the lowest file's percent first.
 10. **`versions.json` and the Elysia pin.** Pin `elysia` and `@elysia/openapi` to the versions in
     `basalt-server/versions.json`, in `dependencies`, as exact versions. One copy of Elysia a server; doctor fails a
     server whose pin differs.

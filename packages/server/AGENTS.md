@@ -65,7 +65,7 @@ In the server's `bunfig.toml`, under `[test]`: `coverage = true`, `coverageRepor
 
 - Keep `text` (`lcov` alone skips the threshold on Bun 1.3.0) and write both keys: an omitted one is 0.9.
 - The threshold holds per file; a source file no test loads is missing from the report.
-- First floor: each column's lowest file, rounded down to two decimals; it only rises.
+- Thresholds are fractions of 1 per file, not percents: `0.9` is 90 %, while the text report prints percents. First floor: each column's lowest file's percent divided by 100, rounded down to two decimals (1.449 % becomes `0.01`); it only rises. A file under its floor makes `bun test` exit 1 with no message, so read the lowest file's percent in the report first.
 - In a workspace, leave `coverage` out of the root `bunfig.toml` (all suites there get it): keep the floor, and pass `--coverage` in the gate's test commands.
 
 ## Lifecycle
