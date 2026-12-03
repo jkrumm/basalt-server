@@ -113,7 +113,7 @@ let providers: ReturnType<typeof build> | undefined
 let recording = false
 
 /**
- * Starts recording. Call it before the code under test creates a meter or emits, and `stop()` in `afterEach` or
+ * Starts recording. Call it before the code under test emits, and `stop()` in `afterEach` or
  * `afterAll`: one recording at a time, and none beside a `startTelemetry` with an endpoint. Metrics are not recorded.
  */
 export function recordingTelemetry(): RecordingTelemetry {
