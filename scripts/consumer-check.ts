@@ -183,6 +183,30 @@ function declare(manifest: Manifest, name: string, specifier: string): void {
   manifest[section] = { ...(isRecord(entries) ? entries : {}), [name]: specifier }
 }
 
+const EXACT_VERSION = /^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?$/
+const SECTIONS = ['dependencies', 'devDependencies', 'optionalDependencies', 'peerDependencies']
+
+/**
+ * The exact version the server pins each package to, read from its default branch. A consumer's
+ * peer check compares the installed copy with that pin, so each tarball is packed at it. A range
+ * pins nothing and leaves the package's own version.
+ */
+async function pinnedVersions(worktree: string, pkg: string): Promise<Record<string, string>> {
+  const pins: Record<string, string> = {}
+  for (const path of [join(worktree, 'package.json'), join(worktree, pkg, 'package.json')]) {
+    if (!existsSync(path)) continue
+    const manifest = await readManifest(path)
+    for (const section of SECTIONS) {
+      const entries = manifest[section]
+      if (!isRecord(entries)) continue
+      for (const [name, spec] of Object.entries(entries)) {
+        if (typeof spec === 'string' && EXACT_VERSION.test(spec)) pins[name] = spec
+      }
+    }
+  }
+  return pins
+}
+
 /** Points the server at the tarballs and returns the manifests it changed. */
 async function useTarballs(worktree: string, pkg: string, packed: Packed[]): Promise<string[]> {
   const rootPath = join(worktree, 'package.json')
@@ -254,11 +278,12 @@ async function check(
   let reason = ''
   let removed = false
   try {
-    const packed = await Array.fromAsync(packPackages(packageDirs, scratch))
-    signal.throwIfAborted()
     log(`consumer check: ${name} at ${tip.ref} ${tip.sha.slice(0, 9)}, in ${worktree}`)
     const added = await git(repo, 'worktree', 'add', '--detach', worktree, tip.sha)
     if (added.code !== 0) throw new Error(`git worktree add failed: ${added.output}`)
+    const versions = await pinnedVersions(worktree, pkg)
+    const packed = await Array.fromAsync(packPackages(packageDirs, scratch, versions))
+    signal.throwIfAborted()
     code = await gate(worktree, pkg, packed, options)
     if (code !== 0) reason = `make check exited ${code}`
   } catch (error) {

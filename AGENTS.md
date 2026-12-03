@@ -33,7 +33,8 @@ Run `make consumer-check` before a release, and on a change to a preset, a tool 
 name under `$HOME/SourceRoot`; `PKG` is the directory of the `package.json` that gets the dependencies (default the root,
 a workspace server passes its package directory). It runs in a scratch worktree of the commit `origin/HEAD` names as last
 fetched (else the local `master` or `main`), so the server's checkout is neither read nor changed. A red result is a
-finding about the packages or the server.
+finding about the packages or the server. Each package is packed at the exact version the server pins it to (a range keeps
+its own), which is what a consumer's peer check compares.
 It is a dev-host command: no part of `make check` or CI, and a gate that needs a secret or a service needs a host that has it.
 
 ## Layout
