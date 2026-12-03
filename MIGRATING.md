@@ -30,7 +30,9 @@ One section per release a server has to act on, newest first. A server that runs
    after the environment is parsed), migrations, composition, the listener, schedules. Delete the server's own
    `process.on` and `process.exit`, its own OpenTelemetry setup and its own signal handling. A module that reads the
    environment when it is imported (`export const env = parseEnv()`) loads with a dynamic `import()` inside the boot step
-   that needs it, so it reads the environment only after the environment step has parsed it.
+   that needs it, so it reads the environment only after the environment step has parsed it. A server still on Elysia 1
+   cannot import `basalt-server/elysia` (it does not typecheck on Elysia 1): it keeps its own request span until its
+   Elysia 2 move, and step 5 waits for that move.
 4. **The drain.** Register the steps with `lifecycle.onDrain(name, fn)` in drain order: event streams, the listener
    (`drainListener(server)` from `basalt-server/lifecycle`: wait for requests in flight, then `stop`; a WebSocket server drains its sockets first with `drainSockets`, see `AGENTS.md`, Lifecycle), what composition
    opened, and `telemetry.shutdown()` last. Give the supervisor 30 s; the deadline is 20 s. `/health` answers `lifecycle.health.response()`.
