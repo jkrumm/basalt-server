@@ -18,21 +18,7 @@ await telemetry.shutdown() // the drain's last step; never rejects
 - To replay records that already have a resource, IDs and timestamps, use `createOtlpSender({ endpoint, headers, timeoutMs, maxInFlight })` from `basalt-server/telemetry`. Call `send({ signal, encoding, body })` with serialized JSON or a protobuf `ArrayBuffer`. Count the returned `outcome`; `accepted` means HTTP 2xx, not record-level acceptance. The sender does not queue, follow redirects or retry.
 - Before starting a root span on your own trace id (a job id) or asserting on spans or logs in a test, read `src/telemetry/TRACES.md`: `startRootSpan` and `recordingTelemetry` own both.
 
-### A server's own span, metric or log
-
-```ts
-import { SpanStatusCode, trace } from 'basalt-server/telemetry'
-
-await trace.getTracer('example-server').startActiveSpan('invoice.render', async (span) => {
-  try { await render() } catch (e) { span.setStatus({ code: SpanStatusCode.ERROR }); throw e } finally { span.end() }
-})
-```
-
-- These are the OpenTelemetry API (`trace`, `metrics`, `logs`, `context`, `propagation`); a log is `logs.getLogger(name).emit({ body })`. Without an endpoint they do nothing.
-- **Create a meter (`metrics.getMeter(name).createCounter(...)`) after `startTelemetry`**, never at module top level (imports run first): an instrument made earlier stays silent for good.
-- An observable gauge exports only the attribute sets observed in its current callback; stop observing a set to end its series. An omitted series is not a zero: observe zero explicitly when a consumer needs it. No other instrument ends a series: a counter, histogram, up-down counter, observable (up-down) counter or `createGauge` repeats each attribute set until the process ends, so report a count that has to disappear or drop as an observable gauge.
-- Names are fixed strings: no id, URL or path in a name. Put no token, address or request body into a body or attribute: nothing redacts by default; `spanProcessors` can scrub spans before export, not logs or metrics.
-- A dependency with `@opentelemetry/api` as a peer (pg-boss) needs it in `package.json` at this package's version; the server still imports none of it.
+- Before adding a span, metric or log of its own, read `src/telemetry/SIGNALS.md`: meter timing, series that end, names.
 
 ## Lint
 
@@ -65,12 +51,7 @@ An edge folder with another name (`routes`, `api`) needs this beside `extends`; 
 
 ## Coverage
 
-In the server's `bunfig.toml`, under `[test]`: `coverage = true`, `coverageReporter = ["text", "lcov"]`, `coverageSkipTestFiles = true`, `coverageThreshold = { lines = <floor>, functions = <floor> }`.
-
-- Keep `text` (`lcov` alone skips the threshold on Bun 1.3.0) and write both keys: an omitted one is 0.9.
-- The threshold holds per file; a source file no test loads is missing from the report.
-- A threshold is a fraction of 1 (`0.9` is 90 %). First floor: each column's lowest percent / 100, rounded down to two decimals; it only rises. A loaded, never-called file makes it 0: list it in `coveragePathIgnorePatterns`. A miss exits 1 with no message.
-- In a workspace, Bun reads only the `bunfig.toml` of the directory a suite runs in. Running from the root, omit `coverage` there and pass `--coverage`.
+Before setting a `bunfig.toml` coverage gate, read `src/test-kit/COVERAGE.md`: keys, floors, a miss.
 
 ## Lifecycle
 
@@ -83,32 +64,9 @@ lifecycle.onDrain('listener', () => drainListener(server))
 app.get('/health', () => lifecycle.health.response())
 ```
 
-- A failed boot step prints `boot failed at "<name>": <message>`, drains registered steps, and exits 1. Register telemetry as soon as it starts with `{ last: true }` to flush after ordinary steps even on a failed boot. Each group runs in registration order.
-- SIGTERM and SIGINT exit 0 after draining (1 if a step failed). An uncaught exception or unhandled rejection drains and exits 1; a custom `console.error(line, cause)` receives the original crash value. Use `lifecycle.stop(reason, exitCode?)` instead of signaling yourself. An explicit exit code overrides failed steps, not a crash, failed boot, or the overall deadline.
-- `onDrain(name, run, { timeoutMs })` logs a named timeout and continues to the next step. It does not cancel the underlying work; use it only where later steps can safely run if the timed-out work is still pending.
-- After 20 s (`deadlineMs`) it exits 1 naming the running step: give the supervisor 30 s.
-- `/health` answers `{ status, version, reasons }`: 200 `ok` or `degraded`, 503 `draining`. It reads memory only: probe a dependency in the background and call `lifecycle.health.setReason(key, code | null)`, with a fixed code, never an error message.
-- `drainListener(server, graceMs?, boundMs?)` gives Bun up to `graceMs` (default 5 s) with admission still open, then waits up to `boundMs` (default 5 s) before forcing active connections closed. A Node HTTP server stops accepting immediately and uses only `boundMs`. Leave room in the overall deadline for later steps.
+- Before a boot step, a drain step, `/health` or a shutdown, read `src/lifecycle/DRAIN.md`: signals, exit codes, timeouts and the listener.
 
-### A WebSocket server
-
-Serve sockets from `Bun.serve`'s native `websocket` handler beside Elysia's `fetch`, not Elysia's `.ws`: on one measured fan-out its p99 was 117 ms against 138 ms, and it avoids Elysia's open `.ws` reports (#1933, #2017, #1716). Drain the sockets in their own step, before the listener:
-
-```ts
-const sockets = new Set<ServerWebSocket<unknown>>() // `open` adds, `close` deletes
-lifecycle.onDrain('sockets', async () => {
-  const left = await drainSockets(sockets) // close(4002), wait until empty, at most 5 s (`boundMs`)
-  if (left > 0) console.log(`drain: ${left} sockets still open`)
-})
-lifecycle.onDrain('listener', async () => {
-  await drainListener(server)
-  void server.stop(true) // closes what is left
-})
-```
-
-- Close code `DRAIN_CLOSE_CODE` (4002) means "server draining, reconnect elsewhere": a client reconnects after a uniform random 0 to 2 s delay, so a restart does not meet one reconnect wave. Write down any other code your protocol uses beside it.
-- Write and release a socket's state (a room) in the step before `sockets`, or in your `close` handler: `drainSockets` only closes and waits, and the handler's deletion from the set is what ends the wait.
-- Never await `server.stop()` unbounded: before Bun 1.4.4 its promise did not resolve after server-side closes (Bun #36223). `drainListener` bounds that wait independently of the drain deadline.
+- Before serving a WebSocket, read `src/lifecycle/WEBSOCKETS.md`: the native handler, the socket drain, close code 4002.
 
 ## Elysia
 
@@ -133,18 +91,4 @@ A handler slower than Bun's 10 s idle timeout: `app.listen({ port, idleTimeout: 
 
 ## Doctor
 
-`basalt-server doctor [dir] [--entry <file>]` in the server's `make check` (`bunx --no-install basalt-server doctor .`): a read-only text scan, no network, skipping `node_modules`, `dist` and dot folders. In a workspace, run its own bin: `apps/<name>/node_modules/.bin/basalt-server doctor apps/<name> --entry src/main.ts`. Findings print `file:line: rule-id: message`, then a summary. Exit 0 clean, 1 findings, 2 misuse.
-
-Rule ids: `src/doctor/RULES.md`, read when doctor reports one.
-
-A deliberate exception goes into `package.json` with its reason, which doctor prints beside the summary; an empty reason or an unknown id is a finding:
-
-```json
-{ "basaltServer": { "doctor": { "allow": { "local-telemetry": "replays stored rows with their own timestamps" } } } }
-```
-
-A string allows the rule in every file. Where only some files need it (one-shot scripts, test fixtures), name them, so the server's entry stays checked: each path is a file or a directory, relative to the checked directory, with no globs; a path that holds no scanned file is a finding.
-
-```json
-{ "basaltServer": { "doctor": { "allow": { "local-signals": { "reason": "one-shot commands that exit", "paths": ["scripts", "src/migrate.ts"] } } } } }
-```
+Before running `basalt-server doctor` or answering a finding, read `src/doctor/DOCTOR.md`; rule ids: `src/doctor/RULES.md`.

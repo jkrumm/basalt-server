@@ -1,6 +1,6 @@
 # Doctor rule ids
 
-What each finding of `basalt-server doctor` means. The command, its output and the `allow` exception are in `packages/server/AGENTS.md` (Doctor).
+What each finding of `basalt-server doctor` means. The command, its output and the `allow` exception are in `DOCTOR.md` beside this file.
 
 | Rule id | Finding |
 |-|-|
