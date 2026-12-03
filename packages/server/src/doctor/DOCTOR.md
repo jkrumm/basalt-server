@@ -10,7 +10,7 @@ A deliberate exception goes into `package.json` with its reason, which doctor pr
 { "basaltServer": { "doctor": { "allow": { "local-telemetry": "replays stored rows with their own timestamps" } } } }
 ```
 
-A string allows the rule in every file. Where only some files need it (test fixtures, a one-shot command in `src/`), name them, so the server's entry stays checked. `scripts/` needs no allow, as `local-signals` skips it. Each path is a file or a directory, relative to the checked directory, with no globs; a path that holds no scanned file is a finding.
+A string allows the rule in every file. Where only some files need it (test fixtures, a one-shot command in `src/`), name them, so the server's entry stays checked. `scripts/` needs no allow, as `local-signals` skips its files other than the entry. Each path is a file or a directory, relative to the checked directory, with no globs; a path that holds no scanned file is a finding.
 
 ```json
 { "basaltServer": { "doctor": { "allow": { "local-signals": { "reason": "a one-shot migration that exits", "paths": ["src/migrate.ts"] } } } } }
