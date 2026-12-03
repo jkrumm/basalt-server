@@ -8,6 +8,7 @@ import {
   SeverityNumber,
   SpanKind,
   SpanStatusCode,
+  startRootSpan,
   startTelemetry,
   trace,
   type Telemetry,
@@ -129,6 +130,16 @@ test('a refused export writes one line a signal to stderr and quotes nothing', a
     'telemetry: metrics export failed: HTTP 401',
     'telemetry: traces export failed: HTTP 401',
   ])
+})
+
+test('a root span leaves on the trace id the caller chose', async () => {
+  const { endpoint } = receiver(() => new Response())
+  start({ endpoint })
+  const traceId = '0189d4f12a3b4c5d8e9fa0b1c2d3e4f5'
+  const span = startRootSpan(trace.getTracer('test'), 'job', { traceId })
+  expect(span.isRecording()).toBe(true)
+  expect(span.spanContext().traceId).toBe(traceId)
+  span.end()
 })
 
 test('a span stays active across an await and leaves as a W3C traceparent', async () => {

@@ -19,6 +19,8 @@ import { BatchSpanProcessor, TracerProvider } from '@opentelemetry/sdk-trace'
 import { reportExports } from './export-report.ts'
 export { parseOtlpHeaders } from './headers.ts'
 import { telemetryResource, type ResourceOptions } from './resource.ts'
+import { idGenerator } from './root-span.ts'
+export { startRootSpan, type RootSpanOptions } from './root-span.ts'
 
 // What a server records its own signals with: the API alone, which does nothing until a provider is registered.
 // It comes from here so a server names no `@opentelemetry/*` package and shares the copy the providers are on.
@@ -41,6 +43,7 @@ export type {
   Meter,
   ObservableGauge,
   Span,
+  SpanOptions,
   Tracer,
   UpDownCounter,
 } from '@opentelemetry/api'
@@ -85,6 +88,7 @@ export function startTelemetry(options: TelemetryOptions): Telemetry {
   })
   const tracerProvider = new TracerProvider({
     resource,
+    idGenerator,
     spanProcessors: [
       new BatchSpanProcessor({
         exporter: reportExports('traces', new OTLPTraceExporter(target('traces'))),

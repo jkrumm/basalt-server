@@ -1,0 +1,4 @@
+project: basalt-server
+kind: Added
+body: basalt-server/test adds `recordingTelemetry`, in-memory providers whose finished spans and log records a test reads as plain data.
+time: 2026-12-03T07:16:27.548157+01:00

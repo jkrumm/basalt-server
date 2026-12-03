@@ -1,13 +1,15 @@
 /**
  * The outbox and its delivery job. The row owns the retry schedule: a failed attempt records itself and
  * enqueues the next one in one transaction, and the job queue's own retries only cover a handler that threw
- * or a process that died. Delivery is at least once, always under the row's id.
+ * or a process that died. Delivery is at least once, always under the row's id. Every attempt is a root span on a
+ * trace made of that id, so the attempts of one message are one trace that joins its row.
  */
+import { context, SpanStatusCode, startRootSpan, trace } from 'basalt-server/telemetry'
 import { z } from 'zod'
 import type { Clock, Ids } from '../ports/clock.ts'
 import type { Gateway } from '../ports/gateway.ts'
 import type { Jobs } from '../ports/jobs.ts'
-import type { OutboxStore } from '../ports/outbox.ts'
+import type { OutboxRow, OutboxStore } from '../ports/outbox.ts'
 import type { Transactions } from '../ports/transactions.ts'
 
 export const DELIVERY_QUEUE = 'outbox-delivery'
@@ -77,10 +79,27 @@ export async function deliver<Tx>(ports: DeliveryPorts<Tx>, data: unknown): Prom
   const row = await ports.outbox.find(job.data.outboxId)
   if (!row || row.status !== 'pending' || row.attempts !== job.data.attempt) return
 
+  const span = startRootSpan(trace.getTracer('basalt-reference'), 'outbox.deliver', {
+    traceId: row.id.replaceAll('-', '').toLowerCase(),
+    attributes: { 'outbox.attempt': row.attempts + 1 },
+  })
+  try {
+    const sent = await context.with(trace.setSpan(context.active(), span), () => send(ports, row))
+    if (!sent) span.setStatus({ code: SpanStatusCode.ERROR })
+  } catch (error) {
+    span.setStatus({ code: SpanStatusCode.ERROR })
+    throw error
+  } finally {
+    span.end()
+  }
+}
+
+/** Posts the row and records what came of it; whether the gateway took it. */
+async function send<Tx>(ports: DeliveryPorts<Tx>, row: OutboxRow): Promise<boolean> {
   const result = await ports.gateway.post({ id: row.id, path: row.path, body: row.body })
   if (result.ok) {
     if (await ports.outbox.markDelivered(row.id, ports.clock.now())) ports.count('delivered')
-    return
+    return true
   }
 
   const attempts = row.attempts + 1
@@ -103,6 +122,7 @@ export async function deliver<Tx>(ports: DeliveryPorts<Tx>, data: unknown): Prom
   if (counted) ports.count(wait === undefined ? 'given_up' : 'retried')
   const then = wait === undefined ? 'given up' : `next at ${nextAttemptAt.toISOString()}`
   ports.log(`outbox ${row.id}: attempt ${attempts} failed (${result.reason}), ${then}`)
+  return false
 }
 
 /** Starts the delivery worker. */

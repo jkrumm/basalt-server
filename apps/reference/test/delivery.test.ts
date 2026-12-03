@@ -1,5 +1,7 @@
 /** The delivery job on fakes: no socket is opened, the gateway records what it was given. */
 import { expect, test } from 'bun:test'
+import { SpanStatusCode } from 'basalt-server/telemetry'
+import { recordingTelemetry } from 'basalt-server/test'
 import { BACKOFF_MS, deliver, startDelivery, type AttemptOutcome } from '../src/app/delivery.ts'
 import { createNote, NOTE_CREATED_MESSAGE } from '../src/app/notes.ts'
 import { recordingGateway } from '../src/ports/fakes.ts'
@@ -55,6 +57,41 @@ test('a failure is tried again after the backoff, with the same key', async () =
   expect(gateway.sent.map((message) => message.id)).toEqual([ID, ID])
   expect(row()).toMatchObject({ status: 'delivered', attempts: 2 })
   expect(ports.jobs.waiting()).toEqual([])
+})
+
+test('every attempt is a root span on the trace of its row, errored when refused', async () => {
+  const telemetry = recordingTelemetry()
+  try {
+    const { ports } = await setup((attempt) => (attempt === 1 ? down : { ok: true }))
+    await ports.jobs.run()
+    ports.clock.advance(60_000)
+    await ports.jobs.run()
+
+    const traceId = ID.replaceAll('-', '')
+    expect(telemetry.spans).toMatchObject(
+      [SpanStatusCode.ERROR, SpanStatusCode.UNSET].map((code, index) => ({
+        name: 'outbox.deliver',
+        traceId,
+        parentSpanId: undefined,
+        attributes: { 'outbox.attempt': index + 1 },
+        status: { code },
+      })),
+    )
+  } finally {
+    telemetry.stop()
+  }
+})
+
+test('an attempt that throws ends its span as an error', async () => {
+  const telemetry = recordingTelemetry()
+  try {
+    const { ports } = await setup(() => Promise.reject(new Error('gone')))
+    const [job] = ports.jobs.waiting()
+    await expect(deliver(ports, job?.data)).rejects.toThrow('gone')
+    expect(telemetry.spans).toMatchObject([{ status: { code: SpanStatusCode.ERROR } }])
+  } finally {
+    telemetry.stop()
+  }
 })
 
 test('gives up after the ninth attempt', async () => {
