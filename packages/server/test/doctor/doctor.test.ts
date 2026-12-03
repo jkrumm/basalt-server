@@ -96,6 +96,29 @@ describe('local-signals', () => {
     expect(found[0]).toContain("'basalt-server/lifecycle'")
   })
 
+  test('process.once of an event named by a variable, and process.exit, are findings', async () => {
+    const dir = await server({
+      files: {
+        'src/index.ts': [
+          "import { createLifecycle } from 'basalt-server/lifecycle'",
+          "import { startTelemetry } from 'basalt-server/telemetry'",
+          "for (const signal of ['SIGTERM', 'SIGINT'] as const) {",
+          '  process.once(signal, () => stop(signal))',
+          '}',
+          'process.exit(0)',
+          'process.exitCode = 1',
+          '',
+        ].join('\n'),
+      },
+    })
+    const found = (await findings(dir)).filter(rule('local-signals'))
+    expect(found.map((line) => line.split(': ').slice(0, 2).join(': '))).toEqual([
+      'src/index.ts:4: local-signals',
+      'src/index.ts:6: local-signals',
+    ])
+    expect(found[0]).toContain("'basalt-server/lifecycle'")
+  })
+
   test('process.on of another event is clean', async () => {
     const dir = await server({ files: { 'src/exit.ts': "process.on('beforeExit', flush)\n" } })
     expect(await findings(dir)).toEqual([])
