@@ -232,10 +232,19 @@ export async function packTest(packageDirs: string[]): Promise<string[]> {
     }
 
     const consumer = join(scratch, 'consumer')
+    // The consumer imports basalt-server/elysia, so it takes the pinned Elysia itself: elysia is an optional peer,
+    // and Bun no longer installs it for the consumer.
+    const pins: Record<string, string> = await Bun.file(
+      join(import.meta.dir, '../packages/server/versions.json'),
+    ).json()
     await Bun.write(
       join(consumer, 'package.json'),
       // `overrides` makes a dependency between these packages resolve to the tarball, not npm.
-      JSON.stringify({ private: true, dependencies: tarballs, overrides: tarballs }),
+      JSON.stringify({
+        private: true,
+        dependencies: { elysia: pins.elysia, ...tarballs },
+        overrides: tarballs,
+      }),
     )
     await run(['bun', 'install'], consumer)
     await Bun.write(

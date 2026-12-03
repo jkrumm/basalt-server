@@ -10,7 +10,7 @@ bun add basalt-server --exact
 ```
 
 The package ships TypeScript source, for Bun. It depends on `basalt-config` at one exact version and takes
-`elysia` and `@elysia/openapi` as peers at the versions in `versions.json`.
+`elysia` and `@elysia/openapi` as optional peers at the versions in `versions.json`; a server that imports only `lifecycle`, `telemetry` or `test` installs neither.
 
 | Subpath | What |
 |-|-|

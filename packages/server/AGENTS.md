@@ -107,7 +107,7 @@ lifecycle.onDrain('listener', async () => {
 
 ## Elysia
 
-`elysia` and `@elysia/openapi` are peers at the exact versions in `basalt-server/versions.json`: one copy of Elysia a server.
+`elysia` and `@elysia/openapi` are optional peers at the exact versions in `basalt-server/versions.json`: one copy of Elysia a server. A server that imports only `lifecycle`, `telemetry` or `test` installs neither.
 
 ```ts
 import { bearer, checkContract, parseTokens, requestSpan, sseResponse, sseSchema } from 'basalt-server/elysia'
