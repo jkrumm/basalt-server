@@ -27,8 +27,8 @@ This file describes the newest source, which can be ahead of the release you ins
 2. **Extend by path, copy nothing.** `.oxlintrc.json`, the format keys and `tsconfig` extend the files in
    `node_modules/basalt-config`; the lint preset is `./node_modules/basalt-server/oxlint.json`. A repo that also holds
    a basalt-ui client keeps two lint configs: the server's, beside its `package.json`, extends
-   `basalt-server/oxlint.json`; the client's extends basalt-ui's preset. One config that extends both loads (basalt-ui
-   3.0 sets no `no-restricted-imports`), but the server's rules then reach the client's files and ban Eden
+   `basalt-server/oxlint.json`; the client's extends basalt-ui's preset (3.0's presets include `basalt-config`'s). One
+   config that extends both loads (basalt-ui 3.0 sets no `no-restricted-imports`), but the server's rules then reach the client's files and ban Eden
    (`@elysiajs/eden`) and `console` there.
 3. **Boot order** (one commit with step 4: `createLifecycle` takes SIGTERM and SIGINT as soon as it is called, so this
    step alone leaves a commit without your drain). In the entry file (`src/index.ts`) call
