@@ -1,1 +1,3 @@
-basalt-config gives a repo one oxlint base, shared format keys and a tsconfig base to extend by path instead of keeping its own copies. It names the exact tool versions that go with them, and a pin compare fails when an installed tool differs.
+# Rules off in the base
+
+basalt-config 1.1.0 switches off the oxlint rules and drops the tsconfig flags that consumers had been switching off by hand, so a server extends the base by path and keeps no copy of those offs. The oxlint base sets typescript/no-unsafe-type-assertion, typescript/no-unnecessary-type-assertion, typescript/consistent-return, typescript/no-base-to-string, unicorn/consistent-function-scoping and no-shadow off, and typescript/await-thenable off in test files. The tsconfig base no longer sets noPropertyAccessFromIndexSignature or exactOptionalPropertyTypes: a repo that wants them adds them to its own compilerOptions. A repo that restates an off locally can delete its copy once it adopts 1.1.0.
