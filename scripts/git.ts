@@ -1,5 +1,5 @@
 /** The longest one git call may take: a run that needs more is a hung host, and a release script that waits is no release. */
-export const GIT_TIMEOUT_MS = 20_000
+const GIT_TIMEOUT_MS = 20_000
 
 /** The first call that hung, `null` while none did. */
 let hung: string | null = null
