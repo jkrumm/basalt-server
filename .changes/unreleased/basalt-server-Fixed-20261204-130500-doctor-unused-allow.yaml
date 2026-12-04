@@ -1,0 +1,4 @@
+project: basalt-server
+kind: Fixed
+body: 'basalt-server doctor exits 1 on an allow that suppresses nothing, a rule with no finding or a path with no finding of its rule, so a `scripts/` allow no longer passes silently.'
+time: 2026-12-04T13:05:00.000000+01:00

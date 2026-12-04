@@ -455,6 +455,9 @@ describe('allow with paths', () => {
       files: { 'scripts/seed.ts': 'process.exit(1)\n' },
     })
     expect(await findings(dir)).toEqual([
+      expect.stringContaining(
+        ': allow: "local-signals" allows "scripts", which suppressed no finding',
+      ),
       expect.stringContaining(': allow: "local-signals" allows "src/gone.ts", which holds no'),
     ])
   })
@@ -477,6 +480,87 @@ describe('allow with paths', () => {
         'local-signals',
       ])
     }
+  })
+})
+
+describe('allow that suppresses nothing', () => {
+  test('a string allow with no finding of its rule is a finding, and is not listed as allowed', async () => {
+    const dir = await server({
+      manifest: allow({ 'local-signals': 'replays stored rows' }),
+      files: { 'src/clean.ts': 'export const ok = 1\n' },
+    })
+    const { code, stdout } = await run(['doctor', dir])
+    expect(code).toBe(1)
+    expect(stdout.at(-1)).toBe('basalt-server doctor: 1 finding, 2 files scanned')
+    expect(await findings(dir)).toEqual([
+      expect.stringMatching(
+        /^package\.json:\d+: allow: "local-signals" suppressed no finding: delete the allow$/,
+      ),
+    ])
+  })
+
+  test('an allow path that suppressed no finding is a finding, and a used path still hides its rule', async () => {
+    const dir = await server({
+      manifest: allow({
+        'local-signals': {
+          reason: 'one-shot commands',
+          paths: ['scripts/seed.ts', 'src/migrate.ts'],
+        },
+      }),
+      files: {
+        'scripts/seed.ts': 'process.exit(1)\n',
+        'src/migrate.ts': 'process.exit(1)\n',
+        'src/index.ts': ENTRY,
+      },
+    })
+    const { code, stdout } = await run(['doctor', dir])
+    expect(code).toBe(1)
+    expect(stdout).toEqual([
+      expect.stringContaining(
+        ': allow: "local-signals" allows "scripts/seed.ts", which suppressed no finding',
+      ),
+      'basalt-server doctor: 1 finding, 3 files scanned, 1 allowed',
+      '  allowed local-signals in src/migrate.ts: one-shot commands',
+    ])
+  })
+})
+
+describe('local-lifecycle and local-telemetry', () => {
+  test('a local drainListener and a local parseOtlpHeaders are findings with file:line', async () => {
+    const dir = await server({
+      files: {
+        'src/listener.ts': [
+          "import { createLifecycle } from 'basalt-server/lifecycle'",
+          'export async function drainListener(server: { stop(): void }) {',
+          '  server.stop()',
+          '}',
+          '',
+        ].join('\n'),
+        'src/telemetry.ts': [
+          'export const parseOtlpHeaders = (value?: string) => ({ value })',
+          '',
+        ].join('\n'),
+      },
+    })
+    expect(await findings(dir)).toEqual([
+      "src/listener.ts:2: local-lifecycle: own drainListener: import { drainListener } from 'basalt-server/lifecycle'",
+      "src/telemetry.ts:1: local-telemetry: own parseOtlpHeaders: import { parseOtlpHeaders } from 'basalt-server/telemetry'",
+    ])
+  })
+
+  test('the package imports and a call of drainListener are clean', async () => {
+    const dir = await server({
+      files: {
+        'src/listener.ts': [
+          "import { drainListener } from 'basalt-server/lifecycle'",
+          "import { parseOtlpHeaders } from 'basalt-server/telemetry'",
+          'export const drain = (server: unknown) => drainListener(server as never)',
+          "export const headers = () => parseOtlpHeaders(process.env['OTEL_EXPORTER_OTLP_HEADERS'])",
+          '',
+        ].join('\n'),
+      },
+    })
+    expect(await findings(dir)).toEqual([])
   })
 })
 
