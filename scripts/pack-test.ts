@@ -130,7 +130,9 @@ async function baseVersion(): Promise<string> {
   const manifest = await Bun.file(
     resolve(import.meta.dir, '..', 'packages', 'server', 'package.json'),
   ).json()
-  return `${String(manifest.devDependencies[BASE]).split('.')[0]}.999.0`
+  const major = /\d+/.exec(String(manifest.peerDependencies[BASE]))?.[0]
+  if (major === undefined) throw new Error(`${PRESET}: no peer range for ${BASE}`)
+  return `${major}.999.0`
 }
 
 /**
@@ -158,6 +160,8 @@ async function lintInstalled(
       `${PRESET}/oxlint.json from the tarball: oxlint exited ${lint.code}\n${lint.output}`,
     )
   }
+  // Without the tarball Bun installs the peer from npm, and the comparison below could not fail.
+  if (tarballs[BASE] === undefined) throw new Error(`pack ${BASE} beside ${PRESET}`)
   const preset = await realpath(join(consumer, 'node_modules', PRESET))
   const read = await realpath(join(preset, '..', BASE))
   const declared = await realpath(join(consumer, 'node_modules', BASE))
