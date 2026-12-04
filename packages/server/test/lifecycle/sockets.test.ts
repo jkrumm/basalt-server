@@ -56,6 +56,7 @@ test('drains a real server with one open socket inside the deadline', async () =
   const sockets = new Set<DrainableSocket>()
   const server = Bun.serve({
     port: 0,
+    hostname: '127.0.0.1',
     fetch(request, srv) {
       if (srv.upgrade(request)) return undefined
       return new Response('ok')
@@ -66,7 +67,7 @@ test('drains a real server with one open socket inside the deadline', async () =
       message() {},
     },
   })
-  const client = new WebSocket(`ws://localhost:${server.port}`)
+  const client = new WebSocket(`ws://127.0.0.1:${server.port}`)
   const closed = new Promise<number>((resolve) =>
     client.addEventListener('close', (event) => resolve(event.code)),
   )
