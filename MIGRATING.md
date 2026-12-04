@@ -3,6 +3,44 @@
 One section per release a server has to act on, newest first. A server that runs without the packages starts at
 "Adopting 1.0".
 
+## Doctor: the release after basalt-server 1.6.0
+
+Doctor now names two local copies of what the package ships. Replace each in its own commit, with `make check` green:
+
+- A local `drainListener` (rule `local-lifecycle`): `import { drainListener } from 'basalt-server/lifecycle'`, then `lifecycle.onDrain('listener', () => drainListener(server))`.
+- A local `parseOtlpHeaders` (rule `local-telemetry`): `import { parseOtlpHeaders } from 'basalt-server/telemetry'`, passed as `headers: parseOtlpHeaders(process.env.OTEL_EXPORTER_OTLP_HEADERS)`.
+
+An `allow` that suppresses nothing is a finding now (exit 1): delete it. `src/doctor/DOCTOR.md` has the form.
+
+## basalt-config 1.1.1 and basalt-server 1.5.2: lint and doctor
+
+- basalt-config 1.1.1 pins oxlint-tsgolint 7.0.2009, which adds `typescript/no-meaningless-void-operator`. It flags `void new X()`, and `no-new` flags a bare `new X()`, so no form passes both. Assign the instance to a binding the code reads: `const x = new X(); return x`.
+- basalt-server 1.5.2: doctor's `local-signals` skips the files under `scripts/`. An `allow` that names only `scripts/` files suppresses nothing: delete it.
+
+## basalt-server 1.5.0: the drain
+
+- Register telemetry right after `startTelemetry`, last: `lifecycle.onDrain('telemetry', () => telemetry.shutdown(), { last: true })`. A failed boot then flushes what it sent.
+- Register each drain step when its resource opens, not after the whole boot: a failed boot drains what is open (`src/lifecycle/DRAIN.md`).
+
+## basalt-server 1.4.0: the process smoke
+
+Replace the server's own spawn of its entry for a smoke test with `startServerProcess` from `basalt-server/test` (`runServerProcess` for a boot that must fail). Step 7 of Adopting 1.0 has the details.
+
+## basalt-server 1.2.0: headers and WebSockets
+
+- A local parser of `OTEL_EXPORTER_OTLP_HEADERS`: replace it with `parseOtlpHeaders` (see the doctor section above).
+- A server that serves WebSockets drains them in their own step, before the listener: `drainSockets(sockets)` from `basalt-server/lifecycle` closes them with 4002 and waits within a bound (`src/lifecycle/WEBSOCKETS.md`).
+
+## basalt-server 1.1.0: the listener, the contract and streams
+
+- A local listener drain (wait for requests in flight, then `stop`): `drainListener(server)` from `basalt-server/lifecycle`, bounded.
+- A server with no bearer guard: `checkContract({ ..., auth: 'none' })`. Without it the document declares a security scheme the server does not have.
+- A local event-stream feed or response schema: `createFeed` and `sseSchema` from `basalt-server/elysia` (`src/elysia/STREAMS.md`).
+
+## No step: basalt-server 1.3.0, 1.5.1 and 1.6.0
+
+Each adds an option a server may use, and none needs a change: `startTelemetry({ spanProcessors })` in 1.3.0 (ordered processors that scrub or enrich spans), the package's own strict-flag typecheck in 1.5.1, and the `error` field on `createOtlpSender` results in 1.6.0.
+
 ## basalt-config 1.1.0: the two flags
 
 basalt-config 1.1.0 leaves `noPropertyAccessFromIndexSignature` and `exactOptionalPropertyTypes` out of its
