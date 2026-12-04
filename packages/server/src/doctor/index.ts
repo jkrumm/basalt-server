@@ -38,9 +38,12 @@ const HELPERS: Record<string, string> = {
   manualClock: 'manualClock',
   fakeClock: 'manualClock',
 }
-const DEFINES = new RegExp(
-  `(?:\\bfunction\\s*\\*?\\s+|\\b(?:const|let|var)\\s+)(${Object.keys(HELPERS).join('|')})\\b\\s*(?:\\(|=\\s*(?:async\\s*)?(?:\\(|function\\b|\\w+\\s*=>))`,
-)
+/** A local declaration of one of `names`: a function, or a const, let or var bound to a function. */
+const definesOf = (names: string[]) =>
+  new RegExp(
+    `(?:\\bfunction\\s*\\*?\\s+|\\b(?:const|let|var)\\s+)(${names.join('|')})\\b\\s*(?:\\(|=\\s*(?:async\\s*)?(?:\\(|function\\b|\\w+\\s*=>))`,
+  )
+const DEFINES = definesOf(Object.keys(HELPERS))
 
 /** One finding per matching line, comments aside. */
 const LINE_RULES: Array<{
@@ -84,6 +87,17 @@ const LINE_RULES: Array<{
     pattern: DEFINES,
     message: (match) =>
       `own ${match[1]}: import { ${HELPERS[match[1] ?? '']} } from 'basalt-server/test'`,
+  },
+  {
+    rule: 'local-lifecycle',
+    pattern: definesOf(['drainListener']),
+    message: () => "own drainListener: import { drainListener } from 'basalt-server/lifecycle'",
+  },
+  {
+    rule: 'local-telemetry',
+    pattern: definesOf(['parseOtlpHeaders']),
+    message: () =>
+      "own parseOtlpHeaders: import { parseOtlpHeaders } from 'basalt-server/telemetry'",
   },
   {
     rule: 'local-test-helper',
@@ -263,6 +277,11 @@ async function diagnose(dir: string, entry = ENTRY): Promise<Report> {
     ),
   )
   const named = ['package.json', ...[...files.keys()].map((path) => relative(root, path))]
+  /** Whether a finding of `rule` lies in `path` (any file when none is given): an allow that suppresses nothing is a finding. */
+  const suppressed = (rule: string, path?: string) =>
+    findings.some(
+      (finding) => finding.rule === rule && (path === undefined || covers(path, finding.file)),
+    )
   for (const [rule, value] of Object.entries(
     record(record(record(manifest['basaltServer'])['doctor'])['allow']),
   )) {
@@ -278,12 +297,19 @@ async function diagnose(dir: string, entry = ENTRY): Promise<Report> {
       refuse(
         `"${rule}" needs paths: a list of files and directories, or only the reason as a string`,
       )
-    else {
-      for (const path of paths ?? []) {
+    else if (paths === undefined) {
+      if (suppressed(rule)) allowed.push({ rule, reason })
+      else refuse(`"${rule}" suppressed no finding: delete the allow`)
+    } else {
+      const live: string[] = []
+      for (const path of paths) {
         if (!named.some((file) => covers(path, file)))
           refuse(`"${rule}" allows "${path}", which holds no scanned file`)
+        else if (!suppressed(rule, path))
+          refuse(`"${rule}" allows "${path}", which suppressed no finding`)
+        else live.push(path)
       }
-      allowed.push({ rule, reason, ...(paths && { paths }) })
+      if (live.length > 0) allowed.push({ rule, reason, paths: live })
     }
   }
   const kept = findings.filter(

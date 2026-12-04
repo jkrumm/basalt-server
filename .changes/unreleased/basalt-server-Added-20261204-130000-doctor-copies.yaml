@@ -1,0 +1,4 @@
+project: basalt-server
+kind: Added
+body: 'basalt-server doctor names a local `drainListener` (rule `local-lifecycle`) and a local `parseOtlpHeaders` (rule `local-telemetry`): each is a copy of what `basalt-server/lifecycle` and `basalt-server/telemetry` ship.'
+time: 2026-12-04T13:00:00.000000+01:00
