@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
-import { mkdtemp, rm } from 'node:fs/promises'
+import { cp, mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { join, resolve } from 'node:path'
+import { basename, join, resolve } from 'node:path'
 
 import { binTargets, directories, packTest, specifiers } from './pack-test.ts'
 
@@ -27,8 +27,8 @@ async function fixture(name: string, exports: Record<string, string>): Promise<s
 }
 
 /** Why the pack test is red for this package; an empty string when it is green. */
-const failure = (dir: string): Promise<string> =>
-  packTest([dir]).then(
+const failure = (...dirs: string[]): Promise<string> =>
+  packTest(dirs).then(
     () => '',
     (error: unknown) => String(error),
   )
@@ -73,6 +73,26 @@ describe('packTest of the lint preset', () => {
     async () => {
       const dirs = [join(packages, 'basalt-config'), join(packages, 'server')]
       expect(await packTest(dirs)).toContain('basalt-server/oxlint.json')
+    },
+    TIMEOUT_MS,
+  )
+
+  // The preset's manifest as it was up to 1.6.0, with the base as a dependency of its own.
+  test(
+    'is red when the preset brings its own copy of the base',
+    async () => {
+      const dir = join(root, 'nested-base')
+      await cp(join(packages, 'server'), dir, {
+        recursive: true,
+        filter: (source) => basename(source) !== 'node_modules',
+      })
+      const manifest = await Bun.file(join(dir, 'package.json')).json()
+      delete manifest.peerDependencies['basalt-config']
+      manifest.dependencies['basalt-config'] = '1.1.1'
+      await Bun.write(join(dir, 'package.json'), JSON.stringify(manifest))
+      expect(await failure(join(packages, 'basalt-config'), dir)).toContain(
+        'under the isolated linker reads its own copy of basalt-config',
+      )
     },
     TIMEOUT_MS,
   )
