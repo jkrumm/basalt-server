@@ -1,3 +1,3 @@
-# The OTLP sender reports its cause
+# Upgrade walk, doctor copies, basalt-config as a peer
 
-A timeout or unreachable result from `createOtlpSender` now carries the error message of the failed send, so a relay can log the cause.
+MIGRATING.md walks an existing server from 1.1.0 to this release one step at a time. The doctor names local copies of package parts and allows that suppress nothing, and basalt-config is a peer (`^1.1.1`), so a server on the newest base no longer nests an older copy.
