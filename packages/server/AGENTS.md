@@ -32,6 +32,7 @@ Run `oxlint --type-aware --deny-warnings`. On top of the `basalt-config` base:
 
 - Elysia (`elysia`, `@elysia/*`, `@elysiajs/*`) only in `src/app.ts`, `src/http/` and `test/`. The `@opentelemetry/*` ban holds in `test/` too.
 - No `mock.module`: make the dependency a port with a fake.
+- `basalt/serve-port-zero`, in test files: `Bun.serve({ port: 0 })` needs a `hostname`, or another process can answer on the port. Name `'127.0.0.1'`. The rule is a JS plugin, `src/lint/serve-port-zero.mjs`, loaded by the preset's `jsPlugins`.
 - `no-console`, except in `**/src/index.ts` and `scripts/`. Another logger file (a workspace's `src/main.ts`), or `src/**` where `console` is the logger, gets an override with `"no-console": "off"`.
 
 An edge folder with another name (`routes`, `api`) needs this beside `extends`; it restates the telemetry ban, because an override replaces the rule's whole list:

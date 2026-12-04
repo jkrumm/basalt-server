@@ -65,6 +65,13 @@
       "rules": {
         "no-console": "off"
       }
+    },
+    {
+      "files": ["**/test/**", "**/*.test.ts", "**/*.test.tsx"],
+      "rules": {
+        "basalt/serve-port-zero": "error"
+      }
     }
-  ]
+  ],
+  "jsPlugins": ["./src/lint/serve-port-zero.mjs"]
 }

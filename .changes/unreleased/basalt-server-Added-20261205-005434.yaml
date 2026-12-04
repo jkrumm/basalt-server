@@ -1,0 +1,4 @@
+project: basalt-server
+kind: Added
+body: 'Lint: the backend preset''s `basalt/serve-port-zero` rule refuses `Bun.serve` on port 0 with no `hostname` in test files: the wildcard bind lets another process answer on the port.'
+time: 2026-12-05T00:54:34.60559+01:00
