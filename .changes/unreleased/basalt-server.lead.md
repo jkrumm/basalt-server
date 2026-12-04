@@ -1,3 +1,3 @@
-# Lifecycle drain, OTLP replay and MIGRATING
+# The OTLP sender reports its cause
 
-A failed boot now drains the lifecycle and an explicit stop bounds listener and step waits, so database cleanup and telemetry flushes get their time. `createOtlpSender` replays encoded OTLP records and reports the outcome of each bounded send. A doctor allow can name `paths`, so a one-shot script keeps its `process.exit` while the server entry stays checked. MIGRATING.md covers moving an existing server onto this release.
+A timeout or unreachable result from `createOtlpSender` now carries the error message of the failed send, so a relay can log the cause.
