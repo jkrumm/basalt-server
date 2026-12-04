@@ -119,7 +119,8 @@ A signal from a server (`factory signal file --repo basalt-server`) gets one of 
 - **`make check` is the whole gate.** CI runs it, then `make image`, which needs Docker and so stays out of `check`.
 - **A part enters a package when two servers already wrote it,** the reference app uses it, and one named server adopts it in that release.
 - **Nothing is scaffolded or synced into a consumer.** A consumer imports, extends by path, or calls.
-- **Every dependency is pinned exactly.** A new version waits seven days before it is taken.
+- **Every dependency is pinned exactly.** A new version waits seven days before it is taken. The one range is the
+  `basalt-config` peer of `basalt-server`: an exact one would nest a second base beside the consumer's.
 - **A change a user of a package can notice adds one changie fragment in the same commit.** No release text is derived from commit subjects.
 - **Publishing runs in CI only**, through `make release`. No token lives in the repo, and `publish.yml` keeps its name (npm trusts that file).
 - **This repo is public.** No hostname, address, token, user name or private repo name in any file.

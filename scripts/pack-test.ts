@@ -6,7 +6,7 @@
  *
  * usage: bun scripts/pack-test.ts [package-dir...]   (default: every directory under packages/)
  */
-import { cp, mkdtemp, readdir, rm } from 'node:fs/promises'
+import { cp, mkdtemp, readdir, realpath, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { basename, join, resolve } from 'node:path'
 
@@ -112,8 +112,9 @@ export async function* packPackages(
   }
 }
 
-/** The preset's package and the tools its consumer declares, at this repo's pins. */
+/** The preset's package, the base it takes as a peer, and the tools its consumer declares. */
 const PRESET = 'basalt-server'
+const BASE = 'basalt-config'
 const LINT_TOOLS = ['oxlint', 'oxlint-tsgolint']
 
 async function lintTools(): Promise<Record<string, string>> {
@@ -122,24 +123,47 @@ async function lintTools(): Promise<Record<string, string>> {
 }
 
 /**
- * oxlint resolves the preset and its base from the installed tarballs and finds what it should. Its
- * consumer declares the preset's package alone, as a server does: the base has to come with it.
+ * A version of the base inside the preset's peer range that npm does not serve: a copy the consumer did not
+ * declare cannot pass for the tarball.
  */
-async function lintInstalled(consumer: string, tarballs: Record<string, string>): Promise<void> {
+async function baseVersion(): Promise<string> {
+  const manifest = await Bun.file(
+    resolve(import.meta.dir, '..', 'packages', 'server', 'package.json'),
+  ).json()
+  return `${String(manifest.devDependencies[BASE]).split('.')[0]}.999.0`
+}
+
+/**
+ * oxlint resolves the preset and its base from the installed tarballs and finds what it should. Its
+ * consumer declares the preset's package and the base, as a server does, and the preset's
+ * `../basalt-config` has to be that one copy. No override: it would hide a second copy.
+ */
+async function lintInstalled(
+  consumer: string,
+  tarballs: Record<string, string>,
+  linker: 'hoisted' | 'isolated',
+): Promise<void> {
   await Bun.write(
     join(consumer, 'package.json'),
     JSON.stringify({
       private: true,
-      dependencies: { [PRESET]: tarballs[PRESET] },
-      overrides: tarballs,
+      dependencies: { [PRESET]: tarballs[PRESET], [BASE]: tarballs[BASE] },
       devDependencies: await lintTools(),
     }),
   )
-  await run(['bun', 'install'], consumer)
+  await run(['bun', 'install', '--linker', linker], consumer)
   const lint = await lintFixtures(consumer, {}, join(consumer, 'node_modules/.bin'))
   if (lint.code !== 1 || !Bun.deepEquals(lint.findings, EXPECTED)) {
     throw new Error(
       `${PRESET}/oxlint.json from the tarball: oxlint exited ${lint.code}\n${lint.output}`,
+    )
+  }
+  const preset = await realpath(join(consumer, 'node_modules', PRESET))
+  const read = await realpath(join(preset, '..', BASE))
+  const declared = await realpath(join(consumer, 'node_modules', BASE))
+  if (read !== declared) {
+    throw new Error(
+      `${PRESET}/oxlint.json under the ${linker} linker reads its own copy of ${BASE}: ${read}`,
     )
   }
 }
@@ -224,7 +248,8 @@ export async function packTest(packageDirs: string[]): Promise<string[]> {
     const tarballs: Record<string, string> = {}
     const imports: string[] = []
     const packed: Packed[] = []
-    for await (const entry of packPackages(packageDirs, scratch)) {
+    const versions = { [BASE]: await baseVersion() }
+    for await (const entry of packPackages(packageDirs, scratch, versions)) {
       const { manifest, tarball } = entry
       packed.push(entry)
       tarballs[manifest.name] = `file:${tarball}`
@@ -280,7 +305,9 @@ if (failed.length > 0) {
       ) {
         await doctorInstalled(consumer, scratch)
       }
-      await lintInstalled(join(scratch, 'lint-consumer'), tarballs)
+      for (const linker of ['hoisted', 'isolated'] as const) {
+        await lintInstalled(join(scratch, `lint-consumer-${linker}`), tarballs, linker)
+      }
       await productionInstallLacksTools(join(scratch, 'production-consumer'), tarballs)
     }
     return imports

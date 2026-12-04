@@ -22,7 +22,7 @@ await telemetry.shutdown() // the drain's last step; never rejects
 
 ## Lint
 
-`.oxlintrc.json` beside the `package.json` that declares `basalt-server`, with `basalt-config`'s `oxlint` and `oxlint-tsgolint` versions:
+`.oxlintrc.json` beside the `package.json` that declares `basalt-server`, with `basalt-config`'s `oxlint` and `oxlint-tsgolint` versions. The preset reads the server's own `basalt-config`, a peer: declare it, exactly pinned.
 
 ```json
 { "extends": ["./node_modules/basalt-server/oxlint.json"], "ignorePatterns": ["node_modules", "dist", "coverage"] }

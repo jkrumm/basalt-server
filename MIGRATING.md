@@ -3,6 +3,17 @@
 One section per release a server has to act on, newest first. A server that runs without the packages starts at
 "Adopting 1.0".
 
+## basalt-config as a peer: the release after basalt-server 1.6.0
+
+Up to 1.6.0 `basalt-server` brought its own exact copy of `basalt-config`, so a
+server on a newer one held two, and the lint preset read the older. Now `basalt-config` is a peer (`^1.1.1`) and the
+preset reads the server's own copy.
+
+- Declare `basalt-config` beside `basalt-server`, exactly pinned, at 1.1.1 or later: `bun add basalt-config --exact`
+  if the server does not declare it yet.
+- A server on 1.0.0 or 1.1.0 moves it in the same commit: Bun only warns `incorrect peer dependency`. Move the tools its
+  pin compare then names too, and coming from 1.0.0 read "basalt-config 1.1.0: the two flags" below first.
+
 ## Doctor: the release after basalt-server 1.6.0
 
 Doctor now names two local copies of what the package ships. Replace each in its own commit, with `make check` green:

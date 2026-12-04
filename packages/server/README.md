@@ -6,10 +6,11 @@ Part of the [`basalt-server`](https://github.com/jkrumm/basalt-server) repo, whe
 [releases](https://github.com/jkrumm/basalt-server/releases) say what changed. License: Apache-2.0.
 
 ```sh
-bun add basalt-server --exact
+bun add basalt-server basalt-config --exact
 ```
 
-The package ships TypeScript source, for Bun. It depends on `basalt-config` at one exact version and takes
+The package ships TypeScript source, for Bun. It takes `basalt-config` as a peer, which the server declares and pins
+itself, and
 `elysia` and `@elysia/openapi` as optional peers at the versions in `versions.json`; a server that imports only `lifecycle`, `telemetry` or `test` installs neither.
 
 | Subpath | What |

@@ -1,0 +1,4 @@
+project: basalt-server
+kind: Changed
+body: '`basalt-config` is now a peer dependency (`^1.1.1`), so the lint preset reads the copy the server declares instead of a second one nested under the package. Declare `basalt-config` yourself, at 1.1.1 or later.'
+time: 2026-12-04T14:40:36.292753+01:00
