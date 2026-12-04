@@ -10,8 +10,9 @@ import { git } from './git.ts'
 import { levelOf, main, nextVersion, plan, report, type Plan } from './release-plan.ts'
 import { releaseName } from './release-notes.ts'
 
-// Each case runs git and changie, which takes seconds on a loaded host.
-const TIMEOUT_MS = 60_000
+// Each case runs git and changie, which takes seconds on a loaded host. A case that needs 30 s is hung, and a hung file
+// must not hold the gate to the slot's limit: five runs of 300 s on 2026-12-03.
+const TIMEOUT_MS = 30_000
 
 let root = ''
 let repos = 0

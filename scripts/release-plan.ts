@@ -11,7 +11,7 @@
 import { writeFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { parseArgs } from 'node:util'
-import { git, lines } from './git.ts'
+import { git, gitOrNull, lines } from './git.ts'
 import { pending, releaseName, renderNotes } from './release-notes.ts'
 
 export type Bump = 'first' | 'major' | 'minor' | 'patch'
@@ -74,9 +74,9 @@ export function lastVersion(repo: string, name: string, sha: string): string | n
 
 /** The manifest's toolPins at `rev` as text; a manifest or a field that is absent there reads as null. */
 function toolPinsAt(repo: string, rev: string, manifest: string): string {
-  const shown = Bun.spawnSync(['git', '-C', repo, 'show', `${rev}:${manifest}`], { stderr: 'pipe' })
-  if (shown.exitCode !== 0) return 'null'
-  const parsed: { toolPins?: unknown } = JSON.parse(shown.stdout.toString())
+  const shown = gitOrNull(repo, ['show', `${rev}:${manifest}`])
+  if (shown === null) return 'null'
+  const parsed: { toolPins?: unknown } = JSON.parse(shown)
   return JSON.stringify(parsed.toolPins ?? null)
 }
 
