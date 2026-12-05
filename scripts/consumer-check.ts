@@ -227,24 +227,33 @@ function declares(manifest: Manifest, names: string[]): boolean {
 }
 
 /**
- * A root without workspaces that declares none of the packages, over a package with its own lockfile
- * that does: the gate would run in full and never load a tarball, so it is refused.
+ * A root without workspaces that does not declare a packed package, which a package with its own
+ * lockfile declares: the gate would run in full and never load that tarball, so it is refused.
  */
 async function refuseUnreached(worktree: string, names: string[]): Promise<void> {
   const path = join(worktree, 'package.json')
   if (!existsSync(path)) return
   const root = await readManifest(path)
-  if (root['workspaces'] !== undefined || declares(root, names)) return
+  if (root['workspaces'] !== undefined) return
+  const missing = names.filter((name) => !declares(root, [name]))
+  if (missing.length === 0) return
   const tracked = await git(worktree, 'ls-files', '--', '*/package.json')
-  const unreached: string[] = []
+  const unreached = new Set<string>()
+  const dirs: string[] = []
   for (const file of tracked.output.split('\n').filter(Boolean)) {
     const dir = dirname(file)
     if (installRoot(worktree, dir) === worktree) continue
-    if (declares(await readManifest(join(worktree, file)), names)) unreached.push(dir)
+    const manifest = await readManifest(join(worktree, file))
+    const named = missing.filter((name) => declares(manifest, [name]))
+    if (named.length === 0) continue
+    dirs.push(dir)
+    for (const name of named) unreached.add(name)
   }
-  if (unreached.length === 0) return
-  const choices = unreached.map((dir) => `PKG=${dir}`).join(' or ')
-  throw new Error(`an install at the root never reaches the packages: pass ${choices}`)
+  if (dirs.length === 0) return
+  const choices = dirs.map((dir) => `PKG=${dir}`).join(' or ')
+  throw new Error(
+    `an install at the root never reaches ${[...unreached].join(', ')}: pass ${choices}`,
+  )
 }
 
 /** Points the server at the tarballs and returns the manifests it changed. */

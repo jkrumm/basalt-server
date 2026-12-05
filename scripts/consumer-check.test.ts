@@ -449,7 +449,29 @@ check-server:
 
       expect(code).toBe(1)
       expect(lines.at(-1)).toBe(
-        'consumer check: fail (an install at the root never reaches the packages: pass PKG=server); scratch worktree removed',
+        'consumer check: fail (an install at the root never reaches basalt-server: pass PKG=server); scratch worktree removed',
+      )
+      expect(existsSync(marker)).toBe(false)
+    },
+    TIMEOUT_MS,
+  )
+
+  test(
+    'is refused at the root for a packed package the root does not declare, though it declares another',
+    async () => {
+      const { name, marker } = await server('nested-partial', {
+        ...nested,
+        'package.json': JSON.stringify({
+          private: true,
+          dependencies: { 'basalt-config': '1.2.3' },
+        }),
+      })
+
+      const { code, lines } = await consumerCheck([name])
+
+      expect(code).toBe(1)
+      expect(lines.at(-1)).toBe(
+        'consumer check: fail (an install at the root never reaches basalt-server: pass PKG=server); scratch worktree removed',
       )
       expect(existsSync(marker)).toBe(false)
     },
