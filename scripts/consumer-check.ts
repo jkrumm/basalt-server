@@ -6,16 +6,21 @@
  *
  * A dev-host tool: it needs the server checked out under $HOME/SourceRoot.
  *
- * usage: bun scripts/consumer-check.ts <name> [package-dir]   (package-dir: default the root)
+ * A package-dir with its own bun.lock is installed there, not at the root: no root install reaches
+ * it. make-target is the part of the server's gate to run, for a server whose `check` also builds
+ * what the packages never reach.
+ *
+ * usage: bun scripts/consumer-check.ts <name> [package-dir] [make-target]
+ *        (package-dir: default the root; make-target: default check)
  */
 import { existsSync } from 'node:fs'
 import { mkdtemp, realpath, rm } from 'node:fs/promises'
 import { constants, homedir, tmpdir } from 'node:os'
-import { isAbsolute, join, relative, resolve, sep } from 'node:path'
+import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 
 import { directories, packPackages, type Packed } from './pack-test.ts'
 
-const USAGE = 'make consumer-check REPO=<name> [PKG=<dir>]'
+const USAGE = 'make consumer-check REPO=<name> [PKG=<dir>] [TARGET=<make target>]'
 const SIGNALS = ['SIGINT', 'SIGTERM', 'SIGHUP'] as const
 type Signal = (typeof SIGNALS)[number]
 type Manifest = Record<string, unknown>
@@ -65,6 +70,7 @@ function childEnv(): Record<string, string | undefined> {
     'FACTORY_JUNIT_DIR',
     'REPO',
     'PKG',
+    'TARGET',
   ]) {
     delete env[key]
   }
@@ -207,9 +213,48 @@ async function pinnedVersions(worktree: string, pkg: string): Promise<Record<str
   return pins
 }
 
+/** Where the install runs: a package with a lockfile of its own is installed by itself. */
+function installRoot(worktree: string, pkg: string): string {
+  const dir = resolve(worktree, pkg)
+  return existsSync(join(dir, 'bun.lock')) ? dir : worktree
+}
+
+function declares(manifest: Manifest, names: string[]): boolean {
+  return SECTIONS.some((section) => {
+    const entries = manifest[section]
+    return isRecord(entries) && names.some((name) => name in entries)
+  })
+}
+
+/**
+ * A root without workspaces that declares none of the packages, over a package with its own lockfile
+ * that does: the gate would run in full and never load a tarball, so it is refused.
+ */
+async function refuseUnreached(worktree: string, names: string[]): Promise<void> {
+  const path = join(worktree, 'package.json')
+  if (!existsSync(path)) return
+  const root = await readManifest(path)
+  if (root['workspaces'] !== undefined || declares(root, names)) return
+  const tracked = await git(worktree, 'ls-files', '--', '*/package.json')
+  const unreached: string[] = []
+  for (const file of tracked.output.split('\n').filter(Boolean)) {
+    const dir = dirname(file)
+    if (installRoot(worktree, dir) === worktree) continue
+    if (declares(await readManifest(join(worktree, file)), names)) unreached.push(dir)
+  }
+  if (unreached.length === 0) return
+  const choices = unreached.map((dir) => `PKG=${dir}`).join(' or ')
+  throw new Error(`an install at the root never reaches the packages: pass ${choices}`)
+}
+
 /** Points the server at the tarballs and returns the manifests it changed. */
-async function useTarballs(worktree: string, pkg: string, packed: Packed[]): Promise<string[]> {
-  const rootPath = join(worktree, 'package.json')
+async function useTarballs(
+  worktree: string,
+  base: string,
+  pkg: string,
+  packed: Packed[],
+): Promise<string[]> {
+  const rootPath = join(base, 'package.json')
   const pkgPath = join(resolve(worktree, pkg), 'package.json')
   for (const path of [rootPath, pkgPath]) {
     if (!existsSync(path)) throw new Error(`no ${relative(worktree, path)} on the default branch`)
@@ -234,24 +279,28 @@ async function useTarballs(worktree: string, pkg: string, packed: Packed[]): Pro
 async function gate(
   worktree: string,
   pkg: string,
+  target: string,
   packed: Packed[],
   options: RunOptions,
 ): Promise<number> {
-  const manifests = await useTarballs(worktree, pkg, packed)
-  const installed = await run(['bun', 'install'], worktree, options)
+  const base = installRoot(worktree, pkg)
+  const names = packed.map(({ manifest }) => manifest.name)
+  if (resolve(worktree, pkg) === worktree) await refuseUnreached(worktree, names)
+  const manifests = await useTarballs(worktree, base, pkg, packed)
+  const installed = await run(['bun', 'install'], base, options)
   if (installed !== 0) throw new Error(`bun install exited ${installed}`)
   // The edit must not turn the server's own format check red: sort the keys the way it does.
-  const formatter = join(worktree, 'node_modules/.bin/oxfmt')
+  const formatter = join(base, 'node_modules/.bin/oxfmt')
   if (existsSync(formatter)) {
     // oxfmt exits 2 when every path is ignored: a server that ignores its manifests has nothing to sort.
     const formatted = await run(
       [formatter, '--no-error-on-unmatched-pattern', ...manifests],
-      worktree,
+      base,
       options,
     )
     if (formatted !== 0) throw new Error(`oxfmt on the edited manifests exited ${formatted}`)
   }
-  return run(['make', 'check'], worktree, options)
+  return run(['make', target], worktree, options)
 }
 
 /** Removes the worktree and the temporary directory; false when something of it is left. */
@@ -269,6 +318,7 @@ async function remove(repo: string, scratch: string, worktree: string): Promise<
 async function check(
   name: string,
   pkg: string,
+  target: string,
   options: Required<Omit<Options, 'signals'>> & { signal: AbortSignal },
 ): Promise<number> {
   const { sources, packageDirs, log, signal } = options
@@ -289,8 +339,8 @@ async function check(
     const versions = await pinnedVersions(worktree, pkg)
     const packed = await Array.fromAsync(packPackages(packageDirs, scratch, versions))
     signal.throwIfAborted()
-    code = await gate(worktree, pkg, packed, options)
-    if (code !== 0) reason = `make check exited ${code}`
+    code = await gate(worktree, pkg, target, packed, options)
+    if (code !== 0) reason = `make ${target} exited ${code}`
   } catch (error) {
     reason = error instanceof Error ? error.message : String(error)
   } finally {
@@ -309,14 +359,14 @@ async function check(
   return removed ? code : code || 1
 }
 
-/** `argv` is the server's name and, optionally, the package directory. Returns the exit code. */
+/** `argv` is the server's name and, optionally, the package directory and the make target. */
 export async function main(argv: string[], options: Options = {}): Promise<number> {
-  const [name = '', pkg = ''] = argv
+  const [name = '', pkg = '', target = ''] = argv
   const log = options.log ?? console.log
   const controller = new AbortController()
   const detach = onSignals(controller, options.signals ?? process)
   try {
-    return await check(name, pkg || '.', {
+    return await check(name, pkg || '.', target || 'check', {
       sources: options.sources ?? join(homedir(), 'SourceRoot'),
       packageDirs:
         options.packageDirs ?? (await directories(resolve(import.meta.dir, '..', 'packages'))),

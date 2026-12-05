@@ -399,6 +399,64 @@ process.exit(await main([${JSON.stringify(name)}], ${JSON.stringify({ sources, p
   )
 })
 
+describe('a package with its own lockfile', () => {
+  const nested = {
+    'package.json': JSON.stringify({ private: true }),
+    'server/package.json': JSON.stringify({
+      name: 'nested-server',
+      dependencies: { 'basalt-server': '9999.0.0' },
+    }),
+    'server/bun.lock':
+      '{ "lockfileVersion": 1, "workspaces": { "": { "name": "nested-server" } } }\n',
+    'server/bunfig.toml': '[install]\nregistry = "http://127.0.0.1:1/"\n',
+  }
+
+  test(
+    'is installed there, and TARGET picks the part of the gate that runs',
+    async () => {
+      const { name, repo } = await server('nested', {
+        ...nested,
+        // `check` is red: only the named target may run.
+        Makefile: `check:
+\t@exit 1
+check-server:
+\t@test -d server/node_modules/basalt-server
+\t@test -d server/node_modules/basalt-config
+\t@test ! -e node_modules
+`,
+      })
+      const before = await state(repo)
+
+      const { code, lines } = await consumerCheck([name, 'server', 'check-server'])
+
+      expect(lines.at(-1)).toBe('consumer check: pass; scratch worktree removed')
+      expect(code).toBe(0)
+      expect(await state(repo)).toEqual(before)
+      const red = await consumerCheck([name, 'server'])
+      expect(red.lines.at(-1)).toBe(
+        'consumer check: fail (make check exited 2); scratch worktree removed',
+      )
+    },
+    TIMEOUT_MS,
+  )
+
+  test(
+    'is not left out by a check at the root, which is refused before the gate',
+    async () => {
+      const { name, marker } = await server('nested-unreached', nested)
+
+      const { code, lines } = await consumerCheck([name])
+
+      expect(code).toBe(1)
+      expect(lines.at(-1)).toBe(
+        'consumer check: fail (an install at the root never reaches the packages: pass PKG=server); scratch worktree removed',
+      )
+      expect(existsSync(marker)).toBe(false)
+    },
+    TIMEOUT_MS,
+  )
+})
+
 describe('refusals', () => {
   test('refuses what is not the name of a repository, in one line', async () => {
     await mkdir(join(sources, 'plain'), { recursive: true })

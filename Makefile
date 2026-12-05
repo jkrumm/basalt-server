@@ -56,8 +56,8 @@ pack-test: ## Pack both packages, install the tarballs outside the workspace, im
 	@bun scripts/pack-test.ts
 
 # Not part of `check`: it needs a server checked out under $$HOME/SourceRoot.
-consumer-check: ## Run a server's own gate against the packed packages: REPO=<name> [PKG=<dir>]
-	@bun scripts/consumer-check.ts "$(REPO)" "$(PKG)"
+consumer-check: ## Run a server's own gate against the packed packages: REPO=<name> [PKG=<dir>] [TARGET=<target>]
+	@bun scripts/consumer-check.ts "$(REPO)" "$(PKG)" "$(TARGET)"
 
 check-fragment: ## A feat or fix commit on a package path needs a changie fragment (plus the gate's own test)
 	@bash scripts/check-fragment.test.sh

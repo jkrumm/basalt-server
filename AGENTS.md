@@ -23,7 +23,7 @@ Postgres with an outbox and a delivery job, the pattern the packages will be cut
 | `make test` | `bun test` with coverage, the files in 4 workers (`TEST_WORKERS`) and a 30 s default timeout (`TEST_TIMEOUT_MS`; bunfig has no key for it); JUnit into `$FACTORY_JUNIT_DIR` when it is set. A test writes only into a temporary directory of its own |
 | `make pack-test` | pack both packages, install the tarballs outside the workspace, import every `exports` subpath, find every `bin` target and run the installed `basalt-server doctor` |
 | `make check-fragment` | the fragment gate's own test, then the gate against `origin/master` |
-| `make consumer-check REPO=<name> [PKG=<dir>]` | pack both packages and run a server's own `make check` against them |
+| `make consumer-check REPO=<name> [PKG=<dir>] [TARGET=<target>]` | pack both packages and run a server's own gate (`make check`) against them |
 | `make release-dry PKG=<package>` | preview a release from `origin/master`: last tag, next version, bump, notes; changes nothing |
 | `make release PKG=<package>` | cut it: confirm the version, publish from CI, wait for npm; how it works and fails in `docs/release.md` |
 
@@ -31,10 +31,13 @@ Postgres with an outbox and a delivery job, the pattern the packages will be cut
 
 Run `make consumer-check` before a release, and on a change to a preset, a tool pin or an export. `REPO` is a directory
 name under `$HOME/SourceRoot`; `PKG` is the directory of the `package.json` that gets the dependencies (default the root,
-a workspace server passes its package directory). It runs in a scratch worktree of the commit `origin/HEAD` names as last
-fetched (else the local `master` or `main`), so the server's checkout is neither read nor changed. A red result is a
-finding about the packages or the server. Each package is packed at the exact version the server pins it to (a range keeps
-its own), which is what a consumer's peer check compares.
+a workspace server passes its package directory). A `PKG` with its own `bun.lock` is installed there, and a run at a
+root whose install cannot reach such a package is refused. `TARGET` (default `check`) is the server's make target to run:
+where `check` also builds apps or browsers the packages never reach, name the target that covers `PKG`, because a full
+gate costs minutes and over 1 GiB. It runs in a scratch worktree of the commit `origin/HEAD` names as last fetched (else
+the local `master` or `main`), so the server's checkout is neither read nor changed. A red result is a finding about the
+packages or the server. Each package is packed at the exact version the server pins it to (a range keeps its own), which
+is what a consumer's peer check compares.
 It is a dev-host command: no part of `make check` or CI, and a gate that needs a secret or a service needs a host that has it.
 
 ## Layout
