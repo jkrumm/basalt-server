@@ -151,4 +151,5 @@ A server at `apps/<name>` of a Bun workspace takes three changes the single-pack
   `coverage = true` (it would reach every suite there) and passes `--coverage` in the server's runs.
 
 Run `make consumer-check REPO=<name>` in the `basalt-server` repo against a server's own gate before relying on a
-release. No hostname, token or private name belongs in a server's copy of these steps.
+release; a server in a directory with its own `bun.lock` adds `PKG=<dir>` and, to skip the rest of the gate,
+`TARGET=<make target>`. No hostname, token or private name belongs in a server's copy of these steps.
