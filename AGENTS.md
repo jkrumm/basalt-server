@@ -32,7 +32,7 @@ Postgres with an outbox and a delivery job, the pattern the packages will be cut
 Run `make consumer-check` before a release, and on a change to a preset, a tool pin or an export. `REPO` is a directory
 name under `$HOME/SourceRoot`; `PKG` is the directory of the `package.json` that gets the dependencies (default the root,
 a workspace server passes its package directory). A `PKG` with its own `bun.lock` is installed there, and a run at a
-root whose install cannot reach such a package is refused. `TARGET` (default `check`) is the server's make target to run:
+root without workspaces whose install cannot reach such a package is refused. `TARGET` (default `check`) is the server's make target to run:
 where `check` also builds apps or browsers the packages never reach, name the target that covers `PKG`, because a full
 gate costs minutes and over 1 GiB. It runs in a scratch worktree of the commit `origin/HEAD` names as last fetched (else
 the local `master` or `main`), so the server's checkout is neither read nor changed. A red result is a finding about the
