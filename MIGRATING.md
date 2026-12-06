@@ -3,6 +3,101 @@
 One section per release a server has to act on, newest first. A server that runs without the packages starts at
 "Adopting 1.0".
 
+## Elysia 2: the release candidate in versions.json
+
+A server on Elysia 1.4 moves to the release candidate that `packages/server/versions.json` names, never to 2.0.0 final (it has no
+date). Read this section once, then work through it in order. Elysia's own notes describe the newest release candidate, not the one
+in `versions.json`: read each against that version.
+
+### 1. When
+
+- Take the candidate `versions.json` names on `master` the day you start, as exact pins. Never `@rc`, `@next` or a range:
+  `latest` is the 1.4 line, and the `rc` tag on npm runs ahead of `versions.json`.
+- Take it only after the reference app has run it for seven days (`AGENTS.md`, "Deploy"). `git log -S'<elysia version>'
+  --format=%cI -- packages/server/versions.json` names the day the reference app took it.
+- A version inside your own release-age hold fails to install: wait for the hold, do not exclude `elysia`.
+
+### 2. The steps
+
+`make check` is green after each commit. The pin does not typecheck on its own, so commit (b) holds the pins, the renames and the
+fixes of part 3.
+
+- **(a) `basalt-server` to its newest release first** (`npm view basalt-server version`; read the sections above for each
+  release between yours and it). Its peer is the pinned Elysia: until the pins match, doctor's `pin` allow keeps the check green.
+- **(b) The move, one commit.**
+  1. Pin `elysia` and `@elysia/openapi` to `node_modules/basalt-server/versions.json`, exactly, in `dependencies`. Elysia 2
+     takes `typebox`, `exact-mirror` and `openapi-types` as peers: declare what `bun install` names, exactly.  2. Delete the `pin` allow from `basaltServer.doctor.allow` (and the `doctor` and `basaltServer` objects, once empty): an
+     allow that suppresses nothing is a finding, and the pin finding is gone with step 1.
+  3. Rename the plugin packages, in `package.json` and in every import:
+
+     | Elysia 1 | Elysia 2 |
+     |-|-|
+     | `@elysiajs/openapi` | `@elysia/openapi` |
+     | `@elysiajs/eden` | `@elysia/eden` |
+     | `@elysiajs/cors` | `@elysia/cors` |
+     | `@elysiajs/static` | `@elysia/static` |
+
+     Only `@elysia/openapi` is in `versions.json`. Each other one has an `rc` tag on npm: `npm view @elysia/<name> dist-tags.rc`,
+     then pin that version exactly, never one remembered from here. Its peer is `elysia >= 2.0.0-rc.0`. A plugin that is not in the
+     table (`npm view @elysia/<name> dist-tags` shows no `rc`) is a break the guide lacks: part 5.
+  4. Do not take `@elysia/opentelemetry`: it cannot drop the URL, the query, the user agent or the client address (part 3).
+     Replace the OpenTelemetry plugin of Elysia 1 with `requestSpan` from `basalt-server/elysia`, first in the chain, and delete
+     any span processor that scrubbed what the plugin recorded: `requestSpan` records method, route and status code only.
+  5. Fix the breaks of part 3 that your code meets.
+- **(c) Step 5 of "Adopting 1.0"**, one commit for each part it names: `bearer`, `requestSpan` (if not done in b), `sseResponse`,
+  `createFeed`, `sseSchema`, `checkContract`. The guard stays in `onRequest` and refuses with a `Response`.
+- **(d) The repo's own hold on Elysia 2**: delete the `elysia` entry of `hygiene.holds` in `project.yaml`, if it has one. Where
+  the repo's docs copy the pinned version, point them at `versions.json` instead of copying it again.
+
+### 3. The known breaks
+
+Found by the moves and spikes of this estate:
+
+| Break | What to do | Source |
+|-|-|-|
+| An `Error` or `HTTPError` returned from `onRequest` answers 500 and skips `onError`. A returned `Response`, a returned `status()` and a thrown error answer their own status. Elysia's error page says a returned `Error` answers at its own status: in `onRequest` on rc.5 it does not. Upstream [elysia#2038](https://github.com/elysiajs/elysia/pull/2038) was open on 2026-12-06 | Refuse with a `Response` or `status()`. Never move the guard to `onTransform`: there a returned refusal runs the handler, an unknown path answers 404 and a broken body 400. Pin both in a test (the handler does not run, an unknown path answers 401) and repeat the item on each new candidate | `docs/spikes/s1.md`, item 7; `packages/server/src/elysia/bearer.ts` |
+| The official OpenTelemetry plugin records `url.full`, `url.path`, `url.query`, `user_agent.original`, `client.address` (from `x-forwarded-for`), `http.request.id` and exception messages; no option turns that off. It also records 200 for a returned `Response` of another status and names a refused request `Root` | `requestSpan`. A server that kept the plugin had to scrub bodies, headers, address and query in a span processor | `docs/spikes/s1.md`, item 8; free-planning-poker commits `6249b83c` (the scrubber) and `d76a484f` (the move, which allows `@elysia/eden` only) |
+| Elysia 2's core makes no OpenAPI document | `@elysia/openapi` makes it; `checkContract` compares it with the committed file. A changed route needs the file rewritten in the same commit (`write: true`, or the server's own `scripts/openapi.ts`) | `apps/reference/README.md`; email-gateway commit `4159f5e`, `apps/mail-core/src/http/openapi.ts` |
+| Elysia answers its own error body, which names the message and the schema outside production | One `onError` that answers the server's problem document (`problemResponse` from `basalt-server/elysia`); a handler returns `problem(status, { type, title, detail })` from `elysia` where it returned `status()`, so the route's response schema and Eden see it | email-gateway commit `4159f5e`, `apps/mail-core/src/http/problem.ts`, `src/app.ts`; the hub server's move, commit `9bfd1e7` |
+| A stream's response schema must describe the whole frame: a schema for the data alone strips it (rc.5). Bun closes a connection that is quiet for 10 s, and headers go out with the first frame | `sseSchema` types the stream for Eden; `server?.timeout(request, 0)` in the route; a first `ready` frame (`src/elysia/STREAMS.md`) | `apps/reference/README.md`, "Event stream"; `apps/reference/test/stream.test.ts`; the hub server's move, commit `9bfd1e7`, `src/http/events.ts` |
+| rc.6 changes when a `derive`d value is disposed on a generator route | A server with a stream route runs `test/stream.test.ts` of the reference app on each candidate: the value stays usable after the first `yield` and is released after the last | `apps/reference/test/stream.test.ts`, commit `1ebfb9e` |
+| `websocket()` is an opt-in plugin (`elysia/websocket`), `.ws()` takes `(path, options, handler)`, and on the bake-off Elysia's socket was slower than Bun's native handler, parsed a JSON text frame before the handler, ran `beforeHandle` at the upgrade and on every message, and closed a socket with 256 frames in flight with 1013 | A server with sockets reads the evidence before it chooses. The estate's one server with rooms serves them on `Bun.serve`'s native handler beside Elysia's fetch and drains them with `drainSockets` | free-planning-poker `docs/v9/evidence/transport.md`, commit `ba598a6e` |
+
+Listed by Elysia ([the Elysia 2 skill](https://next.elysiajs.com/.well-known/agent-skills/elysia-2/SKILL.md), read 2026-12-06): search
+your code for each.
+
+- A verb method takes its options before the handler: `.get(path, { response }, handler)`; a route with no options is unchanged.
+- Lifecycle methods keep their `on` prefix (`onRequest`, `onError`); hook keys in options are bare (`beforeHandle`). The beta notes
+  say they were renamed: the release candidate reverted that, so ignore the beta post.
+- `onError(ErrorClass, fn)` maps a class; `error.code` is gone, dispatch with `instanceof`. `NotFoundError` is `NotFound`.
+- `resolve` is gone: `derive`. The `'scoped'` scope is `'plugin'`, passed first: `.as('plugin')`, `.guard('plugin', fn)`;
+  `.decorate('override', ...)` and `.state('override', ...)` take their mode first.
+- `.guard()` and `.group()` override an inherited schema; `schema: 'merge'` keeps the guard's schema and the route's both.
+- `.macro()` takes the object form only.
+- TypeBox is 1.x: `t.Transform` is `t.Codec`; `t.Recursive`, `t.Not` and `t.RegExp` are gone.
+- A bodyless GET or HEAD runs no `parse` hook. A 422 no longer echoes a body over 4 KB. A returned `Response` goes out by
+  reference when `set` is untouched: build a fresh one per request. `file-type` is no longer shipped (`setFileTypeDetector`).
+- Elysia ships a codemod (`bunx @elysia/codemod@latest`). Nobody here has run it, and the beta notes it was announced with asked for
+  the renames that the release candidate reverted: read its diff line by line, or leave it.
+
+### 4. How to prove a move
+
+1. `make check`: format, lint with the preset, `tsc`, doctor, the contract test and the coverage floor, all green.
+2. `bunx --no-install basalt-server doctor .` exits 0, with no `pin` finding and no allow left.
+3. The contract check passes against a regenerated OpenAPI file, and you read the diff of the file: every change is accounted
+   for, and a route that lost a response schema is a break.
+4. The guard test passes: a refused request never runs its handler, an unknown path answers 401.
+5. The process smoke (`startServerProcess`) boots, answers `/health`, and exits 0 on SIGTERM after the drain.
+6. After the deploy, the server's own verify (`make verify`) reads the new sha live.
+7. One day of spans, read in the collector: one server span for each request, named `{METHOD} {route}`, three attribute keys,
+   no URL, query, user agent or client address on any, status Error from a 500 only, and no span named `Root`.
+
+### 5. A break this guide lacks
+
+File it on `basalt-server` with a reproduction: the smallest route or test that fails, the Elysia version, and the line of Elysia's
+notes it contradicts. A fix local to the server (a patched package, a copy of the guard, a pin that differs) is not a move; the
+guide gets the break, then every server takes it from there.
+
 ## basalt-config as a peer: the release after basalt-server 1.6.0
 
 Up to 1.6.0 `basalt-server` brought its own exact copy of `basalt-config`, so a
