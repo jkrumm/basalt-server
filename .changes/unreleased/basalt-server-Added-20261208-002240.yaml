@@ -1,0 +1,4 @@
+project: basalt-server
+kind: Added
+body: 'createOtlpSender relays a browser''s OTLP body: a body cap (maxBodyBytes), content-encoding, and JSON as bytes, with no client header forwarded.'
+time: 2026-12-08T00:22:40.298608+01:00

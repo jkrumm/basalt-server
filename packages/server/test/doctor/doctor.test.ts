@@ -61,7 +61,7 @@ describe('local-telemetry', () => {
     })
     expect(await findings(dir)).toEqual([
       "src/trace.ts:1: local-telemetry: an @opentelemetry import: use trace, metrics and logs from 'basalt-server/telemetry'",
-      "src/trace.ts:2: local-telemetry: an own OTLP client: startTelemetry from 'basalt-server/telemetry' exports",
+      "src/trace.ts:2: local-telemetry: an own OTLP client: startTelemetry from 'basalt-server/telemetry' exports, createOtlpSender sends an encoded body",
     ])
   })
 

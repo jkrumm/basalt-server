@@ -91,6 +91,70 @@ test('a timed-out protobuf POST releases its slot without following redirects', 
   }
 })
 
+test('relays a browser body with the exporter headers and none of the client, within the limits', async () => {
+  const received: { headers: Headers; body: Uint8Array }[] = []
+  const release = Promise.withResolvers<void>()
+  const collector = Bun.serve({
+    port: 0,
+    hostname: '127.0.0.1',
+    async fetch(request) {
+      if (new URL(request.url).pathname === '/v1/logs') await release.promise
+      else received.push({ headers: request.headers, body: await request.bytes() })
+      return new Response('{}')
+    },
+  })
+  const sender = createOtlpSender({
+    endpoint: collector.url.href,
+    headers: { authorization: 'Bearer exporter' },
+    timeoutMs: 250,
+    maxInFlight: 4,
+    maxBodyBytes: 64,
+  })
+  const payload = Bun.gzipSync('{"resourceSpans":[]}')
+  const browser = new Request('http://app.invalid/otel', {
+    method: 'POST',
+    headers: {
+      authorization: 'Bearer browser',
+      cookie: 'session=browser',
+      'content-encoding': 'gzip',
+    },
+    body: payload,
+  })
+  try {
+    expect(
+      await sender.send({
+        signal: 'traces',
+        encoding: 'json',
+        contentEncoding: browser.headers.get('content-encoding'),
+        body: await browser.arrayBuffer(),
+      }),
+    ).toEqual({ outcome: 'accepted' })
+    const [sent] = received
+    expect(sent?.headers.get('authorization')).toBe('Bearer exporter')
+    expect(sent?.headers.get('cookie')).toBeNull()
+    expect(sent?.headers.get('content-type')).toBe('application/json')
+    expect(sent?.headers.get('content-encoding')).toBe('gzip')
+    expect(sent?.body).toEqual(new Uint8Array(payload))
+
+    for (const body of [new Uint8Array(65), 'ä'.repeat(33)]) {
+      expect(await sender.send({ signal: 'traces', encoding: 'json', body })).toEqual({
+        outcome: 'too_large',
+      })
+    }
+    expect(received).toHaveLength(1)
+
+    expect(await sender.send({ signal: 'logs', encoding: 'json', body: '{}' })).toMatchObject({
+      outcome: 'timeout',
+    })
+    expect(() => createOtlpSender({ timeoutMs: 1, maxInFlight: 1, maxBodyBytes: 0 })).toThrow(
+      RangeError,
+    )
+  } finally {
+    release.resolve()
+    await collector.stop(true)
+  }
+})
+
 test('sends the uptime gauge with the resource attributes', async () => {
   const metrics = Promise.withResolvers<{ body: string; key: string | null }>()
   const receiver = Bun.serve({

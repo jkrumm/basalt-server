@@ -15,7 +15,7 @@ itself, and
 
 | Subpath | What |
 |-|-|
-| `basalt-server/telemetry` | `startTelemetry`: traces, metrics and logs over OTLP, `parseOtlpHeaders` for `OTEL_EXPORTER_OTLP_HEADERS`, and the OpenTelemetry API a server records its own signals with |
+| `basalt-server/telemetry` | `startTelemetry`: traces, metrics and logs over OTLP, `parseOtlpHeaders` for `OTEL_EXPORTER_OTLP_HEADERS`, `createOtlpSender` for a body already encoded (a browser's, a replay), and the OpenTelemetry API a server records its own signals with |
 | `basalt-server/lifecycle` | `createLifecycle`: boot steps, signals, the drain with a deadline, `drainListener`, `drainSockets` for WebSocket servers and the health body |
 | `basalt-server/test` | a private PostgreSQL cluster per test run, the server's entry as a process for a smoke test, a free port, a manual clock, a recording fetch, `until` |
 | `basalt-server/elysia` | bearer guard, request span, event stream response, in-process feed, contract check |
