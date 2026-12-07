@@ -1,0 +1,4 @@
+project: basalt-config
+kind: Changed
+body: basalt-config pins oxfmt 0.81.0 and oxlint 1.96.0.
+time: 2026-12-07T18:00:00Z

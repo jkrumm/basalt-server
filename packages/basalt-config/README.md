@@ -16,8 +16,8 @@ depends on this package, about 80 MB of tools a running server never loads. A re
 
 | Tool | Version |
 |-|-|
-| `oxlint` | 1.95.0 |
-| `oxfmt` | 0.80.0 |
+| `oxlint` | 1.96.0 |
+| `oxfmt` | 0.81.0 |
 | `oxlint-tsgolint` | 7.0.2009 |
 | `typescript` | 7.0.2 |
 
