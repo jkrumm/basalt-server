@@ -60,7 +60,8 @@ const LINE_RULES: Array<{
   {
     rule: 'local-telemetry',
     pattern: /\bfetch\s*\(.*\/v1\/(?:traces|logs|metrics)\b/,
-    message: () => "an own OTLP client: startTelemetry from 'basalt-server/telemetry' exports",
+    message: () =>
+      "an own OTLP client: startTelemetry from 'basalt-server/telemetry' exports, createOtlpSender sends an encoded body",
   },
   {
     rule: 'local-signals',

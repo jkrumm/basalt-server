@@ -114,6 +114,7 @@ preset reads the server's own copy.
 Doctor now names two local copies of what the package ships. Replace each in its own commit, with `make check` green:
 
 - A local `drainListener` (rule `local-lifecycle`): `import { drainListener } from 'basalt-server/lifecycle'`, then `lifecycle.onDrain('listener', () => drainListener(server))`.
+- A local `fetch` that forwards a browser's OTLP body to the collector (rule `local-telemetry`): `createOtlpSender` from `basalt-server/telemetry`; the route, the rate limit and the payload stay in the app.
 - A local `parseOtlpHeaders` (rule `local-telemetry`): `import { parseOtlpHeaders } from 'basalt-server/telemetry'`, passed as `headers: parseOtlpHeaders(process.env.OTEL_EXPORTER_OTLP_HEADERS)`.
 
 An `allow` that suppresses nothing is a finding now (exit 1): delete it. `src/doctor/DOCTOR.md` has the form.

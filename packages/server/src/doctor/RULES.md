@@ -4,7 +4,7 @@ What each finding of `basalt-server doctor` means. The command, its output and t
 
 | Rule id | Finding |
 |-|-|
-| `local-telemetry` | an `@opentelemetry/*` import, a `fetch` to `/v1/traces`, `/v1/logs`, `/v1/metrics`, or an own `parseOtlpHeaders` |
+| `local-telemetry` | an `@opentelemetry/*` import, a `fetch` to `/v1/traces`, `/v1/logs`, `/v1/metrics`, or an own `parseOtlpHeaders`. A body that is already encoded (a browser's, a replay) goes through `createOtlpSender` |
 | `local-signals` | `process.on`, `process.once` or `process.addListener` of SIGTERM, SIGINT, uncaughtException, unhandledRejection, or of an event named by a variable; `process.exit`, except as an `exit: (code) => process.exit(…)` property on one line, which is createLifecycle's option (the scan does not check which object holds it). Neither is checked under the checked directory's `scripts/` except the entry file: a one-shot script that exits has no lifecycle to drain. |
 | `local-lifecycle` | an own `drainListener`: import it from `basalt-server/lifecycle` |
 | `local-test-helper` | an own `freePort`, `until`, `manualClock`, `fakeClock`; a spawn of `initdb` or `pg_ctl` |
