@@ -1,0 +1,4 @@
+project: basalt-server
+kind: Added
+body: startServerProcess accepts a healthPath for readiness and health checks on prefixed routes.
+time: 2026-12-07T19:00:00Z

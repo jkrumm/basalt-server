@@ -17,7 +17,9 @@ write(
   const server = Bun.serve({
     port: Number(process.env[process.env.NAMED ?? 'PORT']),
     hostname: '127.0.0.1',
-    fetch: () => Response.json({ env: Object.keys(process.env).sort(), loaded: globalThis.loaded ?? null }),
+    fetch: (request) => new URL(request.url).pathname === '/health'
+      ? Response.json({ env: Object.keys(process.env).sort(), loaded: globalThis.loaded ?? null })
+      : new Response(null, { status: 404 }),
   })
   console.log('listening')
   console.error('warned')
@@ -28,6 +30,12 @@ write(
   `,
 )
 write('preload.ts', `globalThis.loaded = 'preload'`)
+write(
+  'prefixed.ts',
+  `Bun.serve({ port: Number(process.env.PORT), hostname: '127.0.0.1',
+    fetch: (request) => new URL(request.url).pathname === '/api/health'
+      ? Response.json({ status: 'ok' }) : new Response(null, { status: 404 }) })`,
+)
 write('broken.ts', `console.log('half way'); console.error('boot failed'); process.exit(3)`)
 // Listens never and ignores SIGTERM.
 write(
@@ -84,6 +92,20 @@ test('hands the port over under another name', async () => {
   }
 })
 
+test('uses a configured health path for readiness and health()', async () => {
+  const server = await startServerProcess({
+    entry: join(dir, 'prefixed.ts'),
+    env: {},
+    healthPath: '/api/health',
+  })
+  try {
+    expect((await fetch(`${server.base}/health`)).status).toBe(404)
+    expect(await (await server.health()).json()).toEqual({ status: 'ok' })
+  } finally {
+    server.kill()
+  }
+})
+
 test('a boot that ends is thrown with what it wrote', async () => {
   const failure = await startServerProcess({ entry: join(dir, 'broken.ts'), env: {} }).catch(
     (cause: unknown) => cause,
@@ -91,6 +113,15 @@ test('a boot that ends is thrown with what it wrote', async () => {
   expect(message(failure)).toContain('ended with 3 before /health answered')
   expect(message(failure)).toContain('half way')
   expect(message(failure)).toContain('boot failed')
+})
+
+test('a failed boot names the configured health path', async () => {
+  const failure = await startServerProcess({
+    entry: join(dir, 'broken.ts'),
+    env: {},
+    healthPath: '/api/health',
+  }).catch((cause: unknown) => cause)
+  expect(message(failure)).toContain('ended with 3 before /api/health answered')
 })
 
 test('a process that never answers is killed and thrown', async () => {
