@@ -20,6 +20,10 @@ on:
       fetch-depth:
         type: number
         default: 1
+      pg-bin-dir:
+        description: Directory of the PostgreSQL 16+ initdb and pg_ctl. Empty leaves the test kit's own search.
+        type: string
+        default: ''
       setup:
         description: Bash that runs after the install and before the command.
         type: string
@@ -64,6 +68,12 @@ jobs:
           bun-version-file: package.json
       - run: bun install --frozen-lockfile
       # Caller text reaches the shell as an environment value, never as part of a script.
+      - name: PostgreSQL binaries
+        if: inputs.pg-bin-dir != ''
+        shell: bash
+        env:
+          CHECK_PG_BIN_DIR: ${{ inputs.pg-bin-dir }}
+        run: printf 'PG_BIN_DIR=%s\n' "$CHECK_PG_BIN_DIR" >> "$GITHUB_ENV"
       - name: setup
         if: inputs.setup != ''
         shell: bash
