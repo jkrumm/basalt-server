@@ -19,6 +19,8 @@ export type ServerProcessOptions = {
   readonly port?: number
   /** the variable that hands the port to the process; default `PORT` */
   readonly portVariable?: string
+  /** the path readiness and health() request; default `/health` */
+  readonly healthPath?: string
   /** how long the boot, the whole run or the stop may take before the process is killed; default 30000 */
   readonly timeoutMs?: number
 }
@@ -36,7 +38,7 @@ export type ProcessExit = ProcessOutput & {
 export type ServerProcess = {
   /** `http://127.0.0.1:<port>`, without a trailing slash */
   readonly base: string
-  /** `GET /health` on a connection of its own, which a drain does not have to wait for */
+  /** GET the configured health path on a connection of its own, which a drain does not have to wait for */
   health(): Promise<Response>
   /** what the process has written so far */
   output(): ProcessOutput
@@ -107,26 +109,27 @@ export async function runServerProcess(options: ServerProcessOptions): Promise<P
 }
 
 /**
- * Starts the entry and resolves once `/health` answers 2xx. When it ends first or does not answer in
+ * Starts the entry and resolves once the health path (default `/health`) answers 2xx. When it ends first or does not answer in
  * `timeoutMs`, it is killed and the call throws with what it wrote. Put `kill()` in `afterAll` or
  * `finally`.
  */
 export async function startServerProcess(options: ServerProcessOptions): Promise<ServerProcess> {
   const { child, port, exit, output, kill, orKill } = await spawn(options)
   const base = `http://127.0.0.1:${port}`
-  const health = () => fetch(`${base}/health`, { headers: { connection: 'close' } })
+  const healthPath = options.healthPath ?? '/health'
+  const health = () => fetch(`${base}${healthPath}`, { headers: { connection: 'close' } })
 
   await orKill(async () => {
     if (child.exitCode !== null || child.signalCode !== null) {
       // `exit` also waits for the pipes, so the error below carries all the process wrote.
       const { code } = await exit
-      throw new Error(`the process ended with ${code} before /health answered`)
+      throw new Error(`the process ended with ${code} before ${healthPath} answered`)
     }
     // Refused until the listener is up.
     const response = await health().catch(() => undefined)
     await response?.body?.cancel()
     return response?.ok
-  }, '/health to answer')
+  }, `${healthPath} to answer`)
 
   return {
     base,
