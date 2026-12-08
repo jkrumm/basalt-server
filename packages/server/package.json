@@ -50,8 +50,10 @@
     "typebox": "1.4.7"
   },
   "devDependencies": {
+    "@effect/opentelemetry": "4.1.7",
     "@elysia/openapi": "2.0.0-rc.1",
     "basalt-config": "1.1.1",
+    "effect": "4.1.7",
     "elysia": "2.0.0-rc.5",
     "exact-mirror": "1.2.8",
     "openapi-types": "12.1.3"
