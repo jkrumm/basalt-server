@@ -2,6 +2,9 @@ title: 'basalt-config toolPins: oxfmt 0.81.0 and oxlint 1.96.0, then release bas
 kind: chore
 gates:
   - date: 2026-12-07T13:05:00Z
+issue: 5449
+outcome: done
+closed: 2026-12-07T18:32:36.097Z
 facts:
   why: Consumers compare their tool versions to basalt-config's toolPins in make check, so a newer tool turns the check red until the pins move. oxfmt 0.81.0 and oxlint 1.96.0 were published 2026-11-30 and bunfig.toml holds every non-first-party version for seven days, so they install from 2026-12-07 13:00 UTC.
   what: packages/basalt-config/package.json (toolPins), package.json (root devDependencies), bun.lock, packages/basalt-config/README.md (the pin table), and one changie fragment under .changes/unreleased/.

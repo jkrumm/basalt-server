@@ -3,6 +3,9 @@ kind: chore
 repo: free-planning-poker
 gates:
   - release: 'basalt-server@>=1.9.0'
+issue: 5685
+outcome: done
+closed: 2026-12-08T04:29:45.809Z
 facts:
   why: |-
     apps/api/src/app/browser-logs.ts sends to the collector with a fetch of its own. basalt-server 1.9.0 ships that send, with a timeout, a bound on requests in flight and one result per send.
