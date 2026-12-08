@@ -1,5 +1,5 @@
 /** The Effect lifecycle behind today's `Lifecycle` type, so today's tests run against it. */
-import { Effect } from 'effect'
+import * as Effect from 'effect/Effect'
 import type { Lifecycle, LifecycleOptions } from 'basalt-server/lifecycle'
 import { makeLifecycle, type NativeLifecycle } from './lifecycle.ts'
 

@@ -4,7 +4,9 @@
  * promise rejects and the app's `onError` answers 500, as for any throw.
  */
 import type { ProblemDocument } from 'basalt-server/elysia'
-import { Data, Effect, type ManagedRuntime } from 'effect'
+import * as Data from 'effect/Data'
+import * as Effect from 'effect/Effect'
+import type * as ManagedRuntime from 'effect/ManagedRuntime'
 import { problem } from '../http/problem.ts'
 
 export class NoteNotFound extends Data.TaggedError('NoteNotFound')<{ readonly id: string }> {}

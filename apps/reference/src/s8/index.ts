@@ -3,7 +3,9 @@
  * ManagedRuntime that the lifecycle's resource scope disposes: after the listener, before the telemetry flush.
  */
 import { drainListener, errorLine } from 'basalt-server/lifecycle'
-import { Effect, Layer, ManagedRuntime } from 'effect'
+import * as Effect from 'effect/Effect'
+import * as Layer from 'effect/Layer'
+import * as ManagedRuntime from 'effect/ManagedRuntime'
 import { fileURLToPath } from 'node:url'
 import { compose, type Composed } from '../compose.ts'
 import { migrateOnStart } from '../db/client.ts'

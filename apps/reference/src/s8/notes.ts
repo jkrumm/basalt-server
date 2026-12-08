@@ -1,6 +1,7 @@
 /** Spike S8: the notes routes with an Effect program per route. The schemas are the app's, unchanged. */
 import { sseResponse, sseSchema } from 'basalt-server/elysia'
-import { Effect, type ManagedRuntime } from 'effect'
+import * as Effect from 'effect/Effect'
+import type * as ManagedRuntime from 'effect/ManagedRuntime'
 import { Elysia, t } from 'elysia'
 import { createNote, getNote, listNotes, NOTE_BODY_MAX, type NotePorts } from '../app/notes.ts'
 import { guardedProblems, Problem } from '../http/problem.ts'

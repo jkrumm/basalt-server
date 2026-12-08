@@ -3,7 +3,12 @@
  * runs them (Scope runs the last registered first): the ordinary drain steps, then what layers acquired,
  * then the `last` steps.
  */
-import { Cause, Effect, Exit, Fiber, Scope, type ManagedRuntime } from 'effect'
+import * as Cause from 'effect/Cause'
+import * as Effect from 'effect/Effect'
+import * as Exit from 'effect/Exit'
+import * as Fiber from 'effect/Fiber'
+import * as Scope from 'effect/Scope'
+import type * as ManagedRuntime from 'effect/ManagedRuntime'
 import { createHealth, errorLine, type LifecycleOptions } from 'basalt-server/lifecycle'
 
 export const DRAIN_DEADLINE_MS = 20_000
