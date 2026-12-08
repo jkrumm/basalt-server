@@ -14,6 +14,7 @@ import {
   startTelemetry,
   trace,
   type AttributeValue,
+  type LogRecordProcessor,
   type SpanProcessor,
   type Telemetry,
   type TelemetryOptions,
@@ -150,6 +151,48 @@ test('span processors run in order before OTLP export', async () => {
     expect(sent).toContain(value)
   }
   expect(sent).not.toContain('original-')
+})
+
+test('log record processors scrub bodies and attributes before OTLP export, in order', async () => {
+  const bodies: string[] = []
+  const server = Bun.serve({
+    port: 0,
+    hostname: '127.0.0.1',
+    async fetch(request) {
+      if (new URL(request.url).pathname === '/v1/logs') bodies.push(await request.text())
+      return new Response()
+    },
+  })
+  servers.push(server)
+  const scrub: LogRecordProcessor = {
+    onEmit(record) {
+      if (typeof record.body === 'string') {
+        record.setBody(record.body.replace('example-token', '[redacted]'))
+      }
+      record.setAttribute('auth', '[redacted]')
+      delete record.attributes['exception.stacktrace']
+    },
+    forceFlush: () => Promise.resolve(),
+    shutdown: () => Promise.resolve(),
+  }
+  const started = start({
+    endpoint: server.url.href,
+    logRecordProcessors: [
+      scrub,
+      { ...scrub, onEmit: (record) => void record.setBody(`${String(record.body)} second`) },
+    ],
+  })
+  logs.getLogger('test').emit({
+    body: 'sent with example-token',
+    attributes: { auth: 'example-token' },
+    exception: new Error('refused'),
+  })
+  await started.shutdown()
+  const sent = bodies.join()
+  expect(sent).toContain('sent with [redacted] second')
+  expect(sent).toContain('refused')
+  expect(sent).not.toContain('example-token')
+  expect(sent).not.toContain('exception.stacktrace')
 })
 
 test('metricLabels exports only the listed attributes of its instrument', async () => {

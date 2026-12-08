@@ -19,7 +19,9 @@ import {
   InMemoryLogRecordExporter,
   LoggerProvider,
   SimpleLogRecordProcessor,
+  type LogRecordProcessor,
   type ReadableLogRecord,
+  type ReadWriteLogRecord,
 } from '@opentelemetry/sdk-logs'
 import {
   InMemorySpanExporter,
@@ -73,6 +75,8 @@ export type RecordingTelemetry = {
 export type RecordingTelemetryOptions = {
   /** Span hooks run in order before recording; the caller owns processor cleanup. */
   readonly spanProcessors?: readonly SpanProcessor[] | undefined
+  /** Run in order on each log record before recording; the caller owns processor cleanup. */
+  readonly logRecordProcessors?: readonly LogRecordProcessor[] | undefined
 }
 
 function recordedSpan(span: ReadableSpan): RecordedSpan {
@@ -105,6 +109,7 @@ function recordedLog(record: ReadableLogRecord): RecordedLog {
 }
 
 let activeProcessors: readonly SpanProcessor[] | undefined
+let activeLogProcessors: readonly LogRecordProcessor[] | undefined
 
 // Cached tracers keep this provider; choose the hooks for the current recording, not the first one.
 class RecordingSpanProcessor extends SimpleSpanProcessor {
@@ -132,6 +137,14 @@ class RecordingSpanProcessor extends SimpleSpanProcessor {
   }
 }
 
+// A cached logger keeps this provider too, so the hooks are read at each emit.
+class RecordingLogProcessor extends SimpleLogRecordProcessor {
+  override onEmit(record: ReadWriteLogRecord): void {
+    for (const processor of activeLogProcessors ?? []) processor.onEmit(record)
+    super.onEmit(record)
+  }
+}
+
 function build() {
   const spans = new InMemorySpanExporter()
   const records = new InMemoryLogRecordExporter()
@@ -143,7 +156,7 @@ function build() {
       spanProcessors: [new RecordingSpanProcessor(spans)],
     }),
     loggerProvider: new LoggerProvider({
-      processors: [new SimpleLogRecordProcessor({ exporter: records })],
+      processors: [new RecordingLogProcessor({ exporter: records })],
     }),
   }
 }
@@ -166,6 +179,7 @@ export function recordingTelemetry(options: RecordingTelemetryOptions = {}): Rec
   }
   recording = true
   activeProcessors = [...(options.spanProcessors ?? [])]
+  activeLogProcessors = [...(options.logRecordProcessors ?? [])]
   spans.reset()
   records.reset()
   logs.setGlobalLoggerProvider(loggerProvider)
@@ -189,6 +203,7 @@ export function recordingTelemetry(options: RecordingTelemetryOptions = {}): Rec
       kept = read()
       recording = false
       activeProcessors = undefined
+      activeLogProcessors = undefined
       for (const api of [trace, logs, propagation, context]) api.disable()
     },
   }

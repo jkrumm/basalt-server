@@ -9,7 +9,12 @@ import { W3CTraceContextPropagator } from '@opentelemetry/core'
 import { OTLPLogExporter } from '@opentelemetry/exporter-logs-otlp-proto'
 import { OTLPMetricExporter } from '@opentelemetry/exporter-metrics-otlp-proto'
 import { OTLPTraceExporter } from '@opentelemetry/exporter-trace-otlp-proto'
-import { BatchLogRecordProcessor, LoggerProvider } from '@opentelemetry/sdk-logs'
+import {
+  BatchLogRecordProcessor,
+  LoggerProvider,
+  type LogRecordProcessor,
+} from '@opentelemetry/sdk-logs'
+export type { LogRecordProcessor, ReadWriteLogRecord } from '@opentelemetry/sdk-logs'
 import {
   AggregationTemporality,
   createAllowListAttributesProcessor,
@@ -86,6 +91,8 @@ export type TelemetryOptions = ResourceOptions & {
   readonly metricLabels?: Readonly<Record<string, readonly string[]>> | undefined
   /** Called in order before the trace exporter. Does not affect logs or metrics. */
   readonly spanProcessors?: readonly SpanProcessor[] | undefined
+  /** Called in order on each log record before the log exporter. Does not affect spans or metrics. */
+  readonly logRecordProcessors?: readonly LogRecordProcessor[] | undefined
 }
 
 export type Telemetry = {
@@ -124,6 +131,7 @@ export function startTelemetry(options: TelemetryOptions): Telemetry {
   const loggerProvider = new LoggerProvider({
     resource,
     processors: [
+      ...(options.logRecordProcessors ?? []),
       new BatchLogRecordProcessor({
         exporter: reportExports('logs', new OTLPLogExporter(target('logs'))),
       }),

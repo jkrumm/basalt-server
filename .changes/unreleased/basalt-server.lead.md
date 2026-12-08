@@ -1,3 +1,3 @@
-# Named tokens without Elysia
+# Scrub log records
 
-parseTokens, matchToken and NamedToken now come from `basalt-server/tokens`, an entry that names no `elysia` module, so a server on an older Elysia takes them without the framework. `basalt-server/elysia` re-exports the same three, and its other exports stay as they were.
+`startTelemetry` takes `logRecordProcessors`, so a server removes tokens and addresses from log bodies and attributes before export without wrapping its logger. `recordingTelemetry` takes the same list to test it. Nothing redacts by default.

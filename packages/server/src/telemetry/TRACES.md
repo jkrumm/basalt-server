@@ -30,4 +30,4 @@ expect(telemetry.spans.map((span) => span.name)).toEqual(['job.run'])
 
 - `spans` are the ended ones: `name`, `kind`, `traceId`, `spanId`, `parentSpanId`, `attributes`, `status`, `events`, `scope`. `logs` have `body`, `severityNumber`, `severityText`, `attributes`, `traceId`, `spanId`, `scope`. Compare kinds and status codes with `SpanKind` and `SpanStatusCode`.
 - One recording at a time, and `stop()` it in `finally` or `afterEach`. It throws beside a `startTelemetry` with an endpoint. Metrics are not recorded.
-- Nothing redacts by default. Pass the same `spanProcessors` to `startTelemetry` and `recordingTelemetry` to test what the trace exporter sees, in configured order. These processors do not scrub logs or metrics. Recording runs span hooks only; the test owns processor cleanup.
+- Nothing redacts by default. Pass the same `spanProcessors` and `logRecordProcessors` to `startTelemetry` and `recordingTelemetry` to test what the exporters see, in configured order (`SIGNALS.md` says what they cover). Recording runs the span hooks and `onEmit` only; the test owns processor cleanup.
