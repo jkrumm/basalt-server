@@ -9,6 +9,7 @@
     "basalt-server": "workspace:*",
     "croner": "11.0.1",
     "drizzle-orm": "0.45.4",
+    "effect": "4.1.7",
     "elysia": "2.0.0-rc.5",
     "exact-mirror": "1.2.8",
     "openapi-types": "12.1.3",

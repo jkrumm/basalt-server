@@ -1,0 +1,252 @@
+import { expect, test } from 'bun:test'
+
+import {
+  createLifecycle,
+  DRAIN_DEADLINE_MS,
+  type LifecycleOptions,
+} from '../../src/s8/adapter.ts'
+
+type Event = Parameters<NonNullable<LifecycleOptions['process']>['on']>[0]
+
+/** A process, a clock and a deadline that move only when the test says so. */
+function setup(options: Partial<LifecycleOptions> & { realTimers?: boolean } = {}) {
+  const { realTimers = false, ...overrides } = options
+  const handlers = new Map<Event, (cause: unknown) => void>()
+  const lines: string[] = []
+  const errors: string[] = []
+  const exits: number[] = []
+  const timer: { ms?: number; fire?: () => void; cancelled: boolean } = { cancelled: false }
+  const exited = Promise.withResolvers<number>()
+  let now = 0
+  const timers: NonNullable<LifecycleOptions['timers']> = {
+    after(ms, task) {
+      timer.ms = ms
+      timer.fire = task
+      return () => {
+        timer.cancelled = true
+      }
+    },
+  }
+  const lifecycle = createLifecycle({
+    version: 'abc',
+    process: { on: (event, listener) => handlers.set(event, listener) },
+    exit: (code) => {
+      exits.push(code)
+      exited.resolve(code)
+    },
+    clock: { now: () => (now += 5) },
+    console: { log: (line) => lines.push(line), error: (line) => errors.push(line) },
+    ...(realTimers ? {} : { timers }),
+    ...overrides,
+  })
+  const emit = (event: Event, cause?: unknown) => handlers.get(event)?.(cause)
+  return { lifecycle, emit, lines, errors, exits, timer, exited: exited.promise }
+}
+
+/** Lets every pending microtask run. */
+const settle = () => Bun.sleep(0)
+
+test.each(['SIGTERM', 'SIGINT'] as const)(
+  '%s runs the steps in order, once, and exits 0',
+  async (signal) => {
+    const { lifecycle, emit, lines, errors, exits, timer, exited } = setup()
+    const ran: string[] = []
+    const first = Promise.withResolvers<void>()
+    lifecycle.onDrain('listener', async () => {
+      ran.push(`listener ${lifecycle.health.report().status}`)
+      await first.promise
+    })
+    lifecycle.onDrain('database', () => ran.push('database'))
+    emit(signal)
+    await settle()
+    expect(ran).toEqual(['listener draining'])
+    first.resolve()
+    expect(await exited).toBe(0)
+    expect(ran).toEqual(['listener draining', 'database'])
+    expect(exits).toEqual([0])
+    expect(timer).toMatchObject({ ms: DRAIN_DEADLINE_MS, cancelled: true })
+    expect(lines).toEqual([`${signal}: draining`, 'drained in 5 ms'])
+    expect(errors).toEqual([])
+  },
+)
+
+test('a second signal during the drain does nothing', async () => {
+  const { lifecycle, emit, exits } = setup()
+  let runs = 0
+  const held = Promise.withResolvers<void>()
+  lifecycle.onDrain('listener', () => {
+    runs += 1
+    return held.promise
+  })
+  emit('SIGTERM')
+  emit('SIGTERM')
+  emit('SIGINT')
+  await settle()
+  expect(exits).toEqual([])
+  held.resolve()
+  await settle()
+  expect([runs, exits]).toEqual([1, [0]])
+})
+
+test('a step that never ends exits 1 at the deadline and is named', async () => {
+  const { lifecycle, emit, errors, exits, timer } = setup({ deadlineMs: 100 })
+  const ran: string[] = []
+  const stuck = Promise.withResolvers<void>()
+  lifecycle.onDrain('database', () => stuck.promise)
+  lifecycle.onDrain('telemetry', () => ran.push('telemetry'))
+  emit('SIGTERM')
+  await settle()
+  timer.fire?.()
+  expect(exits).toEqual([1])
+  expect(errors).toEqual(['drain: stuck in step "database" after 100 ms'])
+  // The step ending late runs nothing more and does not exit again.
+  stuck.resolve()
+  await settle()
+  expect([ran, exits]).toEqual([[], [1]])
+})
+
+test('the deadline runs on a real timer too', async () => {
+  const { lifecycle, emit, errors, exited } = setup({ deadlineMs: 5, realTimers: true })
+  lifecycle.onDrain('jobs', () => new Promise(() => {}))
+  emit('SIGTERM')
+  expect(await exited).toBe(1)
+  expect(errors).toEqual(['drain: stuck in step "jobs" after 5 ms'])
+})
+
+test('a drain that ends cancels its real timer', async () => {
+  const { emit, exited, errors } = setup({ deadlineMs: 60_000, realTimers: true })
+  emit('SIGTERM')
+  expect(await exited).toBe(0)
+  expect(errors).toEqual([])
+})
+
+test('a step that throws is logged, the others run, and the exit is 1', async () => {
+  const { lifecycle, emit, errors, exited } = setup()
+  const ran: string[] = []
+  lifecycle.onDrain('listener', () => {
+    throw new Error('boom')
+  })
+  lifecycle.onDrain('jobs', () => Promise.reject(new Error('late\nboom')))
+  lifecycle.onDrain('database', () => ran.push('database'))
+  emit('SIGTERM')
+  expect(await exited).toBe(1)
+  expect(ran).toEqual(['database'])
+  expect(errors).toEqual([
+    'drain: step "listener" failed: boom',
+    'drain: step "jobs" failed: late boom',
+  ])
+})
+
+test.each(['uncaughtException', 'unhandledRejection'] as const)(
+  'an %s drains and exits 1',
+  async (crash) => {
+    const { lifecycle, emit, lines, errors, exits, exited } = setup()
+    const ran: string[] = []
+    lifecycle.onDrain('database', () => ran.push('database'))
+    emit(crash, new Error('broken'))
+    expect(await exited).toBe(1)
+    expect(ran).toEqual(['database'])
+    expect(exits).toEqual([1])
+    expect(lines[0]).toBe(`${crash}: draining`)
+    expect(errors).toEqual([`${crash}: broken`])
+  },
+)
+
+test('a crash during a signal drain turns the exit to 1', async () => {
+  const { lifecycle, emit, exits } = setup()
+  const held = Promise.withResolvers<void>()
+  lifecycle.onDrain('listener', () => held.promise)
+  emit('SIGTERM')
+  emit('unhandledRejection', 'broken')
+  held.resolve()
+  await settle()
+  expect(exits).toEqual([1])
+})
+
+test('boot steps run as called and return their results', async () => {
+  const { lifecycle, exits } = setup()
+  expect(await lifecycle.boot('environment', () => 1)).toBe(1)
+  expect(await lifecycle.boot('migration', async () => 'done')).toBe('done')
+  expect(exits).toEqual([])
+})
+
+test('a failing boot step prints one line and exits 1', async () => {
+  const { lifecycle, errors, exits } = setup()
+  const drained: string[] = []
+  lifecycle.onDrain('telemetry', () => drained.push('telemetry'), { last: true })
+  lifecycle.onDrain('database', () => drained.push('database'))
+  let after = false
+  const next = async () => {
+    await lifecycle.boot('migration', () => Promise.reject(new Error('no\n  database')))
+    after = true
+  }
+  void next()
+  await settle()
+  expect(errors).toEqual(['boot failed at "migration": no database'])
+  expect(exits).toEqual([1])
+  expect(after).toBe(false)
+  expect(drained).toEqual(['database', 'telemetry'])
+})
+
+test('a requested clean stop reports a timed-out step and still flushes', async () => {
+  const { lifecycle, errors, exits } = setup({ realTimers: true })
+  let flushed = false
+  lifecycle.onDrain('jobs', () => new Promise(() => {}), { timeoutMs: 10 })
+  lifecycle.onDrain('telemetry', () => (flushed = true))
+  await lifecycle.stop('watchdog', 0)
+  expect(errors).toEqual(['drain: step "jobs" failed: timed out after 10 ms'])
+  expect([flushed, exits]).toEqual([true, [0]])
+})
+
+test('an uncaught exception reaches the logger with its original stack', async () => {
+  const causes: unknown[] = []
+  const { emit, exited } = setup({ console: { log() {}, error: (_, cause) => causes.push(cause) } })
+  const error = new Error('broken')
+  emit('uncaughtException', error)
+  expect(await exited).toBe(1)
+  expect(causes[0]).toBe(error)
+  expect(error.stack).toContain('lifecycle.test.ts')
+})
+
+test('no boot step starts once the drain has begun', async () => {
+  const { lifecycle, emit, exits } = setup()
+  const held = Promise.withResolvers<void>()
+  lifecycle.onDrain('database', () => held.promise)
+  emit('SIGTERM')
+  let started = false
+  void lifecycle.boot('listen', () => {
+    started = true
+  })
+  await settle()
+  expect([started, exits]).toEqual([false, []])
+})
+
+test('a step added by a boot step in flight at the signal is drained', async () => {
+  const { lifecycle, emit, exits } = setup()
+  const ran: string[] = []
+  const held = Promise.withResolvers<void>()
+  lifecycle.onDrain('first', () => held.promise)
+  const composed = lifecycle.boot('compose', () => 'database')
+  emit('SIGTERM')
+  const name = await composed
+  lifecycle.onDrain(name, () => ran.push(name))
+  held.resolve()
+  await settle()
+  expect([ran, exits]).toEqual([['database'], [0]])
+})
+
+test('a boot step that fails during a drain leaves the exit to the drain, as 1', async () => {
+  const { lifecycle, emit, errors, exits } = setup()
+  const held = Promise.withResolvers<void>()
+  const step = Promise.withResolvers<void>()
+  lifecycle.onDrain('database', () => held.promise)
+  void lifecycle.boot('migration', () => step.promise)
+  emit('SIGTERM')
+  step.reject(new Error('cut off'))
+  await settle()
+  expect(exits).toEqual([])
+  held.resolve()
+  await settle()
+  expect(exits).toEqual([1])
+  expect(errors).toEqual(['boot failed at "migration": cut off'])
+})
