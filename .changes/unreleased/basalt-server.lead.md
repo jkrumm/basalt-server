@@ -1,3 +1,3 @@
-# Browser OTLP relay and a Node test kit
+# Named tokens without Elysia
 
-createOtlpSender now relays the OTLP body a route received from a browser: it caps the size (`maxBodyBytes`), passes a compressed body on with its `content-encoding` and takes JSON as bytes, and no header of the client goes upstream. The new `basalt-server/test/node` gives a Node process such as a Playwright suite `freePort` and `startTestCluster`. A server that switches exhaustively over the send result handles the new `too_large` outcome. The lint preset no longer collides with basalt-ui's plugin; its one rule is now basalt-server/serve-port-zero.
+parseTokens, matchToken and NamedToken now come from `basalt-server/tokens`, an entry that names no `elysia` module, so a server on an older Elysia takes them without the framework. `basalt-server/elysia` re-exports the same three, and its other exports stay as they were.
