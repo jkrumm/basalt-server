@@ -16,12 +16,15 @@ const token = 'a'.repeat(32)
 
 function setup() {
   const notes = fakeNotePorts()
-  const app = createApp({
-    health: createHealth('abc'),
-    tokens: parseTokens(`ci:${token}`),
-    notes,
-    report: () => {},
-  }, ManagedRuntime.make(Layer.succeed(Notes, notes)))
+  const app = createApp(
+    {
+      health: createHealth('abc'),
+      tokens: parseTokens(`ci:${token}`),
+      notes,
+      report: () => {},
+    },
+    ManagedRuntime.make(Layer.succeed(Notes, notes)),
+  )
   const api = treaty<App>(app, { headers: { authorization: `Bearer ${token}` } })
   return { api, notes }
 }

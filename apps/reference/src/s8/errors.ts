@@ -35,10 +35,7 @@ function answerOf<E extends AppError>(error: E) {
 /** Runs one route's program on the process's runtime; the request's abort interrupts it. */
 export function runner<R>(runtime: ManagedRuntime.ManagedRuntime<R, never>) {
   return <A, E extends AppError>(program: Effect.Effect<A, E, R>, request: Request) =>
-    runtime.runPromise(
-      program.pipe(
-        Effect.catch((error: E) => Effect.succeed(answerOf(error))),
-      ),
-      { signal: request.signal },
-    )
+    runtime.runPromise(program.pipe(Effect.catch((error: E) => Effect.succeed(answerOf(error)))), {
+      signal: request.signal,
+    })
 }

@@ -9,7 +9,12 @@ async function closed(names: readonly string[]) {
   const ran: string[] = []
   const scope = Scope.makeUnsafe('sequential')
   for (const name of names) {
-    await Effect.runPromise(Scope.addFinalizer(scope, Effect.sync(() => ran.push(name))))
+    await Effect.runPromise(
+      Scope.addFinalizer(
+        scope,
+        Effect.sync(() => ran.push(name)),
+      ),
+    )
   }
   await Effect.runPromise(Scope.close(scope, Exit.void))
   return ran
@@ -50,7 +55,12 @@ test('a finalizer added to a closing scope runs at once, beside the step still r
     ),
   )
   const closing = Effect.runPromise(Scope.close(scope, Exit.void))
-  await Effect.runPromise(Scope.addFinalizer(scope, Effect.sync(() => ran.push('late'))))
+  await Effect.runPromise(
+    Scope.addFinalizer(
+      scope,
+      Effect.sync(() => ran.push('late')),
+    ),
+  )
   held.resolve()
   await closing
   expect(ran).toEqual(['late', 'first'])

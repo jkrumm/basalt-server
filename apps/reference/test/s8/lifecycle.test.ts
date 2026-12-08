@@ -1,10 +1,6 @@
 import { expect, test } from 'bun:test'
 
-import {
-  createLifecycle,
-  DRAIN_DEADLINE_MS,
-  type LifecycleOptions,
-} from '../../src/s8/adapter.ts'
+import { createLifecycle, DRAIN_DEADLINE_MS, type LifecycleOptions } from '../../src/s8/adapter.ts'
 
 type Event = Parameters<NonNullable<LifecycleOptions['process']>['on']>[0]
 

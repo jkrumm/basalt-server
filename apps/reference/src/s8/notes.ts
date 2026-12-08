@@ -66,7 +66,10 @@ const read = (id: string) =>
     return answer(found)
   })
 
-export function noteRoutes<Tx>(ports: NotePorts<Tx>, runtime: ManagedRuntime.ManagedRuntime<Notes, never>) {
+export function noteRoutes<Tx>(
+  ports: NotePorts<Tx>,
+  runtime: ManagedRuntime.ManagedRuntime<Notes, never>,
+) {
   const run = runner(runtime)
   // Full paths, not a prefix: a prefix would put `/notes/` in the document.
   return new Elysia()
@@ -80,7 +83,9 @@ export function noteRoutes<Tx>(ports: NotePorts<Tx>, runtime: ManagedRuntime.Man
       },
       async ({ body, status, request }) => status(201, await run(create(body), request)),
     )
-    .get('/notes', { response: { 200: noteList, ...guardedProblems } }, ({ request }) => run(list, request))
+    .get('/notes', { response: { 200: noteList, ...guardedProblems } }, ({ request }) =>
+      run(list, request),
+    )
     .get(
       '/notes/events',
       { response: { 200: sseSchema(noteEvent), ...guardedProblems } },

@@ -142,7 +142,10 @@ export function makeLifecycle(options: NativeOptions) {
   }
 
   /** A named boot acquisition. A failure or defect drains and the effect never ends. */
-  const boot = <A, E, R>(name: string, acquire: Effect.Effect<A, E, R>): Effect.Effect<A, never, R> =>
+  const boot = <A, E, R>(
+    name: string,
+    acquire: Effect.Effect<A, E, R>,
+  ): Effect.Effect<A, never, R> =>
     Effect.suspend(() => {
       if (draining) return Effect.never
       return acquire.pipe(

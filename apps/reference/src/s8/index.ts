@@ -23,10 +23,23 @@ const promise = <A>(run: () => PromiseLike<A>) =>
   Effect.tryPromise({ try: run, catch: (error) => error })
 
 const program = Effect.gen(function* () {
-  const env = yield* lifecycle.boot('env', sync(() => parseEnv(process.env)))
-  const telemetry = yield* lifecycle.boot('telemetry', sync(() => startAppTelemetry(env)))
-  lifecycle.onDrain('telemetry', promise(() => telemetry.shutdown()), { last: true })
-  yield* lifecycle.boot('migrate', promise(() => migrateOnStart(env.databaseUrl, MIGRATIONS)))
+  const env = yield* lifecycle.boot(
+    'env',
+    sync(() => parseEnv(process.env)),
+  )
+  const telemetry = yield* lifecycle.boot(
+    'telemetry',
+    sync(() => startAppTelemetry(env)),
+  )
+  lifecycle.onDrain(
+    'telemetry',
+    promise(() => telemetry.shutdown()),
+    { last: true },
+  )
+  yield* lifecycle.boot(
+    'migrate',
+    promise(() => migrateOnStart(env.databaseUrl, MIGRATIONS)),
+  )
 
   let composed: Composed | undefined
   let stopListener: (() => Promise<void>) | undefined
@@ -44,11 +57,23 @@ const program = Effect.gen(function* () {
         ),
       )
       composed = opened
-      for (const step of opened.beforeStop) lifecycle.onDrain(step.name, promise(() => step.run()))
-      lifecycle.onDrain('listener', promise(async () => stopListener?.()))
+      for (const step of opened.beforeStop)
+        lifecycle.onDrain(
+          step.name,
+          promise(() => step.run()),
+        )
+      lifecycle.onDrain(
+        'listener',
+        promise(async () => stopListener?.()),
+      )
       // Finalizers run last registered first, so they are registered against the release order.
       for (const step of opened.release.toReversed()) {
-        yield* Effect.addFinalizer(() => lifecycle.step(step.name, promise(() => step.run())))
+        yield* Effect.addFinalizer(() =>
+          lifecycle.step(
+            step.name,
+            promise(() => step.run()),
+          ),
+        )
       }
       return opened.deps.notes
     }),
@@ -60,7 +85,10 @@ const program = Effect.gen(function* () {
   const server = yield* lifecycle.boot(
     'listen',
     sync(() => {
-      const listening = createApp(deps, runtime).listen({ port: env.port, hostname: env.host }).server
+      const listening = createApp(deps, runtime).listen({
+        port: env.port,
+        hostname: env.host,
+      }).server
       if (!listening) throw new Error('no server')
       stopListener = () => drainListener(listening)
       return listening

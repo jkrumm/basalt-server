@@ -29,7 +29,11 @@ async function run(second: string, act = '', deadlineMs = 20_000) {
     })
     await Effect.runPromise(program)
   `
-  const child = Bun.spawn([process.execPath, '-e', script], { env: {}, stdout: 'pipe', stderr: 'pipe' })
+  const child = Bun.spawn([process.execPath, '-e', script], {
+    env: {},
+    stdout: 'pipe',
+    stderr: 'pipe',
+  })
   const [stdout, stderr, code] = await Promise.all([
     new Response(child.stdout).text(),
     new Response(child.stderr).text(),
@@ -43,7 +47,14 @@ const signal = "yield* Effect.sync(() => process.kill(process.pid, 'SIGTERM'))"
 test('steps, then what the layer acquired, then the last steps', async () => {
   const { lines, code } = await run('Effect.void', signal)
   expect(code).toBe(0)
-  expect(lines).toEqual(['up', 'SIGTERM: draining', 'listener', 'database', 'telemetry', expect.any(String)])
+  expect(lines).toEqual([
+    'up',
+    'SIGTERM: draining',
+    'listener',
+    'database',
+    'telemetry',
+    expect.any(String),
+  ])
 })
 
 test('a failing acquisition releases what was acquired and exits 1', async () => {
@@ -53,7 +64,8 @@ test('a failing acquisition releases what was acquired and exits 1', async () =>
 })
 
 test('a signal while the layer is building', async () => {
-  const hung = "Effect.suspend(() => { setTimeout(() => process.kill(process.pid, 'SIGTERM'), 20); return Effect.never })"
+  const hung =
+    "Effect.suspend(() => { setTimeout(() => process.kill(process.pid, 'SIGTERM'), 20); return Effect.never })"
   const { lines, stderr, code } = await run(hung)
   expect([code, stderr]).toEqual([0, ''])
   expect(lines).toEqual(['SIGTERM: draining', 'database', 'telemetry', expect.any(String)])

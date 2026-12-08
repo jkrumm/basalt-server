@@ -9,7 +9,9 @@ export type { LifecycleOptions }
 const attempt = <T>(run: () => T | Promise<T>) =>
   Effect.tryPromise({ try: async () => run(), catch: (error) => error })
 
-export function createLifecycle(options: LifecycleOptions): Lifecycle & { native: NativeLifecycle } {
+export function createLifecycle(
+  options: LifecycleOptions,
+): Lifecycle & { native: NativeLifecycle } {
   const { timers, ...rest } = options
   const native = makeLifecycle({
     ...rest,

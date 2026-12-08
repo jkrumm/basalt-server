@@ -65,3 +65,25 @@ test('a request after the runtime is disposed is a reported 500', async () => {
   expect((await get('/notes')).status).toBe(500)
   expect(reported).toHaveLength(1)
 })
+
+// The one behaviour the routes gain: a request's abort interrupts its program, and the interrupt rejects.
+test('an aborted request is reported as a failure', async () => {
+  const notes = fakeNotePorts()
+  const held = Promise.withResolvers<[]>()
+  const { app, reported } = setup({
+    ...notes,
+    notes: { ...notes.notes, list: () => held.promise },
+  })
+  const client = new AbortController()
+  const answer = app.handle(
+    new Request('http://localhost/notes', {
+      headers: { authorization: `Bearer ${token}` },
+      signal: client.signal,
+    }),
+  )
+  await Bun.sleep(10)
+  client.abort()
+  expect((await answer).status).toBe(500)
+  expect(reported.map(String)).toEqual(['Error: All fibers interrupted without error'])
+  held.resolve([])
+})

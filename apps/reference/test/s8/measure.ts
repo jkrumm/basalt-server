@@ -54,6 +54,10 @@ try {
 
 const at = (values: number[], q: number) =>
   values.toSorted((a, b) => a - b)[Math.floor(q * (values.length - 1))]!.toFixed(1)
+const paired = results.effect.map((r, index) => r.ms - results.main[index]!.ms)
+console.log(
+  `paired effect - main, boot ms: median ${at(paired, 0.5)} p25 ${at(paired, 0.25)} p75 ${at(paired, 0.75)}`,
+)
 for (const name of ['main', 'effect'] as const) {
   const ms = results[name].map((r) => r.ms)
   const mib = results[name].map((r) => r.mib)
