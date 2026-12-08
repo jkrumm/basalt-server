@@ -11,5 +11,6 @@ export default {
     'coverage/**',
     '.claude/**',
     'docs/spikes/**',
+    'packages/server/src/test-kit/node.mjs',
   ],
 }

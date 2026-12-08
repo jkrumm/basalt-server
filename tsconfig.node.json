@@ -1,0 +1,7 @@
+// basalt-server/test/node takes its types from the TypeScript source, and its consumer (a Playwright suite) has no
+// Bun types: the source has to typecheck with Node's alone.
+{
+  "extends": "./tsconfig.strict.json",
+  "compilerOptions": { "types": ["node"] },
+  "include": ["packages/server/src/test-kit/node.ts"]
+}

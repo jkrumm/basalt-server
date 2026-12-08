@@ -7,6 +7,7 @@
     "coverage",
     ".claude/**",
     "docs/spikes/**",
-    "packages/server/test/oxlint/fixtures/**"
+    "packages/server/test/oxlint/fixtures/**",
+    "packages/server/src/test-kit/node.mjs"
   ]
 }

@@ -10,15 +10,16 @@ One public repo for two npm packages and the app that proves them:
 
 Status: both packages release with `make release`; `basalt-server` is published as 1.0.0 (`MIGRATING.md` has the order a server adopts it in). `apps/reference` is a notes server on Elysia 2 and
 Postgres with an outbox and a delivery job, the pattern the packages will be cut from. `basalt-server` exports
-`./elysia`, `./lifecycle`, `./telemetry`, `./test`, `./versions.json` and `./oxlint.json`, and the bin `basalt-server doctor`; its root export is a placeholder. The reference app is deployed (below).
+`./elysia`, `./lifecycle`, `./telemetry`, `./test`, `./test/node`, `./versions.json` and `./oxlint.json`, and the bin `basalt-server doctor`; its root export is a placeholder. The reference app is deployed (below).
 
 ## Commands
 
 | Command | What |
 |-|-|
-| `make check` | the whole gate: frozen install, format, lint, types, doctor on `apps/reference`, pin compare, public scan, openapi.json compare, tests with coverage, pack test, fragment gate, changie fragment parse |
+| `make check` | the whole gate: frozen install, format, lint, types, doctor on `apps/reference`, pin compare, public scan, openapi.json compare, node test kit bundle compare, tests with coverage, pack test, fragment gate, changie fragment parse |
 | `make fmt` | format every file |
 | `make spec` | rewrite `apps/reference/openapi.json` from the routes; `make check` fails while it differs |
+| `make node-kit` | rewrite `packages/server/src/test-kit/node.mjs`, the committed bundle behind `basalt-server/test/node` (Node runs no TypeScript under `node_modules`), after a change to `cluster.ts` or `port.ts` |
 | `make image` | build the reference app's Docker image and start it once; CI runs it after `check` |
 | `make test` | `bun test` with coverage, the files in 4 workers (`TEST_WORKERS`) and a 30 s default timeout (`TEST_TIMEOUT_MS`; bunfig has no key for it); JUnit into `$FACTORY_JUNIT_DIR` when it is set. A test writes only into a temporary directory of its own |
 | `make pack-test` | pack both packages, install the tarballs outside the workspace, import every `exports` subpath, find every `bin` target and run the installed `basalt-server doctor` |

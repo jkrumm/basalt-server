@@ -87,7 +87,7 @@ const LINE_RULES: Array<{
     rule: 'local-test-helper',
     pattern: DEFINES,
     message: (match) =>
-      `own ${match[1]}: import { ${HELPERS[match[1] ?? '']} } from 'basalt-server/test'`,
+      `own ${match[1]}: import { ${HELPERS[match[1] ?? '']} } from 'basalt-server/test'${match[1] === 'freePort' ? " (in a Node process 'basalt-server/test/node')" : ''}`,
   },
   {
     rule: 'local-lifecycle',
@@ -104,7 +104,7 @@ const LINE_RULES: Array<{
     rule: 'local-test-helper',
     pattern: /^(?=.*(?:\b(?:spawn|exec)\w*|\$`))(?=.*['"`/ ](?:initdb|pg_ctl)\b)/,
     message: () =>
-      "an own Postgres cluster: startTestDatabase from 'basalt-server/test' starts one",
+      "an own Postgres cluster: startTestDatabase from 'basalt-server/test' starts one (in a Node process, startTestCluster from 'basalt-server/test/node')",
   },
 ]
 

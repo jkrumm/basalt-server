@@ -1,5 +1,6 @@
 export { manualClock, type ManualClock } from './clock.ts'
 export { recordingFetch, type RecordedCall } from './fetch.ts'
+export { startTestCluster, type TestCluster } from './cluster.ts'
 export { freePort } from './port.ts'
 export {
   runServerProcess,
@@ -9,12 +10,7 @@ export {
   type ServerProcess,
   type ServerProcessOptions,
 } from './process.ts'
-export {
-  startTestCluster,
-  startTestDatabase,
-  type TestCluster,
-  type TestDatabase,
-} from './postgres.ts'
+export { startTestDatabase, type TestDatabase } from './postgres.ts'
 export {
   recordingTelemetry,
   type RecordedLog,

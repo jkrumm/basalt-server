@@ -1,0 +1,4 @@
+project: basalt-server
+kind: Added
+body: basalt-server/test/node gives freePort and startTestCluster to a Node process such as a Playwright suite, and a test cluster has stopSync() for an exiting process.
+time: 2026-12-08T03:30:40.496853+01:00

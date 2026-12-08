@@ -8,6 +8,7 @@
   "type": "module",
   "devDependencies": {
     "@types/bun": "1.4.4",
+    "@types/node": "26.6.6",
     "changie": "1.26.0",
     "oxfmt": "0.81.0",
     "oxlint": "1.96.0",
