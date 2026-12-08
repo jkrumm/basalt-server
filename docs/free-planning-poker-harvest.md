@@ -42,6 +42,8 @@ Dev host, 12 cores, load average 10 to 20 from other leads, Bun 1.4.2, 358 tests
 | Peak memory of the test step (sum of resident sets, sampled) | 331 MiB | 715 MiB; the factory's ledger shows 486 MiB for the repo over a window that holds a parallel run, under `budgets.peak` 640 MiB |
 | CI `ci / check` command (`make check` and `make image`), hosted runner | 88 to 91 s | 42 s (the pull request run of this change; the job 1 min against 1 min 40 s) |
 
+`TEST_WORKERS` is 2 since 2026-12-08: with the larger suite, 4 workers went over `budgets.peak` (`Makefile`).
+
 `make check` in a factory session also waits for a test slot: one run took 359 s in the test step, 322 s of it queued behind
 other leads. That wait is the host's, not the gate's, and is left out of the rows above.
 
