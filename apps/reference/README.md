@@ -100,7 +100,7 @@ single run.
 | `src/compose.ts` | composition: adapters, and what to release | free-planning-poker `apps/api/src/app/compose.ts` |
 | `src/app.ts` | `createApp(deps)`: error answer, guard, routes, the type `App` | iris `server/src/app.ts` |
 | `src/http/` | one route factory per resource, its schemas beside it; the only other place Elysia is imported | iris `server/src/http/` |
-| `src/app.ts`, `src/env.ts` | the bearer guard, the request span and the token parser come from `basalt-server/elysia` | argo `apps/api/src/lib/auth-guard.ts`; spike S1 |
+| `src/app.ts`, `src/env.ts` | the bearer guard, the request span and the token parser come from `basalt-server/elysia` | spike S1 |
 | `src/app/` | use cases over ports; no `status()` | iris |
 | `basalt-server/lifecycle` `drainListener` | the listener's drain step | software-factory `apps/server/src/shutdown.ts` |
 | `createFeed<Note>()` in `src/compose.ts` | new notes, told to the open streams | `basalt-server/elysia` (written here first) |
