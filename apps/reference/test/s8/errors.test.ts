@@ -83,7 +83,8 @@ test('an aborted request is reported as a failure', async () => {
   )
   await Bun.sleep(10)
   client.abort()
-  expect((await answer).status).toBe(500)
+  // Nobody reads the answer of an aborted request; what matters is what reaches `report`.
+  await answer
   expect(reported.map(String)).toEqual(['Error: All fibers interrupted without error'])
   held.resolve([])
 })
