@@ -54,6 +54,21 @@ describe('the backend lint preset', () => {
   )
 
   test(
+    "loads beside a plugin named basalt, as basalt-ui's is",
+    async () => {
+      const dir = await consumer()
+      await Bun.write(
+        join(dir, 'basalt-plugin.mjs'),
+        "export default { meta: { name: 'basalt' }, rules: {} }\n",
+      )
+      const { findings, output } = await lintFixtures(dir, { jsPlugins: ['./basalt-plugin.mjs'] })
+      expect(output).not.toContain('already registered')
+      expect(findings).toEqual(EXPECTED)
+    },
+    TIMEOUT_MS,
+  )
+
+  test(
     'lets a server name another edge folder, as AGENTS.md writes it, and keeps telemetry out',
     async () => {
       const dir = await consumer()

@@ -1,4 +1,6 @@
-// An oxlint JS plugin: the `basalt/serve-port-zero` rule of the backend lint preset.
+// An oxlint JS plugin: the `basalt-server/serve-port-zero` rule of the backend lint preset.
+// The plugin is not named `basalt`: basalt-ui's plugin has that name, and oxlint refuses a second registration in a
+// repo that lints both.
 // A Bun.serve on port 0 with no hostname binds every interface, so another process can answer a client that connects
 // to 127.0.0.1 on the same ephemeral port. A test names its loopback address.
 
@@ -40,6 +42,6 @@ const servePortZero = {
 }
 
 export default {
-  meta: { name: 'basalt' },
+  meta: { name: 'basalt-server' },
   rules: { 'serve-port-zero': servePortZero },
 }

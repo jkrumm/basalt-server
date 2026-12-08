@@ -69,7 +69,7 @@
     {
       "files": ["**/test/**", "**/*.test.ts", "**/*.test.tsx"],
       "rules": {
-        "basalt/serve-port-zero": "error"
+        "basalt-server/serve-port-zero": "error"
       }
     }
   ],
