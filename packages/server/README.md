@@ -9,7 +9,7 @@ Part of the [`basalt-server`](https://github.com/jkrumm/basalt-server) repo, whe
 bun add basalt-server basalt-config --exact
 ```
 
-The package ships TypeScript source, for Bun. It takes `basalt-config` as a peer, which the server declares and pins
+The package ships TypeScript source, for Bun; `basalt-server/test/node` is the one JavaScript bundle, for Node. It takes `basalt-config` as a peer, which the server declares and pins
 itself, and
 `elysia` and `@elysia/openapi` as optional peers at the versions in `versions.json`; a server that imports only `lifecycle`, `telemetry` or `test` installs neither.
 
@@ -18,6 +18,7 @@ itself, and
 | `basalt-server/telemetry` | `startTelemetry`: traces, metrics and logs over OTLP, `parseOtlpHeaders` for `OTEL_EXPORTER_OTLP_HEADERS`, `createOtlpSender` for a body already encoded (a browser's, a replay), and the OpenTelemetry API a server records its own signals with |
 | `basalt-server/lifecycle` | `createLifecycle`: boot steps, signals, the drain with a deadline, `drainListener`, `drainSockets` for WebSocket servers and the health body |
 | `basalt-server/test` | a private PostgreSQL cluster per test run, the server's entry as a process for a smoke test, a free port, a manual clock, a recording fetch, `until` |
+| `basalt-server/test/node` | `freePort` and `startTestCluster` for a Node process, such as a Playwright suite |
 | `basalt-server/elysia` | bearer guard, request span, event stream response, in-process feed, contract check |
 | `basalt-server/oxlint.json` | the backend lint preset, on top of the `basalt-config` base |
 | `basalt-server/versions.json` | the one Elysia and `@elysia/openapi` release the package was tested with |

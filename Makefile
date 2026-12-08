@@ -1,5 +1,5 @@
 .DEFAULT_GOAL := help
-.PHONY: help check fmt spec test pack-test consumer-check check-fragment image bun-version deploy verify version logs
+.PHONY: help check fmt spec node-kit test pack-test consumer-check check-fragment image bun-version deploy verify version logs
 
 # A step prints its name, and on failure the step that failed, then stops the target.
 step = echo "==> $(1)"; $(2) || { echo "==> FAILED: $(1)"; exit 1; }
@@ -35,6 +35,8 @@ check: ## The whole gate; CI runs it, then `make image`
 	@$(call step,pin compare,bun packages/basalt-config/src/pins.ts package.json)
 	@$(call step,public scan,bun scripts/public-scan.ts)
 	@$(call step,openapi.json (make spec),bun scripts/openapi.ts)
+	@$(call step,node test kit bundle (make node-kit),bun scripts/node-kit.ts)
+	@$(call step,types of the node test kit without Bun's,bunx --no-install tsc -p tsconfig.node.json)
 	@$(call step,tests (bun test with coverage),$(call slot,test) $(MAKE) --no-print-directory test)
 	@$(call step,pack test,$(MAKE) --no-print-directory pack-test)
 	@$(call step,fragment gate,$(MAKE) --no-print-directory check-fragment)
@@ -46,6 +48,9 @@ fmt: ## Format every file in place
 
 spec: ## Rewrite apps/reference/openapi.json from the routes
 	@bun scripts/openapi.ts --write
+
+node-kit: ## Rewrite the bundle basalt-server/test/node from its TypeScript source
+	@bun scripts/node-kit.ts --write
 
 # In a step container the host's uid has no passwd entry, and the test kit's initdb needs one (scripts/step-image/Dockerfile).
 test: ## bun test with coverage, the files in 4 workers

@@ -5,7 +5,8 @@ import { chmod, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
-import { findBinDir, launchCluster, newestFirst, runDir } from '../../src/test-kit/postgres.ts'
+import { findBinDir, launchCluster, newestFirst } from '../../src/test-kit/cluster.ts'
+import { runDir } from '../../src/test-kit/postgres.ts'
 import { freePort, startTestCluster, startTestDatabase, until } from '../../src/test-kit/index.ts'
 
 const KIT = join(import.meta.dir, '../../src/test-kit/index.ts')
@@ -173,6 +174,19 @@ test(
       await cluster.stop()
     }
     expect(existsSync(cluster.dir)).toBe(false)
+  },
+  TIMEOUT_MS,
+)
+
+test(
+  'stopSync stops the server and removes its directory before it returns',
+  async () => {
+    const cluster = await startTestCluster()
+
+    cluster.stopSync()
+
+    expect(existsSync(cluster.dir)).toBe(false)
+    expect(await reachable(cluster.url)).toBe(false)
   },
   TIMEOUT_MS,
 )

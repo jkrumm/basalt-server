@@ -25,6 +25,10 @@
     "./oxlint.json": "./oxlint.json",
     "./telemetry": "./src/telemetry/index.ts",
     "./test": "./src/test-kit/index.ts",
+    "./test/node": {
+      "types": "./src/test-kit/node.ts",
+      "default": "./src/test-kit/node.mjs"
+    },
     "./versions.json": "./versions.json"
   },
   "publishConfig": {
