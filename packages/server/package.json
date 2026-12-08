@@ -29,6 +29,7 @@
       "types": "./src/test-kit/node.ts",
       "default": "./src/test-kit/node.mjs"
     },
+    "./tokens": "./src/tokens.ts",
     "./versions.json": "./versions.json"
   },
   "publishConfig": {

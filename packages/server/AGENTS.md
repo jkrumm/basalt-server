@@ -75,7 +75,8 @@ app.get('/health', () => lifecycle.health.response())
 `elysia` and `@elysia/openapi` are optional peers at the exact versions in `basalt-server/versions.json`: one copy of Elysia a server. A server that imports only `lifecycle`, `telemetry` or `test` installs neither.
 
 ```ts
-import { bearer, checkContract, parseTokens, requestSpan, sseResponse, sseSchema } from 'basalt-server/elysia'
+import { bearer, checkContract, requestSpan, sseResponse, sseSchema } from 'basalt-server/elysia'
+import { parseTokens } from 'basalt-server/tokens'
 
 const tokens = parseTokens(value, 'API_TOKENS') // throws naming the key, never the value
 new Elysia()
@@ -83,6 +84,7 @@ new Elysia()
   .use(bearer({ tokens, publicPaths: ['/health'] })) // before the routes
 ```
 
+- `parseTokens`, `matchToken` and `NamedToken` also come from `basalt-server/tokens`, which imports no Elysia: a server on an older Elysia takes them there.
 - `bearer`: `name:token` pairs, tokens 32 characters or more, names unique. Deny by default in `onRequest` (never `onTransform` or `derive`), before routing: an unknown path answers 401 with `WWW-Authenticate: Bearer` and a problem document. `caller` is the token's name.
 - `requestSpan`: one server span `{METHOD} {route}` (status; Error from 500; no header, body, cookie or query); an inbound `traceparent` continues.
 - Before writing a stream route (`sseResponse`, `sseSchema`, `createFeed`), read `src/elysia/STREAMS.md`.

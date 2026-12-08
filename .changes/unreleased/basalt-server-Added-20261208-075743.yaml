@@ -1,0 +1,4 @@
+project: basalt-server
+kind: Added
+body: basalt-server/tokens exports parseTokens, matchToken and NamedToken and imports no Elysia, so a server still on an older Elysia can take named bearer tokens from it.
+time: 2026-12-08T07:57:43.716219+01:00
