@@ -1,0 +1,19 @@
+title: Take freePort and startTestCluster of basalt-server/test/node in the Playwright suite
+kind: chore
+repo: free-planning-poker
+gates:
+  - release: 'basalt-server@>=1.9.0'
+facts:
+  why: |-
+    e2e/suite/port.ts and e2e/suite/postgres.ts are hand copies of the test kit, written because basalt-server/test needs Bun and Playwright runs on Node. basalt-server 1.9.0 ships both for Node.
+  what: |-
+    e2e/suite/port.ts, e2e/suite/postgres.ts, their importers (native.ts, run.ts, restart.e2e.ts) and the package.json that gets basalt-server.
+  change: |-
+    Pin basalt-server 1.9.0 or newer, import freePort and startTestCluster from basalt-server/test/node and delete the copies. cluster.stopSync() is for process.on('exit').
+  acceptance: |-
+    - e2e/suite holds no own free port search and no own Postgres cluster start.
+    - The end-to-end suite and make check pass.
+  decided: |-
+    The subpath and its API are basalt-server issue 5624's: the filer's.
+  not: |-
+    A change to the test kit: a gap is filed on basalt-server.

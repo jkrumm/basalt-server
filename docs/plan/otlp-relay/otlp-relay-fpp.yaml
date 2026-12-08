@@ -1,0 +1,21 @@
+title: Send the browser logs with createOtlpSender of basalt-server 1.9.0
+kind: chore
+repo: free-planning-poker
+gates:
+  - release: 'basalt-server@>=1.9.0'
+facts:
+  why: |-
+    apps/api/src/app/browser-logs.ts sends to the collector with a fetch of its own. basalt-server 1.9.0 ships that send, with a timeout, a bound on requests in flight and one result per send.
+  what: |-
+    apps/api/src/app/browser-logs.ts, apps/api/src/http/otel.test.ts, apps/api/package.json (basalt-server) and the lockfile.
+  change: |-
+    Pin basalt-server 1.9.0 or newer. In createBrowserLogs replace the fetch with createOtlpSender from basalt-server/telemetry (usage: node_modules/basalt-server/src/telemetry/SENDER.md): endpoint is the collector, timeoutMs 3000, signal logs, encoding json, body logsPayload(...). Call failed() for refused (with the status), timeout, unreachable (with its error) and busy; disabled and accepted are silent.
+  acceptance: |-
+    - browser-logs.ts holds no fetch of its own.
+    - The tests show that a refusing collector reaches failed() and that no collector configured sends nothing.
+    - make check passes.
+  decided: |-
+    The route, its rate limit and the payload shape stay in the app: basalt-server issue 5545.
+    maxInFlight 16 and no maxBodyBytes, because the route already bounds the body it reads: the filer's.
+  not: |-
+    A change to the sender's API: a gap is filed on basalt-server.
