@@ -8,10 +8,11 @@ step = echo "==> $(1)"; $(2) || { echo "==> FAILED: $(1)"; exit 1; }
 # slot that sets the variable.
 JUNIT = $(if $(FACTORY_JUNIT_DIR),--reporter=junit --reporter-outfile=$(FACTORY_JUNIT_DIR)/$(1).xml)
 
-# The test files run in 4 worker processes, each file in a fresh global: one process after another took 105 to 119 s of
-# the gate, and 36 to 38 s with 4 (docs/free-planning-poker-harvest.md). Not one per core, because several leads share
-# the dev host. The test kit starts one Postgres cluster per run, whatever the number of workers.
-TEST_WORKERS = 4
+# The test files run in 2 worker processes, each file in a fresh global. The count is set by memory (project.yaml
+# budgets.peak, 640MiB for a step's process tree): on 2026-12-08 the step peaked at 702 to 788 MiB with 4 workers, 616
+# to 643 with 3 and 472 to 519 with 2, where it takes about 57 s instead of 37. The test kit starts one Postgres cluster
+# per run, whatever the number of workers.
+TEST_WORKERS = 2
 # bunfig.toml has no key for it. Tests that spawn git, Bun or oxlint run past bun's 5 s default on a loaded host; a test
 # that needs longer takes its own timeout.
 TEST_TIMEOUT_MS = 30000
@@ -53,7 +54,7 @@ node-kit: ## Rewrite the bundle basalt-server/test/node from its TypeScript sour
 	@bun scripts/node-kit.ts --write
 
 # In a step container the host's uid has no passwd entry, and the test kit's initdb needs one (scripts/step-image/Dockerfile).
-test: ## bun test with coverage, the files in 4 workers
+test: ## bun test with coverage, the files in 2 workers
 	@if ! getent passwd $$(id -u) >/dev/null 2>&1 && [ -w /etc/passwd ]; then echo "step:x:$$(id -u):$$(id -g)::$${HOME:-/tmp}:/bin/sh" >> /etc/passwd; fi
 	@bun test --parallel=$(TEST_WORKERS) --timeout=$(TEST_TIMEOUT_MS) $(call JUNIT,unit)
 
