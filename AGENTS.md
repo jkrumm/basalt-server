@@ -117,7 +117,7 @@ A signal from a server (`factory signal file --repo basalt-server`) gets one of 
 - The package takes a part when two servers wrote it, the reference app uses it, and one named server adopts it in that release (skill `backend-standard`, procedure D). Until it ships, the consumer keeps its copy.
 - Anything else stays in the consumer: close the Issue `--outcome dropped --reason "<why>"`, so its lead reads the reason.
 
-An accepted ask becomes a row in this repo's `docs/plan.yaml` and a release using `factory plan new basalt-server/<plan> --template library-release`. The release notes name the adopter rows it unblocks; each adopter's plan waits for the release with `after_needs: shipped`.
+An accepted ask becomes a row in this repo's plan folder `docs/plan/` and a release using `factory plan new basalt-server/<plan> --template library-release`. The release notes name the adopter rows it unblocks; each adopter's plan waits for the release with `after_needs: shipped`.
 
 ## Rules
 
