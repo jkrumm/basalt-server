@@ -36,7 +36,7 @@ a workspace server passes its package directory). A `PKG` with its own `bun.lock
 root without workspaces whose install cannot reach such a package is refused. `TARGET` (default `check`) is the server's make target to run:
 where `check` also builds apps or browsers the packages never reach, name the target that covers `PKG`, because a full
 gate costs minutes and over 1 GiB. It runs in a scratch worktree of the commit `origin/HEAD` names as last fetched (else
-the local `master` or `main`), so the server's checkout is neither read nor changed. A red result is a finding about the
+the local `master` or `main`), so the server's checkout is neither read nor changed. A server lagging a basalt-config tool pin is aligned to the tree's in the scratch copy; its own pin compare still reports the lag. A red result is a finding about the
 packages or the server. Each package is packed at the exact version the server pins it to (a range keeps its own), which
 is what a consumer's peer check compares.
 It is a dev-host command: no part of `make check` or CI, and a gate that needs a secret or a service needs a host that has it.

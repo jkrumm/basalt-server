@@ -22,6 +22,8 @@ import { directories, packPackages, type Packed } from './pack-test.ts'
 
 const USAGE = 'make consumer-check REPO=<name> [PKG=<dir>] [TARGET=<make target>]'
 const SIGNALS = ['SIGINT', 'SIGTERM', 'SIGHUP'] as const
+/** The package whose tool pins a server's scratch copy is aligned to. */
+const BASE = 'basalt-config'
 type Signal = (typeof SIGNALS)[number]
 type Manifest = Record<string, unknown>
 
@@ -256,12 +258,45 @@ async function refuseUnreached(worktree: string, names: string[]): Promise<void>
   )
 }
 
+/** The tool pins the packed base holds, from its own manifest in the tree; none when no base is packed. */
+async function basePins(packageDirs: string[]): Promise<Record<string, string>> {
+  for (const dir of packageDirs) {
+    const manifest = await readManifest(join(dir, 'package.json'))
+    if (manifest['name'] !== BASE) continue
+    const pins = manifest['toolPins']
+    if (!isRecord(pins)) return {}
+    return Object.fromEntries(
+      Object.entries(pins).filter(
+        (entry): entry is [string, string] => typeof entry[1] === 'string',
+      ),
+    )
+  }
+  return {}
+}
+
+/**
+ * A server that lags the base's tool pins asks for the versions it had, and its own pin compare
+ * fails on them before the rest of its gate runs. The scratch copy asks for the tree's, so the gate
+ * reaches its later steps; the server's own tree keeps its pins.
+ */
+function alignToolPins(manifest: Manifest, pins: Record<string, string>): void {
+  for (const section of ['dependencies', 'devDependencies']) {
+    const entries = manifest[section]
+    if (!isRecord(entries)) continue
+    for (const [tool, version] of Object.entries(pins)) {
+      const asked = entries[tool]
+      if (typeof asked === 'string' && !asked.startsWith('catalog:')) entries[tool] = version
+    }
+  }
+}
+
 /** Points the server at the tarballs and returns the manifests it changed. */
 async function useTarballs(
   worktree: string,
   base: string,
   pkg: string,
   packed: Packed[],
+  pins: Record<string, string>,
 ): Promise<string[]> {
   const rootPath = join(base, 'package.json')
   const pkgPath = join(resolve(worktree, pkg), 'package.json')
@@ -270,6 +305,7 @@ async function useTarballs(
   }
   const root = await readManifest(rootPath)
   const target = pkgPath === rootPath ? root : await readManifest(pkgPath)
+  for (const manifest of new Set([root, target])) alignToolPins(manifest, pins)
   const overrides = isRecord(root['overrides']) ? { ...root['overrides'] } : {}
   for (const { manifest, tarball } of packed) {
     declare(target, manifest.name, `file:${tarball}`)
@@ -290,12 +326,13 @@ async function gate(
   pkg: string,
   target: string,
   packed: Packed[],
+  pins: Record<string, string>,
   options: RunOptions,
 ): Promise<number> {
   const base = installRoot(worktree, pkg)
   const names = packed.map(({ manifest }) => manifest.name)
   if (resolve(worktree, pkg) === worktree) await refuseUnreached(worktree, names)
-  const manifests = await useTarballs(worktree, base, pkg, packed)
+  const manifests = await useTarballs(worktree, base, pkg, packed, pins)
   const installed = await run(['bun', 'install'], base, options)
   if (installed !== 0) throw new Error(`bun install exited ${installed}`)
   // The edit must not turn the server's own format check red: sort the keys the way it does.
@@ -348,7 +385,8 @@ async function check(
     const versions = await pinnedVersions(worktree, pkg)
     const packed = await Array.fromAsync(packPackages(packageDirs, scratch, versions))
     signal.throwIfAborted()
-    code = await gate(worktree, pkg, target, packed, options)
+    const pins = await basePins(packageDirs)
+    code = await gate(worktree, pkg, target, packed, pins, options)
     if (code !== 0) reason = `make ${target} exited ${code}`
   } catch (error) {
     reason = error instanceof Error ? error.message : String(error)

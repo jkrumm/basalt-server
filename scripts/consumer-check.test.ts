@@ -265,6 +265,41 @@ describe('consumer check', () => {
   )
 
   test(
+    'aligns the tool pins a server lags in its scratch copy, so its gate runs past the pin compare',
+    async () => {
+      // The base as the tree has it: the server's scratch copy must hold the tool pins it names.
+      const base = join(root, 'lagging', 'basalt-config')
+      await Bun.write(
+        join(base, 'package.json'),
+        JSON.stringify({ name: 'basalt-config', version: '1.9.0', toolPins: { oxfmt: '0.81.0' } }),
+      )
+      await Bun.write(
+        join(base, 'src', 'pins.ts'),
+        await Bun.file(
+          resolve(import.meta.dir, '..', 'packages', 'basalt-config', 'src', 'pins.ts'),
+        ).text(),
+      )
+      // The tool resolves offline: a file package at the pinned version, named by an override.
+      const { name } = await server('lagging', {
+        'package.json': JSON.stringify({
+          private: true,
+          dependencies: { 'basalt-config': '1.8.0' },
+          devDependencies: { oxfmt: '0.80.0' },
+          overrides: { oxfmt: 'file:./tools/oxfmt' },
+        }),
+        'tools/oxfmt/package.json': JSON.stringify({ name: 'oxfmt', version: '0.81.0' }),
+        Makefile: 'check:\n\t@bun node_modules/basalt-config/src/pins.ts package.json\n',
+      })
+
+      const { code, lines } = await consumerCheck([name], { packageDirs: [base] })
+
+      expect(lines.at(-1)).toBe('consumer check: pass; scratch worktree removed')
+      expect(code).toBe(0)
+    },
+    TIMEOUT_MS,
+  )
+
+  test(
     'takes the branch origin/HEAD names over a local master',
     async () => {
       const { name, repo } = await server('tracked')
