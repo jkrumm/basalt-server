@@ -1,0 +1,4 @@
+project: basalt-server
+kind: Added
+body: startTelemetry and recordingTelemetry take logRecordProcessors, which can scrub a log record's body and attributes before it is exported or recorded.
+time: 2026-12-08T08:45:00+01:00

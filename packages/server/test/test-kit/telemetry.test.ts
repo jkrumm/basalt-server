@@ -154,6 +154,24 @@ test('runs processors for this recording, including on spans from a cached trace
   expect(next.spans).toMatchObject([{ name: 'unprocessed', attributes: {}, events: [] }])
 })
 
+test('runs log record processors for this recording only, including on a cached logger', () => {
+  telemetry = recordingTelemetry({
+    logRecordProcessors: [
+      {
+        onEmit: (record) => void record.setBody('scrubbed'),
+        forceFlush: () => Promise.resolve(),
+        shutdown: () => Promise.resolve(),
+      },
+    ],
+  })
+  logger.emit({ body: 'original' })
+  expect(telemetry.logs.map((log) => log.body)).toEqual(['scrubbed'])
+  telemetry.stop()
+  const next = record()
+  logger.emit({ body: 'kept' })
+  expect(next.logs.map((log) => log.body)).toEqual(['kept'])
+})
+
 test('refuses to record beside a registered startTelemetry', async () => {
   const started = startTelemetry({
     serviceName: 'example-server',

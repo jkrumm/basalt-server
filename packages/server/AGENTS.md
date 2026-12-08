@@ -13,7 +13,7 @@ await telemetry.shutdown() // the drain's last step; never rejects
 
 - Call it once, right after parsing the environment; a refused option throws one line naming the key. `namespace` is the product; `appEnv` is `APP_ENV` (`'prod'` or `'dev'`, not `NODE_ENV`) and prod requires `gitSha`; `endpoint` is the OTLP base URL without `/v1/...`; unset or empty builds nothing and checks nothing, so a prod image with `gitSha: 'local'` still starts. The `gitSha` rule applies once an endpoint is set.
 - `headers: parseOtlpHeaders(process.env.OTEL_EXPORTER_OTLP_HEADERS)`: `name=value` pairs separated by commas, split at the first `=`, values percent-decoded, blank pairs skipped; a malformed entry throws `entry N: ...` without quoting a value. Do not parse the variable by hand.
-- `metricLabels: { 'a.count': ['build'] }` keeps only the listed attribute keys of that instrument on export: a stray label cannot reach a series. Spans and logs are not filtered.
+- `metricLabels: { 'a.count': ['build'] }` keeps only the listed attribute keys of that instrument on export: a stray label cannot reach a series. Spans and logs are not filtered: scrub them with `spanProcessors` and `logRecordProcessors` (`src/telemetry/SIGNALS.md`).
 - The SDK versions are this package's own: add no `@opentelemetry/sdk-*` or exporter beside it.
 - Before sending records that are already encoded (relaying a browser's OTLP body, replaying stored rows), read `src/telemetry/SENDER.md`: `createOtlpSender` owns the send, so write no `fetch` to the collector.
 - Before starting a root span on your own trace id (a job id) or asserting on spans or logs in a test, read `src/telemetry/TRACES.md`: `startRootSpan` and `recordingTelemetry` own both.
