@@ -2,14 +2,8 @@
  * `basalt-server/elysia`: what a server's Elysia edge shares. `elysia` is a peer dependency at the exact version of
  * `basalt-server/versions.json`: a server owns one copy, and two copies break the types.
  */
-export {
-  bearer,
-  matchToken,
-  MIN_TOKEN_LENGTH,
-  parseTokens,
-  type BearerOptions,
-  type NamedToken,
-} from './bearer.ts'
+export { bearer, type BearerOptions } from './bearer.ts'
+export { matchToken, MIN_TOKEN_LENGTH, parseTokens, type NamedToken } from '../tokens.ts'
 export { optionalJson } from './body.ts'
 export { checkContract, openApiDocument, type ContractOptions } from './contract.ts'
 export { createFeed, FEED_BACKLOG, type Feed, type FeedSubscription } from './feed.ts'
