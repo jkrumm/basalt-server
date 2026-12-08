@@ -3,7 +3,7 @@
  * runs them (Scope runs the last registered first): the ordinary drain steps, then what layers acquired,
  * then the `last` steps.
  */
-import { Cause, Effect, Exit, Fiber, Scope } from 'effect'
+import { Cause, Effect, Exit, Fiber, Scope, type ManagedRuntime } from 'effect'
 import { createHealth, errorLine, type LifecycleOptions } from 'basalt-server/lifecycle'
 
 export const DRAIN_DEADLINE_MS = 20_000
@@ -150,8 +150,26 @@ export function makeLifecycle(options: NativeOptions) {
       )
     })
 
+  /**
+   * Builds a runtime's layer and hands its disposal to the resource scope. A drain that disposes the runtime
+   * mid-build interrupts whoever waits for it; without the catch that interrupt is an unhandled rejection,
+   * which turns a clean stop into a crash.
+   */
+  const runtime = <R, E>(managed: ManagedRuntime.ManagedRuntime<R, E>) =>
+    Scope.addFinalizer(resources, managed.disposeEffect).pipe(
+      Effect.andThen(
+        boot(
+          'layers',
+          managed.contextEffect.pipe(
+            Effect.catchCause((cause) => (draining ? Effect.never : Effect.failCause(cause))),
+          ),
+        ),
+      ),
+    )
+
   return {
     health,
+    runtime,
     boot,
     stop: drain,
     /** closed after the ordinary steps and before the `last` ones; layers live here */

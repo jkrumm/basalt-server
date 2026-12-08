@@ -3,7 +3,7 @@
  * ManagedRuntime that the lifecycle's resource scope disposes: after the listener, before the telemetry flush.
  */
 import { drainListener, errorLine } from 'basalt-server/lifecycle'
-import { Effect, Layer, ManagedRuntime, Scope } from 'effect'
+import { Effect, Layer, ManagedRuntime } from 'effect'
 import { fileURLToPath } from 'node:url'
 import { compose, type Composed } from '../compose.ts'
 import { migrateOnStart } from '../db/client.ts'
@@ -52,8 +52,7 @@ const program = Effect.gen(function* () {
     }),
   )
   const runtime = ManagedRuntime.make(live)
-  yield* Scope.addFinalizer(lifecycle.resources, runtime.disposeEffect)
-  yield* promise(() => runtime.context()).pipe(Effect.orDie)
+  yield* lifecycle.runtime(runtime)
   const { deps, start } = composed!
 
   const server = yield* lifecycle.boot(
