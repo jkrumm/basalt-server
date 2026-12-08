@@ -1,5 +1,5 @@
 {
-  "entry": ["apps/reference/test/support/delivery-worker.ts"],
+  "entry": ["apps/reference/test/support/delivery-worker.ts", "scripts/node-kit.ts"],
   "ignorePatterns": ["docs/spikes/s3/**", "packages/server/test/oxlint/fixtures/**"],
   "ignoreDependencies": ["basalt-config", "changie"]
 }
