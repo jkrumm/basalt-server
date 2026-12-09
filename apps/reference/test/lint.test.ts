@@ -20,6 +20,9 @@ async function lint(...paths: string[]) {
       '--deny-warnings',
       '-c',
       'oxlint.effect.json',
+      // The reporter's own format changes with the environment (an agent's shell gets a compact one): JSON does not.
+      '--format',
+      'json',
       ...paths,
     ],
     { cwd: APP, stdout: 'pipe', stderr: 'pipe' },
@@ -29,12 +32,9 @@ async function lint(...paths: string[]) {
     new Response(child.stderr).text(),
     child.exited,
   ])
-  return { output: stdout + stderr, code }
+  const report = JSON.parse(stdout) as { diagnostics: { code: string; filename: string }[] }
+  return { diagnostics: report.diagnostics, stderr, code }
 }
-
-/** The rules a line of the output names, as `plugin(rule)`. */
-const fired = (output: string) =>
-  new Set([...output.matchAll(/ error ([\w-]+\([\w-]+\)):/g)].map((match) => match[1]))
 
 const SERVICE_PLANT = `import * as ByteSize from 'effect/ByteSize'
 import * as Effect from 'effect/Effect'
@@ -71,7 +71,7 @@ export const planted = [Effect.void, new Elysia()]
 `
 
 test('the source passes the Effect lint', async () => {
-  expect(await lint('src')).toEqual({ output: '', code: 0 })
+  expect(await lint('src')).toEqual({ diagnostics: [], stderr: '', code: 0 })
 }, 60_000)
 
 test('each banned construct is refused where it is planted', async () => {
@@ -80,9 +80,9 @@ test('each banned construct is refused where it is planted', async () => {
   await writeFile(service, SERVICE_PLANT)
   await writeFile(core, CORE_PLANT)
   try {
-    const { output, code } = await lint(service, core)
+    const { diagnostics, code } = await lint(service, core)
     expect(code).toBe(1)
-    const rules = fired(output)
+    const rules = new Set(diagnostics.map((diagnostic) => diagnostic.code))
     for (const rule of [
       'reference(no-try-statement)',
       'eslint(no-restricted-imports)',
@@ -102,7 +102,13 @@ test('each banned construct is refused where it is planted', async () => {
       expect({ rule, fired: rules.has(rule) }).toEqual({ rule, fired: true })
     }
     // Both imports of the core plant.
-    expect(output.match(/no-restricted-imports/g)).toHaveLength(2)
+    const imports = diagnostics.filter(
+      (diagnostic) => diagnostic.code === 'eslint(no-restricted-imports)',
+    )
+    expect(imports.map((diagnostic) => diagnostic.filename)).toEqual([
+      'src/core/planted-lint.ts',
+      'src/core/planted-lint.ts',
+    ])
   } finally {
     await rm(service, { force: true })
     await rm(core, { force: true })
