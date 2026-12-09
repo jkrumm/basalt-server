@@ -19,7 +19,11 @@ function statusOf(error: unknown): number {
   return typeof error.status === 'number' ? error.status : 500
 }
 
-/** What a Postgres or socket error carries when the server is away, refuses to start a session or ends one: shutdown (57P01, 57P02), starting up (57P03), a connection class (08) and the socket's own. */
+/**
+ * What a Postgres or socket error carries when the server is away, refuses to start a session or ends one: shutdown
+ * (57P01, 57P02), starting up (57P03), a connection class (08) and the socket's own. They count only inside a SQL error:
+ * the same socket code from an HTTP upstream is no database outage.
+ */
 const AWAY_CODES = new Set([
   '57P01',
   '57P02',
@@ -32,23 +36,26 @@ const AWAY_CODES = new Set([
 
 /**
  * A connection the database refused or lost, however it is wrapped: a driver's error, a `Cause` that holds the SQL
- * error (what Drizzle's Effect driver raises), or the SQL error's own reason.
+ * error (what Drizzle's Effect driver raises), or the SQL error's own reason. `inSql` is whether a SQL error has been
+ * passed on the way down.
  */
-function isDatabaseUnavailable(error: unknown, depth = 0): boolean {
+function isDatabaseUnavailable(error: unknown, inSql = false, depth = 0): boolean {
   if (depth > 6 || typeof error !== 'object' || error === null) return false
   if (Cause.isCause(error)) {
     return error.reasons.some((reason) =>
       Predicate.isTagged(reason, 'Fail')
-        ? isDatabaseUnavailable(reason.error, depth + 1)
-        : Predicate.isTagged(reason, 'Die') && isDatabaseUnavailable(reason.defect, depth + 1),
+        ? isDatabaseUnavailable(reason.error, inSql, depth + 1)
+        : Predicate.isTagged(reason, 'Die') &&
+          isDatabaseUnavailable(reason.defect, inSql, depth + 1),
     )
   }
   if (error instanceof ConnectionError) return true
-  if ('code' in error && typeof error.code === 'string') {
+  if (inSql && 'code' in error && typeof error.code === 'string') {
     if (AWAY_CODES.has(error.code) || error.code.startsWith('08')) return true
   }
-  if (isSqlError(error)) return isDatabaseUnavailable(error.reason, depth + 1)
-  return 'cause' in error && isDatabaseUnavailable(error.cause, depth + 1)
+  const inside = inSql || isSqlError(error)
+  if (isSqlError(error)) return isDatabaseUnavailable(error.reason, inside, depth + 1)
+  return 'cause' in error && isDatabaseUnavailable(error.cause, inside, depth + 1)
 }
 
 /** What a client error is called, and what it says. A validation names the part that failed. */

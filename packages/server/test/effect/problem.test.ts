@@ -62,3 +62,14 @@ test('a database error with another code, and a cause that is no error, are 500s
   expect(problem(syntax, () => {}).status).toBe(500)
   expect(problem(new Error('x', { cause: Cause.interrupt() }), () => {}).status).toBe(500)
 })
+
+test('a socket error code outside a SQL error is no database outage: it is a 500 that is reported', () => {
+  const reported: unknown[] = []
+  const upstream = new TypeError('fetch failed', {
+    cause: Object.assign(new Error('connect'), { code: 'ECONNREFUSED' }),
+  })
+  expect(problem(upstream, (each) => reported.push(each)).status).toBe(500)
+  expect(reported).toEqual([upstream])
+  const code = Object.assign(new Error('terminating connection'), { code: '57P01' })
+  expect(problem(code, () => {}).status).toBe(500)
+})
