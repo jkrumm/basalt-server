@@ -1,0 +1,4 @@
+project: basalt-server
+kind: Fixed
+body: A server without the optional @elysia/openapi now typechecks basalt-server/elysia.
+time: 2026-12-09T01:10:13.854529+01:00

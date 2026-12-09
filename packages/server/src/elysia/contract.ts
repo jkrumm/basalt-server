@@ -3,7 +3,8 @@
  * not a plugin: nothing here is mounted. A server builds its app on fakes (no port, no database), calls
  * `checkContract` from a plain `bun test` and from one command that passes `write: true`.
  *
- * The generator is `@elysia/openapi`'s, loaded when the check runs: a server that never calls it needs no copy.
+ * The generator is `@elysia/openapi`'s, loaded when the check runs: a server that never calls it needs no copy, at
+ * runtime or in its typecheck.
  */
 import type { AnyElysia } from 'elysia'
 import { PROBLEM_TYPE } from './problem.ts'
@@ -45,6 +46,10 @@ export async function openApiDocument(
   app: AnyElysia,
   options: Pick<ContractOptions, 'title' | 'version' | 'contentTypes' | 'auth'>,
 ) {
+  // The peer is optional and a server compiles this file: without the plugin the import must not be an error there.
+  // Not `ts-expect-error`, which fails where the plugin is installed. The literal stays, so a bundler still follows it.
+  // oxlint-disable-next-line typescript/ban-ts-comment
+  // @ts-ignore
   const { toOpenAPISchema } = await import('@elysia/openapi')
   const { paths, components } = toOpenAPISchema(app)
   const types = { Problem: PROBLEM_TYPE, ...options.contentTypes }
