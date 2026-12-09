@@ -43,6 +43,10 @@ fixes of part 3.
      Only `@elysia/openapi` is in `versions.json`. Each other one has an `rc` tag on npm: `npm view @elysia/<name> dist-tags.rc`,
      then pin that version exactly, never one remembered from here. Its peer is `elysia >= 2.0.0-rc.0`. A plugin that is not in the
      table (`npm view @elysia/<name> dist-tags` shows no `rc`) is a break the guide lacks: part 5.
+
+     Then `rg '@elysiajs/'` over the source finds nothing. An import left on an old name does not always fail as TS2307: in a git
+     worktree under a checkout that still has the 1.x packages installed, it resolves from that checkout's `node_modules`, and
+     `.use(openapi(...))` fails as TS2769 (lint: `no-unsafe-class-instance-assignment`).
   4. Do not take `@elysia/opentelemetry`: it cannot drop the URL, the query, the user agent or the client address (part 3).
      Replace the OpenTelemetry plugin of Elysia 1 with `requestSpan` from `basalt-server/elysia`, first in the chain, and delete
      any span processor that scrubbed what the plugin recorded: `requestSpan` records method, route and status code only.
