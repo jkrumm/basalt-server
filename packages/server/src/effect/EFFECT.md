@@ -20,7 +20,7 @@ Only `src/index.ts` reads `process.env`. A server with other folders names them 
 | `runner(runtime)` | `(program, request) => Promise`: the request's abort signal interrupts the program; a failure is thrown as the error itself; an interrupt is `ClientGone` |
 | `createErrorProblem<AppError>(documents)` | the app's `onError`: a document per tag of your tagged errors (a missing tag does not compile), validation, unknown route, defect and `ClientGone` (499) as problem documents. A server error's body says nothing of the error; `report` gets it. A lost or refused database connection (a `SqlError` `ConnectionError`, or Postgres's shutdown and connection codes inside one) answers 503 `database_unavailable` with `Retry-After: 1` and is not reported. |
 | `tracingLayer` | Effect spans into the provider `startTelemetry` registered, nested under `requestSpan` |
-| `HttpClientLive({ key })`, `ResilientHttpClient` | rate limit, transient retries under `retryAfterAtMost`, circuit breaker last; no redirect is followed. Options: `retries`, `retryAfterAtMost` (5xx and 408 only: a 429 waits its `Retry-After` in the limiter, so put `Effect.timeout` on the call), `rate`, `breaker`. |
+| `HttpClientLive({ key })`, `ResilientHttpClient` | rate limit, transient retries under `retryAfterAtMost`, circuit breaker last; no redirect is followed. Options: `retries`, `retryAfterAtMost` (5xx and 408 only: a 429 waits its `Retry-After` in the limiter, so put `Effect.timeout` on the call), `rate`, `breaker`; and three that are off by default and described under "Client spans". |
 | `Transactions` | `run(work)`: one ambient transaction; a database error is a defect (`createErrorProblem` answers a lost connection as a 503) |
 | `basalt-server/effect/db` | `databaseLayer({ url, max, applicationName, startupParameters })` (Drizzle's Effect driver and `Transactions` on one `@effect/sql-pg` pool), `Db`, `migrateOnStart({ url, migrationsFolder, migrationsSchema, applicationName, lockNamespace })` under an advisory lock |
 | `basalt-server/effect/libpq` | `withLibpqDefaults(url, { host, port, user })`: `@effect/sql-pg` reads no `PG*` variable, so a URL without a host needs them folded in. Plain TypeScript: a core folder may import it. |
@@ -39,6 +39,16 @@ Run the Effect lint beside the plain one, with a config of its own that extends 
 `effect-tsgo oxlint --type-aware --deny-warnings -c oxlint.effect.json src`. In `src/services` it bans `try`, `fetch`, timers, `new Promise`, `Promise.all` and `.race` in an Effect, `Date`, `process.env`, a class that extends `Error`, an `async` function, a floating Effect and an unstable module; `src/core` may import neither Effect nor Elysia. `promise-race-in-effect` misses an inline array and `promise-all-in-effect` fires only on a mapped one.
 
 `@effect/tsgo` supports named oxlint and oxlint-tsgolint versions only. `effect-tools.json` lists the sets that work together; doctor's `effect-tools` names a server whose three are not one of them.
+
+## Client spans
+
+Effect's `HttpClient` marks every 4xx and 5xx response a failed client span (`error.type`, an error exit) and ends the span when the headers arrive. Three options of `HttpClientLive` change that; with none set, Effect's span is untouched. With any set, the package starts the client span itself, one per attempt below the retries, with Effect's attributes (`http.request.method`, `url.*`, `server.*`, `http.response.status_code`, propagation headers; no header capture, no `url.template`).
+
+| Option | Effect |
+|-|-|
+| `toleratedStatus(status)` | a 4xx or 5xx it accepts keeps `http.response.status_code`, gets `basalt.http.status.tolerated: true`, no `error.type` and no error exit. Retries and the breaker are unchanged: a tolerated 503 is still retried and still counts as a failed attempt. |
+| `sanitizeError(error)` | the exception event and status message of a failed span come from the `Error` it returns; the caller gets the original. A throw records `request failed`. It covers the errors of the span (a connection error names the full URL, query included), not `url.full`: that follows `UrlParams.CurrentRedactedNames`. |
+| `idleTimeout` | a response body with no byte for this long is aborted (the reader fails with a `TimeoutError`); each chunk re-arms it, and it runs only while a read waits, so a slow consumer never trips it. Time to headers is not covered, and it is never a total time. The span stays open until the body ends and gets `basalt.http.body.outcome`: `complete`, `cancelled` (the reader stopped), `error` or `abandoned` (the watchdog fired). A 4xx or 5xx ends at its headers. |
 
 ## Time limits
 
