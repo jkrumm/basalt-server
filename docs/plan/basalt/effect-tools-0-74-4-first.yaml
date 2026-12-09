@@ -1,0 +1,11 @@
+title: 'effect-tools.json: @effect/tsgo 0.74.4 with oxlint 1.96.0 becomes the first set, the reference app and the template move to it'
+kind: chore
+gates:
+  - date: 2026-12-10T14:30:00Z
+facts:
+  why: Issue 6067 added the set @effect/tsgo 0.74.4, oxlint 1.96.0, oxlint-tsgolint 7.0.2009 (basalt-config's toolPins) as the second set of effect-tools.json. 0.74.4 was published 2026-12-03T14:19Z and bunfig.toml holds every non-first-party version for seven days, so it installs from 2026-12-10 14:20 UTC; until then the template check (basalt-server init takes the first set) and the reference app cannot install it.
+  what: packages/server/effect-tools.json (order), apps/reference/package.json (@effect/tsgo 0.74.4, oxlint 1.96.0), bun.lock, docs/spikes/effect.md (the pin table and its last sentence), and one changie fragment under .changes/unreleased/.
+  change: Put the 0.74.4 set first, move apps/reference to it with bun add (exact), refresh bun.lock (its diff holds only those tools), run make check and make template-check, commit as fix(server) with a Changed fragment.
+  acceptance: effect-tools.json lists the 0.74.4 set first, the reference app and a generated server run on it, make check and make template-check are green.
+  decided: 'The older set 0.74.1 with oxlint 1.95.0 stays supported for servers on a basalt-config that pins oxlint 1.95.0; drop it with the next major.'
+  not: Consumer repos.

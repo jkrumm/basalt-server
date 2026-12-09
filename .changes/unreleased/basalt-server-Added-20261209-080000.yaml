@@ -1,0 +1,4 @@
+project: basalt-server
+kind: Added
+body: 'basalt-server/effect: bootRuntime takes { last: true }, which disposes the runtime after every ordinary drain step, for a layer that holds the pool the other steps write to. Doctor: basaltServer.layout.core may be [] or "" (and the default src/core may be missing) for a server whose core lives in another package; effect-tools.json lists @effect/tsgo 0.74.4 with oxlint 1.96.0 and oxlint-tsgolint 7.0.2009, the pins of basalt-config, as a supported set.'
+time: 2026-12-09T08:00:00.000000+01:00

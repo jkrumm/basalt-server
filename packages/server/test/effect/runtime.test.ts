@@ -50,6 +50,42 @@ test('the runtime is built as a boot step and disposed, layer released, as a dra
   }
 })
 
+test('last: true disposes the runtime after the ordinary drain steps, whatever the order of registration', async () => {
+  const { lifecycle, exited, signal } = setup()
+  const order: string[] = []
+  const log = spyOn(console, 'log').mockImplementation(() => {})
+  try {
+    const layer = Layer.effectDiscard(
+      Effect.acquireRelease(Effect.void, () => Effect.sync(() => order.push('pool closed'))),
+    )
+    await bootRuntime(lifecycle, layer, { last: true })
+    lifecycle.onDrain('rooms', () => order.push('rooms flushed'))
+    signal('SIGTERM')
+    expect(await exited).toBe(0)
+    expect(order).toEqual(['rooms flushed', 'pool closed'])
+  } finally {
+    log.mockRestore()
+  }
+})
+
+test('by default the dispose is an ordinary step, at the place of the call', async () => {
+  const { lifecycle, exited, signal } = setup()
+  const order: string[] = []
+  const log = spyOn(console, 'log').mockImplementation(() => {})
+  try {
+    const layer = Layer.effectDiscard(
+      Effect.acquireRelease(Effect.void, () => Effect.sync(() => order.push('pool closed'))),
+    )
+    await bootRuntime(lifecycle, layer)
+    lifecycle.onDrain('rooms', () => order.push('rooms flushed'))
+    signal('SIGTERM')
+    expect(await exited).toBe(0)
+    expect(order).toEqual(['pool closed', 'rooms flushed'])
+  } finally {
+    log.mockRestore()
+  }
+})
+
 test('a layer that fails to build is a boot failure under the step name', async () => {
   const { lifecycle, errors, exited } = setup()
   const log = spyOn(console, 'log').mockImplementation(() => {})

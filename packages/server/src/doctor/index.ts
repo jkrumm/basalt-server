@@ -215,6 +215,8 @@ function layoutFolders(
 ): string[] | undefined {
   const value = layout[key]
   if (value === undefined) return DEFAULT_LAYOUT[key]
+  // A server whose core lives in another package says so: an empty name or list, for `core` only.
+  if (key === 'core' && (value === '' || (Array.isArray(value) && value.length === 0))) return []
   const list = typeof value === 'string' ? [value] : value
   if (!Array.isArray(list) || list.length === 0) return undefined
   const folders = list.filter((entry): entry is string => typeof entry === 'string' && entry !== '')
@@ -302,6 +304,10 @@ async function effectChecks({
       continue
     }
     for (const folder of folders) {
+      // The default core folder is optional: a server without one needs no layout key.
+      if (key === 'core' && layout[key] === undefined && !(await isDirectory(join(root, folder)))) {
+        continue
+      }
       if (!(await isDirectory(join(root, folder)))) {
         add(
           'package.json',
