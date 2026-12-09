@@ -245,7 +245,7 @@ This file describes the newest source, which can be ahead of the release you ins
 6. **Lint preset.** Extend `basalt-server/oxlint.json`, run `oxlint --type-aware --deny-warnings`, and move Elysia
    imports into `src/app.ts` and `src/http/`. An edge folder with another name restates the telemetry ban in its own
    override (the package's `AGENTS.md`, "Lint").
-   The preset's `no-console` exempts only `**/src/index.ts` and `scripts/`. That stays: where a server's logger is
+   The preset's `no-console` exempts only `**/src/index.ts`, `**/src/main.ts` (the entry `init` writes) and `scripts/`. That stays: where a server's logger is
    `console` itself (each line stamped and exported), turn the rule off for its source beside `extends`:
    `{ "overrides": [{ "files": ["src/**"], "rules": { "no-console": "off" } }] }`.
 7. **Test kit.** Replace a local port finder, clock, wait helper or Postgres starter with `basalt-server/test`, and a
@@ -285,7 +285,7 @@ This file describes the newest source, which can be ahead of the release you ins
 A server at `apps/<name>` of a Bun workspace takes three changes the single-package steps do not show:
 
 - **Doctor** runs the server's own bin with its directory and entry: `apps/<name>/node_modules/.bin/basalt-server doctor apps/<name> --entry src/main.ts`. The bin lives in `apps/<name>/node_modules/.bin` and the root does not declare the package, so step 8 finds nothing at the root.
-- **No-console** exempts only `**/src/index.ts`. An entry named otherwise gets its own override beside `extends` in the server's `.oxlintrc.json`: `{ "overrides": [{ "files": ["**/src/main.ts"], "rules": { "no-console": "off" } }] }`.
+- **No-console** exempts only the entry files `**/src/index.ts` and `**/src/main.ts`. An entry named otherwise gets its own override beside `extends` in the server's `.oxlintrc.json`: `{ "overrides": [{ "files": ["**/src/main.ts"], "rules": { "no-console": "off" } }] }`.
 - **Coverage**: Bun reads the `bunfig.toml` of the directory a suite runs in, not one above it. A gate that runs
   `bun run --cwd apps/<name> test` never reads a root floor: put step 9's keys, `coverage = true` included, in
   `apps/<name>/bunfig.toml`. A gate that runs the suite from the root keeps the floor in the root `bunfig.toml` without
