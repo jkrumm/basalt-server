@@ -241,8 +241,8 @@ test('metrics are read before stop, and a failing callback is not swallowed', as
   const recorded = record()
   const crossed = recorded.metrics()
   recorded.stop()
-  expect(crossed).rejects.toThrow('before stop()')
-  expect(recorded.metrics()).rejects.toThrow('before stop()')
+  await expect(crossed).rejects.toThrow('before stop()')
+  await expect(recorded.metrics()).rejects.toThrow('before stop()')
 
   const next = record()
   const broken = metrics.getMeter('broken').createObservableGauge('broken.level')
@@ -251,8 +251,7 @@ test('metrics are read before stop, and a failing callback is not swallowed', as
   }
   broken.addCallback(fail)
   try {
-    expect(next.metrics()).rejects.toThrow('an observable callback failed')
-    await next.metrics().catch(() => undefined)
+    await expect(next.metrics()).rejects.toThrow('an observable callback failed')
   } finally {
     broken.removeCallback(fail)
   }
@@ -262,7 +261,7 @@ test('says so where another meter provider holds the global', async () => {
   metrics.setGlobalMeterProvider(metrics.getMeterProvider())
   try {
     const recorded = record()
-    expect(recorded.metrics()).rejects.toThrow('another meter provider')
+    await expect(recorded.metrics()).rejects.toThrow('another meter provider')
     recorded.stop()
   } finally {
     metrics.disable()

@@ -27,7 +27,6 @@ import {
 import {
   AggregationTemporality,
   InMemoryMetricExporter,
-  InstrumentType,
   MeterProvider,
   PeriodicExportingMetricReader,
   type MetricReader,
@@ -43,6 +42,7 @@ import {
 } from '@opentelemetry/sdk-trace'
 
 import { idGenerator } from '../telemetry/root-span.ts'
+import { deltaObservableGauges } from '../telemetry/temporality.ts'
 
 export type RecordedSpan = {
   readonly name: string
@@ -220,12 +220,10 @@ async function recordedMetrics(reader: MetricReader, recording: number): Promise
 function build() {
   const spans = new InMemorySpanExporter()
   const records = new InMemoryLogRecordExporter()
-  const exporter = new InMemoryMetricExporter(AggregationTemporality.CUMULATIVE)
-  // As `startTelemetry` exports them: an observable gauge has only what its callbacks observe now.
-  exporter.selectAggregationTemporality = (type) =>
-    type === InstrumentType.OBSERVABLE_GAUGE
-      ? AggregationTemporality.DELTA
-      : AggregationTemporality.CUMULATIVE
+  // Temporality as `startTelemetry` exports it: an observable gauge has only what its callbacks observe now.
+  const exporter = deltaObservableGauges(
+    new InMemoryMetricExporter(AggregationTemporality.CUMULATIVE),
+  )
   // Read on demand with `collect()`: the interval is the longest a timer takes, so nothing is exported.
   const reader = new PeriodicExportingMetricReader({
     exporter,
