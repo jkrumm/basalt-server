@@ -10,13 +10,13 @@
 | `src/services` | one `Context.Service` per dependency with its layer, the use cases, the fakes | Effect, no Elysia |
 | `src/core` | types, parsing, the environment | neither: the preset bans both |
 
-Only `src/index.ts` reads `process.env`. A server with other folders names them in `package.json`: `"basaltServer": { "layout": { "edge": ["src/app"], "services": ["src/db", "src/jobs"], "core": "src/domain" } }`. Doctor checks that they exist, and that an oxlint config of the server names each services and core folder, because the preset's overrides cover the defaults only: copy its two overrides, with your folders in `files`.
+Only `src/index.ts` reads `process.env`. A server with other folders names them in `package.json`: `"basaltServer": { "layout": { "edge": ["src/app"], "services": ["src/db", "src/jobs"], "core": "src/domain" } }`. Doctor checks that they exist, and that an oxlint config of the server names each services and core folder, because the preset's overrides cover the defaults only: copy its two overrides, with your folders in `files`. A server whose core lives in another workspace package sets `"core": []` (or `""`): doctor then asks for no core folder. Left unset, the default `src/core` is checked only where it exists.
 
 ## Parts
 
 | Import | What |
 |-|-|
-| `basalt-server/effect` `bootRuntime(lifecycle, layer)` | builds the one `ManagedRuntime` as a boot step and disposes it as a drain step (it prints `effect runtime: disposed in N ms`). Register the event streams and the listener first: steps run in registration order. A drain during the build is no boot failure. |
+| `basalt-server/effect` `bootRuntime(lifecycle, layer)` | builds the one `ManagedRuntime` as a boot step and disposes it as a drain step (it prints `effect runtime: disposed in N ms`). Register the event streams and the listener first: steps run in registration order. `{ last: true }` disposes it after every ordinary step instead, for a layer that holds the pool the other steps still write to; the `last` steps run in registration order too, so a telemetry flush registered with `{ last: true }` before the call runs before the dispose: register it after `bootRuntime` to keep the spans of the dispose. A drain during the build is no boot failure. |
 | `runner(runtime)` | `(program, request) => Promise`: the request's abort signal interrupts the program; a failure is thrown as the error itself; an interrupt is `ClientGone` |
 | `createErrorProblem<AppError>(documents)` | the app's `onError`: a document per tag of your tagged errors (a missing tag does not compile), validation, unknown route, defect and `ClientGone` (499) as problem documents. A server error's body says nothing of the error; `report` gets it. A lost or refused database connection (a `SqlError` `ConnectionError`, or Postgres's shutdown and connection codes inside one) answers 503 `database_unavailable` with `Retry-After: 1` and is not reported. |
 | `tracingLayer` | Effect spans into the provider `startTelemetry` registered, nested under `requestSpan` |
@@ -38,7 +38,7 @@ Run the Effect lint beside the plain one, with a config of its own that extends 
 
 `effect-tsgo oxlint --type-aware --deny-warnings -c oxlint.effect.json src`. In `src/services` it bans `try`, `fetch`, timers, `new Promise`, `Promise.all` and `.race` in an Effect, `Date`, `process.env`, a class that extends `Error`, an `async` function, a floating Effect and an unstable module; `src/core` may import neither Effect nor Elysia. `promise-race-in-effect` misses an inline array and `promise-all-in-effect` fires only on a mapped one.
 
-`@effect/tsgo` supports named oxlint and oxlint-tsgolint versions only. `effect-tools.json` lists the sets that work together; doctor's `effect-tools` names a server whose three are not one of them.
+`@effect/tsgo` supports named oxlint and oxlint-tsgolint versions only. `effect-tools.json` lists the sets that work together; one of them carries the oxlint and oxlint-tsgolint of `basalt-config`'s `toolPins` (a test holds them equal), so a server on the current `basalt-config` passes its pin check and doctor's `effect-tools` together: `@effect/tsgo` 0.74.4 with oxlint 1.96.0 and oxlint-tsgolint 7.0.2009. Doctor names a server whose three are not one of the sets.
 
 ## Client spans
 

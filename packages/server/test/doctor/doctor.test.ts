@@ -669,7 +669,7 @@ test('node_modules, dist and dot directories are not scanned', async () => {
 })
 
 describe('effect', () => {
-  const trio = { '@effect/tsgo': '0.74.1', oxlint: '1.95.0', 'oxlint-tsgolint': '7.0.2009' }
+  const trio = { '@effect/tsgo': '0.74.4', oxlint: '1.96.0', 'oxlint-tsgolint': '7.0.2009' }
   const LINT = JSON.stringify({
     extends: [
       './node_modules/@effect/tsgo/oxlint-presets/recommended.json',
@@ -757,9 +757,9 @@ describe('effect', () => {
 
   test('a missing layout folder is a finding that names the key', async () => {
     const dir = await effectServer()
-    await rm(join(dir, 'src/core'), { recursive: true })
+    await rm(join(dir, 'src/http'), { recursive: true })
     expect(await findings(dir)).toEqual([
-      expect.stringContaining('effect-layout: the core folder src/core does not exist'),
+      expect.stringContaining('effect-layout: the edge folder src/http does not exist'),
     ])
   })
 
@@ -790,6 +790,37 @@ describe('effect', () => {
     expect(await findings(named)).toEqual([])
   })
 
+  test('a server whose core lives in another package names no core folder', async () => {
+    const files = { 'src/http/app.ts': 'export {}\n', 'src/services/layer.ts': 'export {}\n' }
+    for (const core of [[], '']) {
+      const dir = await effectServer({ manifest: { basaltServer: { layout: { core } } }, files })
+      await rm(join(dir, 'src/core'), { recursive: true })
+      expect(await findings(dir)).toEqual([])
+    }
+    // Unset, a missing default core folder is no finding; one that is named still has to exist.
+    const unset = await effectServer({ files })
+    await rm(join(unset, 'src/core'), { recursive: true })
+    expect(await findings(unset)).toEqual([])
+    const named = await effectServer({
+      manifest: { basaltServer: { layout: { core: 'src/domain' } } },
+    })
+    expect(await findings(named)).toEqual([
+      expect.stringContaining('effect-layout: the core folder src/domain does not exist'),
+    ])
+  })
+
+  test('a services folder is still required, and an empty services list is a finding', async () => {
+    const dir = await effectServer()
+    await rm(join(dir, 'src/services'), { recursive: true })
+    expect(await findings(dir)).toEqual([
+      expect.stringContaining('effect-layout: the services folder src/services does not exist'),
+    ])
+    const empty = await effectServer({ manifest: { basaltServer: { layout: { services: [] } } } })
+    expect(await findings(empty)).toEqual([
+      expect.stringContaining('basaltServer.layout.services is no folder or list of folders'),
+    ])
+  })
+
   test('a layout that is no folder list is a finding', async () => {
     const dir = await effectServer({ manifest: { basaltServer: { layout: { edge: [] } } } })
     expect(await findings(dir)).toEqual([
@@ -800,16 +831,28 @@ describe('effect', () => {
   })
 
   test('the tsgo, oxlint and tsgolint versions must be a supported set', async () => {
-    const dir = await effectServer({ manifest: { devDependencies: { ...trio, oxlint: '1.96.0' } } })
-    expect(await findings(dir)).toEqual([
+    const mixed = await effectServer({
+      manifest: { devDependencies: { ...trio, oxlint: '1.95.0' } },
+    })
+    expect(await findings(mixed)).toEqual([
       expect.stringContaining(
-        'effect-tools: @effect/tsgo 0.74.1, oxlint 1.96.0, oxlint-tsgolint 7.0.2009 is not a supported set: @effect/tsgo 0.74.1, oxlint 1.95.0',
+        'effect-tools: @effect/tsgo 0.74.4, oxlint 1.95.0, oxlint-tsgolint 7.0.2009 is not a supported set: @effect/tsgo 0.74.1, oxlint 1.95.0',
       ),
     ])
-    const loose = await effectServer({
-      manifest: { devDependencies: { ...trio, oxlint: '^1.95.0' } },
+    const previous = await effectServer({
+      manifest: {
+        devDependencies: {
+          '@effect/tsgo': '0.74.1',
+          oxlint: '1.95.0',
+          'oxlint-tsgolint': '7.0.2009',
+        },
+      },
     })
-    expect(await findings(loose)).toEqual([expect.stringContaining('oxlint (not exact) ^1.95.0')])
+    expect(await findings(previous)).toEqual([])
+    const loose = await effectServer({
+      manifest: { devDependencies: { ...trio, oxlint: '^1.96.0' } },
+    })
+    expect(await findings(loose)).toEqual([expect.stringContaining('oxlint (not exact) ^1.96.0')])
   })
 
   test('a tool left out is named', async () => {
