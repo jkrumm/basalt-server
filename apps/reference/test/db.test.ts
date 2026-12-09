@@ -9,7 +9,7 @@ import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { parseEnv } from '../src/core/env.ts'
-import { poolLayer } from '../src/services/db.ts'
+import { poolLayer } from 'basalt-server/effect/db'
 
 /** The parameters of a startup message: a length, the protocol version, then `name\0value\0` pairs. */
 function startupParameters(message: Buffer): Record<string, string> {
@@ -44,7 +44,9 @@ test('a URL without a host, port or user logs in over the socket and as the user
       PGUSER: 'app',
     })
     const query = SqlClient.SqlClient.use((sql) => sql`SELECT 1`).pipe(
-      Effect.provide(poolLayer({ url: env.databaseUrl, max: 1 })),
+      Effect.provide(
+        poolLayer({ url: env.databaseUrl, max: 1, applicationName: 'reference-test' }),
+      ),
       Effect.timeout('2 seconds'),
     )
     // The listener ends every connection: what counts is where the driver went and who it said it was.

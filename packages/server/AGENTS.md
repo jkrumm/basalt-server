@@ -82,6 +82,12 @@ new Elysia()
 
 A handler slower than Bun's 10 s idle timeout: `app.listen({ port, idleTimeout: 255 })`, or `server?.timeout(request, seconds)` before its long work for one route (max 255 s).
 
+## Effect
+
+Effect owns every I/O of a server and Elysia is the edge. Before writing or moving service code, a layer, a route's runner or an `HttpClient`, read `src/effect/EFFECT.md`.
+
+- Agent, LLM and Hermes runs never get `Effect.timeout`: only an idle watchdog stops them.
+
 ## Doctor
 
 Before running `basalt-server doctor` or answering a finding, read `src/doctor/DOCTOR.md`; rule ids: `src/doctor/RULES.md`.

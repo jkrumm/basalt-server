@@ -84,7 +84,7 @@ test('each banned construct is refused where it is planted', async () => {
     expect(code).toBe(1)
     const rules = new Set(diagnostics.map((diagnostic) => diagnostic.code))
     for (const rule of [
-      'reference(no-try-statement)',
+      'basalt-server-effect(no-try-statement)',
       'eslint(no-restricted-imports)',
       'effecttsgo(try-catch-in-effect-gen)',
       'effecttsgo(global-fetch-in-effect)',

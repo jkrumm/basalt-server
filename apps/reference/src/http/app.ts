@@ -8,7 +8,7 @@ import { healthRoutes } from './health.ts'
 import { noteRoutes } from './notes.ts'
 import { openApiRoutes } from './openapi.ts'
 import { errorProblem } from './problem.ts'
-import type { Run } from './run.ts'
+import type { Run } from 'basalt-server/effect'
 
 export type AppDeps = {
   readonly health: Health

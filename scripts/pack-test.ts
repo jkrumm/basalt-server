@@ -271,6 +271,15 @@ async function elysiaTypechecks(consumer: string): Promise<void> {
   await run(['bun', '--no-install', 'node_modules/typescript/bin/tsc', '-p', '.'], consumer)
 }
 
+/** The optional peers of the Effect parts: `effect`, every `@effect/*` package and the Drizzle driver. */
+function effectPins(pins: Record<string, string>): Record<string, string> {
+  return Object.fromEntries(
+    Object.entries(pins).filter(
+      ([name]) => name === 'effect' || name === 'drizzle-orm' || name.startsWith('@effect/'),
+    ),
+  )
+}
+
 /** Returns the specifiers it imported; throws with every one that failed. */
 export async function packTest(packageDirs: string[]): Promise<string[]> {
   const scratch = await mkdtemp(join(tmpdir(), 'pack-test-'))
@@ -287,8 +296,8 @@ export async function packTest(packageDirs: string[]): Promise<string[]> {
     }
 
     const consumer = join(scratch, 'consumer')
-    // The consumer imports basalt-server/elysia, so it takes the pinned Elysia itself: elysia is an optional peer,
-    // and Bun no longer installs it for the consumer.
+    // The consumer imports basalt-server/elysia and /effect, so it takes the pinned Elysia and Effect packages itself:
+    // they are optional peers, and Bun no longer installs them for the consumer.
     const pins: Record<string, string> = await Bun.file(
       join(import.meta.dir, '../packages/server/versions.json'),
     ).json()
@@ -297,7 +306,7 @@ export async function packTest(packageDirs: string[]): Promise<string[]> {
       // `overrides` makes a dependency between these packages resolve to the tarball, not npm.
       JSON.stringify({
         private: true,
-        dependencies: { elysia: pins.elysia, ...tarballs },
+        dependencies: { elysia: pins.elysia, ...effectPins(pins), ...tarballs },
         devDependencies: await rootPins(TYPE_TOOLS),
         overrides: tarballs,
       }),

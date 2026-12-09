@@ -13,7 +13,7 @@ export type Run<R> = <A, E>(program: Effect.Effect<A, E, R>, request: Request) =
 
 /**
  * The request's abort signal interrupts the program. A failure is thrown as the error itself, a tagged error or a
- * defect, for `onError` to answer in one place.
+ * defect, for the app's `onError` to answer in one place (`createErrorProblem`).
  */
 export function runner<R, ER>(runtime: ManagedRuntime.ManagedRuntime<R, ER>): Run<R> {
   return async (program, request) => {

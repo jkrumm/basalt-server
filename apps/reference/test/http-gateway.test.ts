@@ -1,5 +1,5 @@
 /** The gateway against a local stub over HTTP: what it sends, the statuses it reads, and its resilience. */
-import * as OtelTracer from '@effect/opentelemetry/OtelTracer'
+import { tracingLayer } from 'basalt-server/effect'
 import { recordingTelemetry } from 'basalt-server/test'
 import { expect, test } from 'bun:test'
 import * as Effect from 'effect/Effect'
@@ -152,7 +152,7 @@ test('the retries of one attempt are client spans under the span that runs it', 
     await withGateway(
       gateway.url,
       (g) => g.post(message).pipe(Effect.withSpan('outbox.deliver')),
-      OtelTracer.layerGlobal,
+      tracingLayer,
     )
   } finally {
     await gateway.stop()

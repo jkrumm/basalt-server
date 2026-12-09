@@ -1,27 +1,8 @@
 {
   "$schema": "./node_modules/@effect/tsgo/oxlint-schema.json",
-  "extends": ["./.oxlintrc.json", "./node_modules/@effect/tsgo/oxlint-presets/recommended.json"],
-  "overrides": [
-    {
-      "files": ["src/services/**/*.ts"],
-      "rules": {
-        "effecttsgo/global-fetch": "error",
-        "effecttsgo/global-fetch-in-effect": "error",
-        "effecttsgo/global-timers": "error",
-        "effecttsgo/global-timers-in-effect": "error",
-        "effecttsgo/promise-all-in-effect": "error",
-        "effecttsgo/promise-race-in-effect": "error",
-        "effecttsgo/try-catch-in-effect-gen": "error",
-        "effecttsgo/new-promise": "error",
-        "effecttsgo/async-function": "error",
-        "effecttsgo/global-date": "error",
-        "effecttsgo/global-date-in-effect": "error",
-        "effecttsgo/process-env": "error",
-        "effecttsgo/process-env-in-effect": "error",
-        "effecttsgo/extends-native-error": "error",
-        "effecttsgo/floating-effect": "error",
-        "effecttsgo/unstable-api-usage": "error"
-      }
-    }
-  ]
+  "extends": [
+    "./node_modules/@effect/tsgo/oxlint-presets/recommended.json",
+    "./node_modules/basalt-server/oxlint-effect.json"
+  ],
+  "ignorePatterns": ["node_modules", "dist", "coverage"]
 }

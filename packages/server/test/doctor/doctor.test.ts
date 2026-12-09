@@ -667,3 +667,157 @@ test('node_modules, dist and dot directories are not scanned', async () => {
   })
   expect(await findings(dir)).toEqual([])
 })
+
+describe('effect', () => {
+  const trio = { '@effect/tsgo': '0.74.1', oxlint: '1.95.0', 'oxlint-tsgolint': '7.0.2009' }
+  const LINT = JSON.stringify({
+    extends: [
+      './node_modules/@effect/tsgo/oxlint-presets/recommended.json',
+      './node_modules/basalt-server/oxlint-effect.json',
+    ],
+  })
+  const FOLDERS = {
+    'src/http/app.ts': 'export {}\n',
+    'src/services/layer.ts': 'export {}\n',
+    'src/core/notes.ts': 'export {}\n',
+  }
+
+  /** A server on Effect that is clean until the case changes it. */
+  const effectServer = (fixture: Fixture & { dependencies?: Record<string, string> } = {}) =>
+    server({
+      manifest: {
+        dependencies: {
+          'basalt-server': '1.0.0',
+          effect: '4.2.0',
+          '@effect/sql-pg': '4.2.0',
+          ...fixture.dependencies,
+        },
+        devDependencies: trio,
+        ...fixture.manifest,
+      },
+      files: { 'oxlint.effect.json': LINT, ...FOLDERS, ...fixture.files },
+    })
+
+  test('a server that follows the standard is clean', async () => {
+    expect(await findings(await effectServer())).toEqual([])
+  })
+
+  test('a server without effect is not checked', async () => {
+    const dir = await server({ files: { 'oxlint.json': '{}' } })
+    expect(await findings(dir)).toEqual([])
+  })
+
+  test('a server whose lint config does not extend the preset is a finding', async () => {
+    const dir = await effectServer({ files: { 'oxlint.effect.json': '{"extends": []}' } })
+    expect(await findings(dir)).toEqual([
+      expect.stringContaining(
+        "effect-preset: no oxlint config extends 'basalt-server/oxlint-effect.json'",
+      ),
+      expect.stringContaining(
+        "effect-preset: no oxlint config extends a preset of '@effect/tsgo/oxlint-presets/'",
+      ),
+    ])
+  })
+
+  test('effect and every @effect package at another version than versions.json is a finding', async () => {
+    const dir = await effectServer({
+      dependencies: {
+        effect: '4.1.0',
+        '@effect/platform-bun': '4.1.0',
+        '@effect/sql-pg': '^4.2.0',
+      },
+    })
+    const found = await findings(dir)
+    expect(found.every(rule('pin'))).toBe(true)
+    expect(found.map((line) => line.split(': ')[2]?.split(' ')[0])).toEqual([
+      'effect',
+      '@effect/sql-pg',
+      '@effect/platform-bun',
+    ])
+    expect(found[2]).toContain('pin exactly "4.2.0"')
+  })
+
+  test('a package of the language service keeps its own version', async () => {
+    expect(await findings(await effectServer())).toEqual([])
+  })
+
+  test('a missing layout folder is a finding that names the key', async () => {
+    const dir = await effectServer()
+    await rm(join(dir, 'src/core'), { recursive: true })
+    expect(await findings(dir)).toEqual([
+      expect.stringContaining('effect-layout: the core folder src/core does not exist'),
+    ])
+  })
+
+  test('another layout is clean when the lint config names its folders, a finding when it does not', async () => {
+    const layout = {
+      basaltServer: { layout: { services: ['src/db', 'src/jobs'], core: 'src/domain' } },
+    }
+    const files = {
+      'src/db/client.ts': 'export {}\n',
+      'src/jobs/run.ts': 'export {}\n',
+      'src/domain/note.ts': 'export {}\n',
+    }
+    const bare = await effectServer({ manifest: layout, files })
+    expect((await findings(bare)).map((line) => line.split(': ')[1])).toEqual([
+      'effect-layout',
+      'effect-layout',
+      'effect-layout',
+    ])
+    const named = await effectServer({
+      manifest: layout,
+      files: {
+        ...files,
+        '.oxlintrc.json': JSON.stringify({
+          overrides: [{ files: ['src/db/**', 'src/jobs/**', 'src/domain/**'] }],
+        }),
+      },
+    })
+    expect(await findings(named)).toEqual([])
+  })
+
+  test('a layout that is no folder list is a finding', async () => {
+    const dir = await effectServer({ manifest: { basaltServer: { layout: { edge: [] } } } })
+    expect(await findings(dir)).toEqual([
+      expect.stringContaining(
+        'effect-layout: basaltServer.layout.edge is no folder or list of folders',
+      ),
+    ])
+  })
+
+  test('the tsgo, oxlint and tsgolint versions must be a supported set', async () => {
+    const dir = await effectServer({ manifest: { devDependencies: { ...trio, oxlint: '1.96.0' } } })
+    expect(await findings(dir)).toEqual([
+      expect.stringContaining(
+        'effect-tools: @effect/tsgo 0.74.1, oxlint 1.96.0, oxlint-tsgolint 7.0.2009 is not a supported set: @effect/tsgo 0.74.1, oxlint 1.95.0',
+      ),
+    ])
+    const loose = await effectServer({
+      manifest: { devDependencies: { ...trio, oxlint: '^1.95.0' } },
+    })
+    expect(await findings(loose)).toEqual([expect.stringContaining('oxlint (not exact) ^1.95.0')])
+  })
+
+  test('a tool left out is named', async () => {
+    const dir = await effectServer({ manifest: { devDependencies: {} } })
+    expect(await findings(dir)).toEqual([
+      expect.stringContaining('effect-tools: @effect/tsgo, oxlint, oxlint-tsgolint not declared'),
+    ])
+  })
+
+  test('an effect rule can be allowed with a reason, and not without a finding', async () => {
+    const dir = await effectServer({
+      manifest: {
+        basaltServer: { doctor: { allow: { 'effect-preset': 'lint config lives in the parent' } } },
+      },
+      files: { 'oxlint.effect.json': '{}' },
+    })
+    expect(await findings(dir)).toEqual([])
+    const clean = await effectServer({
+      manifest: { basaltServer: { doctor: { allow: { 'effect-preset': 'not needed' } } } },
+    })
+    expect(await findings(clean)).toEqual([
+      expect.stringContaining('"effect-preset" suppressed no finding'),
+    ])
+  })
+})

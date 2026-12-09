@@ -2,58 +2,19 @@
  * In-memory services, one per port, so a test needs no mocking framework. Each factory answers its layer and what a
  * test reads back. Writes made inside a transaction apply when it commits, and not at all when it fails.
  */
+import { memoryTransactions, onCommit } from 'basalt-server/test/effect'
 import * as Clock from 'effect/Clock'
-import * as Context from 'effect/Context'
 import * as Effect from 'effect/Effect'
 import * as Exit from 'effect/Exit'
 import * as Layer from 'effect/Layer'
-import * as Semaphore from 'effect/Semaphore'
 import type { Note } from '../core/notes.ts'
 import type { AttemptOutcome, Delivery, OutboxMessage, OutboxRow } from '../core/outbox.ts'
-import { Transactions } from './db.ts'
 import { Attempts } from './delivery.ts'
 import { Gateway } from './gateway.ts'
 import { Ids } from './ids.ts'
 import { Jobs } from './jobs.ts'
 import { NoteStore } from './notes.ts'
 import { OutboxStore } from './outbox.ts'
-
-/** The writes of the transaction the fiber is in. */
-const Pending = Context.Reference<(() => void)[] | undefined>(
-  'basalt-reference/services/fakes/Pending',
-  { defaultValue: () => undefined },
-)
-
-/** Applies `write` when the fiber's transaction commits, or at once outside one. */
-const onCommit = (write: () => void) =>
-  Effect.gen(function* () {
-    const pending = yield* Pending
-    if (pending) pending.push(write)
-    else write()
-  })
-
-/** One at a time, so a condition read inside one still holds when it commits, as under a row lock. */
-export const memoryTransactions = Layer.effect(
-  Transactions,
-  Effect.gen(function* () {
-    const lock = yield* Semaphore.make(1)
-    return Transactions.of({
-      run: (work) =>
-        Effect.gen(function* () {
-          // Inside a transaction the work joins it, as a savepoint would.
-          if (yield* Pending) return yield* work
-          return yield* lock.withPermits(1)(
-            Effect.gen(function* () {
-              const writes: (() => void)[] = []
-              const value = yield* Effect.provideService(work, Pending, writes)
-              for (const write of writes) write()
-              return value
-            }),
-          )
-        }),
-    })
-  }),
-)
 
 /** Empty at every build. */
 export const memoryNotes = Layer.sync(NoteStore, () => {

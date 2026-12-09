@@ -3,7 +3,7 @@ import { until } from 'basalt-server/test'
 import { afterEach, beforeEach, expect, test } from 'bun:test'
 import * as Effect from 'effect/Effect'
 import type * as ManagedRuntime from 'effect/ManagedRuntime'
-import { Transactions } from '../../src/services/db.ts'
+import { Transactions } from 'basalt-server/effect'
 import { Jobs } from '../../src/services/jobs.ts'
 
 export type JobsHarness = {

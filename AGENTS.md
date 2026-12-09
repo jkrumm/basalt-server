@@ -10,7 +10,7 @@ One public repo for two npm packages and the app that proves them:
 
 Status: both packages release with `make release`; `basalt-server` is published as 1.0.0 (`MIGRATING.md` has the order a server adopts it in). `apps/reference` is a notes server on Elysia 2 and
 Postgres with an outbox and a delivery job, the pattern the packages will be cut from. `basalt-server` exports
-`./elysia`, `./lifecycle`, `./telemetry`, `./test`, `./test/node`, `./tokens`, `./versions.json` and `./oxlint.json`, and the bin `basalt-server doctor`; its root export is a placeholder. The reference app is deployed (below).
+`./effect`, `./effect/db`, `./effect/libpq`, `./elysia`, `./lifecycle`, `./telemetry`, `./test`, `./test/effect`, `./test/node`, `./tokens`, `./versions.json`, `./oxlint.json` and `./oxlint-effect.json`, and the bin `basalt-server doctor`; its root export is a placeholder. The reference app is deployed (below).
 
 ## Commands
 
@@ -45,7 +45,7 @@ It is a dev-host command: no part of `make check` or CI, and a gate that needs a
 
 - `packages/basalt-config` is named like its package: `basalt-server`'s presets extend `../basalt-config/oxlint.json`, which
   has to resolve beside the package both here and under a consumer's `node_modules`.
-- Only `apps/reference` extends `basalt-server/oxlint.json`: the packages themselves import `@opentelemetry/*`.
+- Only `apps/reference` extends `basalt-server/oxlint.json` and `oxlint-effect.json`: the packages themselves import `@opentelemetry/*`.
   Its fixtures in `packages/server/test/oxlint/` also run in the pack test.
 - A package ships TypeScript source from `src`; its tests sit in `test/`, outside `files`. The config files of
   `basalt-config` sit at its package root, because oxlint reads paths and ignores `exports` (`docs/spikes/s3.md`).
@@ -57,7 +57,7 @@ It is a dev-host command: no part of `make check` or CI, and a gate that needs a
   `packages/server/versions.json` names the one Elysia release (and `@elysia/*` release) the peers, the dev pins and the
   reference app take; a test holds them equal, so a candidate moves in one commit. Eden is imported
   in tests only.
-- In the reference app `src/http` is Elysia, `src/services` Effect, `src/core` neither (`.oxlintrc.json`, `test/lint.test.ts`);
+- In the reference app `src/http` is Elysia, `src/services` Effect, `src/core` neither (the `basalt-server/oxlint-effect.json` preset, `apps/reference/oxlint.effect.json`, `test/lint.test.ts`);
   only `index.ts` reads `process.env`. A dependency is a service with its fake in `services/fakes.ts`: no mocking calls.
   pg-boss is imported only in `services/jobs.ts`; a change to `Jobs` goes into `test/support/jobs-contract.ts`, which
   the fake and pg-boss both run. Tests never reach a real mail gateway.

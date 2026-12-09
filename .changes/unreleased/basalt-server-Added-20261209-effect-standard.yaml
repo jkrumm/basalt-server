@@ -1,0 +1,4 @@
+project: basalt-server
+kind: Added
+body: "basalt-server/effect carries the Effect standard: bootRuntime ties the one ManagedRuntime to the lifecycle, runner and createErrorProblem run a request's program and answer its failures as problem documents, tracingLayer and HttpClientLive (rate limit, retries, circuit breaker) cover tracing and calls out, and basalt-server/effect/db is the Drizzle and @effect/sql-pg layer. basalt-server/test/effect holds the fake transactions and a TestClock runtime."
+time: 2026-12-09T07:00:00.000000+01:00
