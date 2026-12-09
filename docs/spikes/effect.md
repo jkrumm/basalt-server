@@ -2,13 +2,15 @@
 
 Effect 4.2 carries the reference app's service layer, and all seven marks pass. Two passed by another road than the plan
 named: the OpenAPI schema needs no `mapJsonSchema`, and the `try` ban is a local oxlint rule, because oxlint has no
-`no-restricted-syntax`. What moves into `packages/server` is the table at the end.
+`no-restricted-syntax`. What moves into `packages/server` and `basalt-config` is the table at the end.
 
 | Package | Pin |
 |-|-|
 | `effect`, `@effect/opentelemetry`, `@effect/sql-pg` | 4.2.0 |
 | `drizzle-orm`, `drizzle-kit` | 1.0.0-rc.6 |
-| `@effect/tsgo`, `oxlint`, `oxlint-tsgolint` | 0.74.1, 1.95.0, 7.0.2009: a trio its README lists |
+| `@effect/tsgo` | 0.74.1 |
+| `oxlint` | 1.95.0, a version `@effect/tsgo` 0.74.1's README lists |
+| `oxlint-tsgolint` | 7.0.2009, likewise |
 
 The root lints with oxlint 1.96.0, which `@effect/tsgo` supports from 0.74.3. That release clears the seven-day wait on
 2026-12-10, so `apps/reference` pins its own oxlint until the standard moves both.
@@ -25,10 +27,10 @@ The root lints with oxlint 1.96.0, which `@effect/tsgo` supports from 0.74.3. Th
 2. **The drain disposes the runtime within its deadline: pass.** The same run, with the delivery worker, the retention
    fiber and both pools up, printed `effect runtime: disposed in 18 ms` and `drained in 54 ms` on SIGTERM, then exited 0
    with an empty stderr; the deadline is 20 s. `test/smoke.server.test.ts` asserts the line and the exit.
-3. **The Elysia 2 AOT dry run opens no pool: pass.** `test/aot.test.ts` builds the app with every service wired
-   (`Bun.build` with `aot(entry)` of `elysia/plugin/aot/bun`, in the app's directory) against a TCP listener posing as
-   Postgres: the build succeeds with no log line and the listener counts 0 connections. A layer builds only in
-   `runtime.context()`, which the entry file calls and the AOT entry does not.
+3. **The Elysia 2 AOT dry run opens no pool: pass.** `test/aot.test.ts` runs `Bun.build` with `aot(entry)` of
+   `elysia/plugin/aot/bun`, in the app's directory, on an entry that wires every service to a TCP listener posing as
+   Postgres. The build succeeds with no log line, and the listener counts 0 connections. The reason: a layer builds
+   only in `runtime.context()`, which the entry file calls and the AOT entry does not.
 4. **HttpClient retries show on the span: pass.** In the run above the stub gateway answered 503, 503, 202. Trace
    `3117f495a14c44a0993569f4889fe09c`, the outbox row's id, has `outbox.deliver` as its root and three `POST` client
    spans under it with status Error, Error, Unset and `http.response.status_code` set (same query).
@@ -41,13 +43,14 @@ The root lints with oxlint 1.96.0, which `@effect/tsgo` supports from 0.74.3. Th
    `Schema.toJsonSchemaDocument`; `JSONSchema.make` is gone. `mapJsonSchema` is an option of the `@elysia/openapi`
    plugin that `openApiDocument` does not pass through, and a Standard JSON Schema does not need it.
 6. **The TryStatement ban fires on a planted try: pass, through a local rule.** `test/lint.test.ts` plants a file in
-   `src/services`: `reference(no-try-statement)` and `effecttsgo(try-catch-in-effect-gen)` fire at its `try`, beside every
-   other banned construct. `eslint-js/no-restricted-syntax` does not exist: `oxlint --rules` lists no
+   `src/services`: `reference(no-try-statement)` and `effecttsgo(try-catch-in-effect-gen)` fire at its `try`. The same file holds one
+   instance of each other ban (`fetch`, `setTimeout`, `new Promise`, `Promise.all` and `Promise.race`, `Date.now()`,
+   `process.env`, a class extending `Error`, an `async` function, a floating Effect, an unstable module), and each rule fires. `eslint-js/no-restricted-syntax` does not exist: `oxlint --rules` lists no
    `no-restricted-syntax`, and ESLint's rule as a JS plugin needs the `eslint` package for one node type. The standard
    ships the 20-line rule instead (`lint/no-try.mjs`).
 7. **A client disconnect interrupts the running effect: pass.** The runner passes `request.signal` to
    `runPromiseExit`. `test/request.test.ts` aborts a `GET /notes` whose store never answers: the program's
-   `onInterrupt` runs, the request answers 499 to nobody, and nothing is reported.
+   `onInterrupt` runs, the request answers 499 to nobody, and the app's `report` is not called (no 500, no error line).
 
 ## Findings
 
@@ -68,22 +71,23 @@ The root lints with oxlint 1.96.0, which `@effect/tsgo` supports from 0.74.3. Th
 - **`FetchHttpClient.RequestInit`** is read from the requesting fiber, not from the layer: merged into the gateway's
   layer, `{redirect: 'manual'}` never reached `fetch`, which followed a 302 with the bearer token. The gateway provides
   it on each request.
-- **The lint.** The backend preset's `correctness` and `suspicious` categories turn on Effect rules the recommended
-  preset leaves off; one, `strict-effect-provide`, flagged the migration's own entry point and carries a disable comment.
-  `promise-race-in-effect` misses an inline array, `promise-all-in-effect` fires only on a mapped one, and neither fires
-  outside an Effect callback. `effect/http`, `effect/persistence`, `effect/sql`, `PgClient` and `OtelTracer` are
-  `@stability unstable`, the circuit breaker experimental: the allow-lists live in `apps/reference/tsconfig.json`.
+- **Lint presets.** The backend preset's `correctness` and `suspicious` categories turn on Effect rules the recommended
+  preset leaves off. One, `strict-effect-provide`, flagged the migration's own entry point, which carries a disable comment.
+- **Lint gaps.** `promise-race-in-effect` misses an inline array, `promise-all-in-effect` fires only on a mapped one, and
+  neither fires outside an Effect callback.
+- **Unstable modules.** `effect/http`, `effect/persistence`, `effect/sql`, `PgClient` and `OtelTracer` are
+  `@stability unstable`, the circuit breaker experimental. The allow-lists live in `apps/reference/tsconfig.json`.
 - **Schedules.** `Schedule.cron` with a time zone, forked into the layer's scope, replaces croner: on a `TestClock`
   nothing runs one millisecond before 03:00 Europe/Berlin and one run happens at it (`test/retention.test.ts`).
 
-## What moves into `packages/server`
+## What moves into the packages
 
 | Part | Now in | Into |
 |-|-|-|
 | the runner: an Effect per request on one `ManagedRuntime`, interrupted by the request's signal, 499 on an interrupt | `apps/reference/src/http/run.ts` | `packages/server/src/elysia/run.ts` |
 | tagged errors to problem documents, one map that fails to compile without an entry per tag | `apps/reference/src/http/problem.ts` | `packages/server/src/elysia/problem.ts` |
 | the runtime boot step that tolerates a drain during the build, and the dispose drain step with its line | `apps/reference/src/index.ts` | `packages/server/src/lifecycle/runtime.ts` |
-| the tracer bridge, with `sampler` and `spanLimits` options on `startTelemetry` | `apps/reference/src/services/layer.ts` | `packages/server/src/telemetry/index.ts` |
+| the tracer bridge, and new `sampler` and `spanLimits` options on `startTelemetry` | `apps/reference/src/services/layer.ts` | `packages/server/src/telemetry/index.ts` |
 | the resilient `HttpClient`: rate limit, transient retries under `retryAfterAtMost`, circuit breaker last, `RequestInit` per request | `apps/reference/src/services/gateway.ts` | `packages/server/src/effect/http-client.ts` |
 | `Transactions` and its fake, whose writes apply on commit | `apps/reference/src/services/db.ts`, `fakes.ts` | `packages/server/src/effect/`, `packages/server/src/test-kit/` |
 | the Effect lint: `oxlint.effect.json`, the `try` rule, the `src/core` import ban | `apps/reference/oxlint.effect.json`, `.oxlintrc.json`, `lint/no-try.mjs` | `packages/server/oxlint.effect.json`, `packages/server/src/lint/no-try.mjs` |
