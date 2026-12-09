@@ -1,0 +1,4 @@
+project: basalt-server
+kind: Fixed
+body: 'basalt-server/oxlint.json: the preset no-console rule also exempts src/main.ts, the entry basalt-server init writes, so a new server lints clean with no no-console override of its own. The init templates drop their override; a server whose entry has another name keeps its own override (MIGRATING.md, step 6).'
+time: 2026-12-09T21:00:00.000000+01:00
