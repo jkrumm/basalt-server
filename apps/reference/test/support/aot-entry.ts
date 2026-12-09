@@ -9,6 +9,7 @@ import * as ManagedRuntime from 'effect/ManagedRuntime'
 import type { Note } from '../../src/core/notes.ts'
 import { createApp } from '../../src/http/app.ts'
 import { noteEvents } from '../../src/http/notes.ts'
+import { createNoteSockets } from '../../src/http/socket.ts'
 import { runner } from 'basalt-server/effect'
 import { servicesLayer } from '../../src/services/layer.ts'
 
@@ -28,5 +29,6 @@ export const app = createApp({
   tokens: parseTokens(`aot:${'0'.repeat(32)}`),
   run: runner(runtime),
   feed,
+  sockets: createNoteSockets(feed),
   report: () => {},
 })

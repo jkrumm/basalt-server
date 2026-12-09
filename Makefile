@@ -1,5 +1,5 @@
 .DEFAULT_GOAL := help
-.PHONY: help check fmt spec node-kit test pack-test template-check consumer-check check-fragment image bun-version deploy verify version logs
+.PHONY: help check fmt spec node-kit test pack-test template-check consumer-check check-fragment image dev-db dev-db-down bun-version deploy verify version logs
 
 # A step prints its name, and on failure the step that failed, then stops the target.
 step = echo "==> $(1)"; $(2) || { echo "==> FAILED: $(1)"; exit 1; }
@@ -33,6 +33,7 @@ check: ## The whole gate; CI runs it, then `make image`
 	@$(call step,types of the shipped source under ES2022,bunx --no-install tsc -p tsconfig.es2022.json)
 	@$(call step,types of the shipped source under the strict flags,bunx --no-install tsc -p tsconfig.strict.json)
 	@$(call step,doctor (basalt-server on apps/reference),bun packages/server/src/cli.ts doctor apps/reference)
+	@$(call step,example parts (every export of basalt-server is used and documented),bun scripts/example-parts.ts)
 	@$(call step,pin compare,bun packages/basalt-config/src/pins.ts package.json)
 	@$(call step,public scan,bun scripts/public-scan.ts)
 	@$(call step,openapi.json (make spec),bun scripts/openapi.ts)
@@ -88,6 +89,13 @@ image: ## Build the reference app's image (nothing pushes it) and start it once
 	@out=$$(docker run --rm basalt-reference:local 2>&1); \
 	printf '%s\n' "$$out" | grep -q '^boot failed at "env": ' || { printf '==> FAILED: image start\n%s\n' "$$out"; exit 1; }
 	@echo "==> image ok"
+
+# A local Postgres for running the reference app by hand (apps/reference/compose.yaml); not part of `check`.
+dev-db: ## Start the reference app's local Postgres and wait until it accepts connections
+	@docker compose -f apps/reference/compose.yaml up -d --wait
+
+dev-db-down: ## Stop the local Postgres (its data stays in the volume)
+	@docker compose -f apps/reference/compose.yaml down
 
 # The reference app on its host (scripts/deploy.sh). `version` prints the sha and nothing else: the factory reads it.
 deploy: ## Release origin/master and switch the reference app to it (DRY_RUN=1 only prints the plan)

@@ -1,0 +1,25 @@
+# A local Postgres for `bun src/index.ts`: `make dev-db` starts it, `make dev-db-down` stops it, data kept.
+# For a developer's own machine: the Mac mini has its one Postgres, and runs the app against that (scripts/launch.sh).
+# Bound to loopback and without a password: it holds nothing but this app's notes.
+#   DATABASE_URL=postgres://reference@127.0.0.1:55432/reference
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: 'no'
+    mem_limit: 256m
+    environment:
+      POSTGRES_USER: reference
+      POSTGRES_DB: reference
+      POSTGRES_HOST_AUTH_METHOD: trust
+    ports:
+      - '127.0.0.1:55432:5432'
+    volumes:
+      - reference-postgres:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U reference']
+      interval: 2s
+      timeout: 2s
+      retries: 15
+
+volumes:
+  reference-postgres:

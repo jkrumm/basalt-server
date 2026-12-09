@@ -33,10 +33,13 @@ test('every route lists each status it answers, a 2xx among them', async () => {
   )
   expect(statuses).toEqual({
     'GET /health': '200 500 503',
-    'POST /notes': '201 400 401 422 500',
-    'GET /notes': '200 401 500',
-    'GET /notes/events': '200 401 500',
-    'GET /notes/{id}': '200 401 404 422 500',
+    'POST /notes': '201 400 401 422 500 503',
+    'GET /notes': '200 401 500 503',
+    'GET /notes/events': '200 401 500 503',
+    'POST /notes/summaries': '200 401 404 422 500 503',
+    'POST /notes/{id}/summary': '200 401 404 422 500 503',
+    'GET /notes/{id}': '200 401 404 422 500 503',
+    'POST /telemetry/{signal}': '202 400 401 413 422 429 500 502 503 504',
   })
 })
 

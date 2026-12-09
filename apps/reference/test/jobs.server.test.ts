@@ -75,7 +75,8 @@ test('releasing the runtime waits for the running handler and takes no further j
   expect(disposed).toBe(false)
   release.resolve()
   await disposing
-  await Bun.sleep(1500)
+  // Two polls of the test queue (0.5 s): a worker that took the second job would have ended it by now.
+  await Bun.sleep(1000)
   expect(ended).toEqual([{ n: 1 }])
 }, 30_000)
 

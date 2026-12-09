@@ -2,7 +2,14 @@
  * The notes resource and its event stream. `POST /notes` takes an Effect Schema, derived from the table, through
  * Standard Schema; the other routes keep Elysia's `t`. A route runs a program of the services and answers its value.
  */
-import { sseResponse, sseSchema, type Feed } from 'basalt-server/elysia'
+import {
+  optionalJson,
+  problemResponse,
+  SSE_HEARTBEAT_MS,
+  sseResponse,
+  sseSchema,
+  type Feed,
+} from 'basalt-server/elysia'
 import * as Effect from 'effect/Effect'
 import * as Layer from 'effect/Layer'
 import * as Schema from 'effect/Schema'
@@ -11,7 +18,10 @@ import type { Note } from '../core/notes.ts'
 import type { AppServices } from '../services/layer.ts'
 import { createNote, getNote, listNotes, NoteEvents } from '../services/notes.ts'
 import { NewNote } from '../services/schema.ts'
+import { summarizeNote, summarizeNotes } from '../services/summary.ts'
+import { answer } from './answer.ts'
 import { guardedProblems, Problem } from './problem.ts'
+import type { NoteSockets } from './socket.ts'
 import type { Run } from 'basalt-server/effect'
 
 /** Validation and its JSON Schema: Elysia reads `~standard.validate`, the document `~standard.jsonSchema`. */
@@ -39,11 +49,9 @@ const noteEvent = t.Union(
   { title: 'NoteEvent' },
 )
 
-const answer = (stored: Note) => ({
-  id: stored.id,
-  body: stored.body,
-  createdAt: stored.createdAt.toISOString(),
-})
+const maxWords = t.Integer({ minimum: 5, maximum: 200 })
+
+const summary = t.Object({ id: t.String({ format: 'uuid' }), summary: t.String() })
 
 /** The services tell new notes to the open streams through the feed. */
 export const noteEvents = (feed: Feed<Note>) =>
@@ -52,9 +60,15 @@ export const noteEvents = (feed: Feed<Note>) =>
     NoteEvents.of({ publish: (created) => Effect.sync(() => feed.publish(created)) }),
   )
 
-export type NoteRoutesDeps = { readonly run: Run<AppServices>; readonly feed: Feed<Note> }
+export type NoteRoutesDeps = {
+  readonly run: Run<AppServices>
+  readonly feed: Feed<Note>
+  readonly sockets: NoteSockets
+  /** a quiet event stream sends a comment line this often; default the package's */
+  readonly heartbeatMs?: number
+}
 
-export function noteRoutes({ run, feed }: NoteRoutesDeps) {
+export function noteRoutes({ run, feed, sockets, heartbeatMs = SSE_HEARTBEAT_MS }: NoteRoutesDeps) {
   // Full paths, not a prefix: a prefix would put `/notes/` in the document.
   return new Elysia()
     .post(
@@ -90,9 +104,60 @@ export function noteRoutes({ run, feed }: NoteRoutesDeps) {
               subscription.close()
             }
           },
-          { signal: request.signal },
+          { signal: request.signal, heartbeatMs },
         )
       },
+    )
+    .get(
+      '/notes/socket',
+      {
+        // An upgrade answers 101 from Bun, outside the schema; a plain GET is told what the route is for.
+        response: { 426: Problem, ...guardedProblems },
+        detail: { hide: true },
+      },
+      ({ request, server }) =>
+        server && sockets.upgrade(request, server)
+          ? undefined
+          : problemResponse(
+              {
+                status: 426,
+                type: 'upgrade_required',
+                title: 'Upgrade Required',
+                detail: 'This route serves WebSocket connections.',
+              },
+              { upgrade: 'websocket' },
+            ),
+    )
+    .post(
+      '/notes/summaries',
+      {
+        parse: 'json',
+        body: t.Object({
+          ids: t.Array(t.String({ format: 'uuid' }), { minItems: 1, maxItems: 20 }),
+          maxWords: t.Optional(maxWords),
+        }),
+        response: {
+          200: t.Object({ summaries: t.Array(summary) }),
+          404: Problem,
+          422: Problem,
+          ...guardedProblems,
+        },
+      },
+      async ({ body, request }) => ({
+        summaries: await run(summarizeNotes(body.ids, { maxWords: body.maxWords }), request),
+      }),
+    )
+    .post(
+      '/notes/:id/summary',
+      {
+        // The body may be left out: `optionalJson` reads an empty one as `{}`.
+        parse: optionalJson,
+        params: noteParams,
+        body: t.Object({ maxWords: t.Optional(maxWords) }),
+        response: { 200: summary, 404: Problem, 422: Problem, ...guardedProblems },
+      },
+      async ({ params, body, request }) =>
+        run(summarizeNote(params.id, { maxWords: body.maxWords }), request),
     )
     .get(
       '/notes/:id',

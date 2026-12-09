@@ -6,6 +6,7 @@ import * as ManagedRuntime from 'effect/ManagedRuntime'
 import type { Note } from '../core/notes.ts'
 import { memoryServices } from '../services/fakes.ts'
 import { createApp } from './app.ts'
+import { createNoteSockets } from './socket.ts'
 import { noteEvents } from './notes.ts'
 import { runner } from 'basalt-server/effect'
 
@@ -20,6 +21,7 @@ export function specApp(report: (error: unknown) => void) {
     tokens: parseTokens(`spec:${'0'.repeat(32)}`),
     run: runner(runtime),
     feed,
+    sockets: createNoteSockets(feed),
     report,
   })
 }

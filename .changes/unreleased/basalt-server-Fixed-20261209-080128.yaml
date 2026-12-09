@@ -1,0 +1,4 @@
+project: basalt-server
+kind: Fixed
+body: testRuntime sets its TestClock before it builds the layer, so a layer that forks a repeating sleep (the rate limiter behind HttpClientLive) builds at once instead of waking for every interval since 1970.
+time: 2026-12-09T08:01:28.450367+01:00

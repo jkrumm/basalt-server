@@ -48,16 +48,21 @@ export const memoryTransactions = Layer.effect(
 
 /**
  * `layer` in a runtime with a `TestClock` set to `start`: time moves only when `advance` says so, and a fork that
- * sleeps or runs on a schedule wakes then. `run` takes a program of the layer's services.
+ * sleeps or runs on a schedule wakes then. `run` takes a program of the layer's services. The clock is set before the
+ * layer is built, so a layer that forks a repeating sleep (a rate limiter's sweep) does not wake once for every
+ * interval since 1970.
  */
 export async function testRuntime<A, E>(
   layer: Layer.Layer<A, E>,
   options: { readonly start: string | number | Date },
 ) {
-  const clocked = layer.pipe(Layer.provideMerge(TestClock.layer()))
+  const started = Layer.effectDiscard(TestClock.setTime(new Date(options.start).getTime())).pipe(
+    Layer.provideMerge(TestClock.layer()),
+  )
+  const clocked = layer.pipe(Layer.provideMerge(started))
   const runtime = ManagedRuntime.make(clocked)
   const run = <X, Err>(program: Effect.Effect<X, Err, Layer.Success<typeof clocked>>) =>
     runtime.runPromise(program)
-  await run(TestClock.setTime(new Date(options.start).getTime()))
+  await run(Effect.void)
   return { runtime, run, advance: (ms: number) => run(TestClock.adjust(ms)) }
 }

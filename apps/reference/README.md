@@ -1,7 +1,9 @@
 # Reference server
 
-A small notes server on Elysia 2, Effect 4, Postgres and Drizzle, with an event stream and a nightly job: the first consumer
-of both packages. A part is written here first, by hand, before a package takes it. It is private and nothing publishes it.
+A small notes server on Elysia 2, Effect 4, Postgres and Drizzle, with an event stream, a WebSocket, a summary upstream, an OTLP
+relay and a nightly job: the first consumer of both packages, and the example service. It uses every part of
+`basalt-server` (`docs/example.md` lists each with its file and its test) and a test proves the part under the fault it
+exists for. A part is written here first, by hand, before a package takes it. It is private and nothing publishes it.
 Elysia is the edge, Effect the service layer; `docs/spikes/effect.md` at the repository root says what that measured.
 
 ## Run it
@@ -28,6 +30,8 @@ bun src/index.ts
 | `HOST_LABEL` | unset | the machine's `host.name` in telemetry |
 | `OTEL_EXPORTER_OTLP_ENDPOINT` | unset | OTLP base URL, for example `https://otel.example.com`; unset sends nothing |
 | `OTEL_EXPORTER_OTLP_HEADERS` | unset | `name=value` pairs separated by commas, values percent-encoded, sent with every export |
+| `SUMMARY_URL` | unset | the summary service the summary routes ask (`POST <url>/summarize`); unset, they answer 503 `summary_unavailable` |
+| `SUMMARY_TOKEN` | unset | its bearer token, required with the URL |
 | `NOTE_RETENTION_DAYS` | unset | notes older than this are deleted nightly at 03:00 Europe/Berlin; unset, every note is kept |
 
 Set `NODE_ENV=production` beside `APP_ENV=prod`: Elysia reads it to keep internals out of its own answers.
@@ -39,6 +43,10 @@ Set `NODE_ENV=production` beside `APP_ENV=prod`: Elysia reads it to keep interna
 | `GET /notes` | yes | the newest 100 |
 | `GET /notes/:id` | yes | the note, or a 404 problem document |
 | `GET /notes/events` | yes | an event stream: `ready`, then one `note` frame per new note |
+| `GET /notes/socket` | yes | a WebSocket upgrade (a header, so not for a browser): `ready`, then one `note` frame per new note; a frame from the client closes it with 1003; a drain closes it with 4002 |
+| `POST /notes/:id/summary` | yes | `{id, summary}` from the summary service; an optional body `{maxWords}`; 503 when the service is away |
+| `POST /notes/summaries` | yes | `{ids, maxWords?}` (1 to 20): the summaries, four at a time; the first failure stops the rest |
+| `POST /telemetry/:signal` | yes | a browser's OTLP body (`traces`, `logs`, `metrics`, at most 1 MiB) sent to the collector with the server's headers: 202, or a problem |
 | `GET /openapi.json` | yes | the OpenAPI 3.1 document of the routes above |
 
 ## Contract
@@ -61,6 +69,14 @@ Set `NODE_ENV=production` beside `APP_ENV=prod`: Elysia reads it to keep interna
   document (`GET /health` 503 is the one listed exception). The plugin is not mounted, so no documentation page
   is served.
 
+## Faults
+
+`docs/example.md` has the table: the upstream's 429 and 5xx storm (`test/summary.test.ts`, on a TestClock), Postgres stopping and starting
+under load, SIGTERM with a request, a stream and a socket open (`test/faults.server.test.ts`), a client that leaves and a
+fan-out that fails (`test/faults.test.ts`). While Postgres is away a request answers 503 `database_unavailable` with
+`Retry-After: 1`, and `/health` says `degraded` (`services/probe.ts` asks on a pool of its own every 5 s). `make dev-db` starts a
+local Postgres from `compose.yaml` for running the app by hand.
+
 ## Event stream
 
 `GET /notes/events` is `sseResponse` of `basalt-server/elysia` over the feed; it stays open until the client leaves or the server drains, and drops a client that is 100
@@ -75,7 +91,7 @@ of `basalt-server/elysia` types it as the stream so that Eden reads it as one.
 
 Boot is environment, telemetry, migration, runtime, listen; a failed step prints one line and exits 1. The runtime
 step builds the app layer: the pool, the job queue, the delivery worker and the retention schedule. SIGTERM and SIGINT
-turn `/health` to 503, end the event streams, stop the listener, dispose the runtime (the schedule stops, the job worker
+turn `/health` to 503, close the sockets with 4002, end the event streams, stop the listener, dispose the runtime (the schedule stops, the job worker
 lets its running handler finish, the job queue and the pool close, in reverse of their build), flush telemetry and exit
 0; after 20 s the process exits 1 and names the step that hung. All of that is `basalt-server/lifecycle`. The listener stays open while requests are in flight, at most 5 s,
 so a probe reads the 503 instead of a refused connection.
@@ -110,8 +126,11 @@ runtime is released, and one fiber cannot overlap itself.
 | `src/services/db.ts` | this app's pool limits and migration lock on `basalt-server/effect/db` (the pool on `@effect/sql-pg`, Drizzle's Effect driver, ambient transactions) | free-planning-poker `apps/api/src/db/client.ts` |
 | `src/services/jobs.ts` | pg-boss, whose insert joins the caller's transaction | iris `server/src/adapters/` |
 | `src/services/gateway.ts` | the gateway on `HttpClientLive` (rate limit, transient retries, circuit breaker) | written here |
+| `src/services/summary.ts` | the summary service on `HttpClientLive`, and the use cases that ask it (one note, and a fan-out) | written here |
+| `src/services/probe.ts` | the health probe on a pool of its own (`poolLayer`) | written here |
 | `src/services/delivery.ts` | the outbox's delivery job and a root span per attempt on the row's trace | the ladder from email-gateway `src/db/jobs.ts` |
 | `src/http/` | Elysia: `createApp` and the type `App`, one route factory per resource, the tagged errors' problem documents | iris `server/src/http/` |
+| `src/http/socket.ts`, `src/http/relay.ts` | the WebSocket on Bun's native handler, and the OTLP relay on `createOtlpSender` | `basalt-server/lifecycle`, `basalt-server/telemetry` |
 | `src/http/` | the bearer guard, the request span and the token parser come from `basalt-server/elysia` | spike S1 |
 | `basalt-server/lifecycle` `drainListener` | the listener's drain step | software-factory `apps/server/src/shutdown.ts` |
 | `createFeed<Note>()` in `src/index.ts` | new notes, told to the open streams | `basalt-server/elysia` (written here first) |
@@ -147,6 +166,8 @@ allow-list in `tsconfig.json` by name.
 |-|-|-|
 | Unit | `test/notes.test.ts`, `delivery`, `retention` | the services on fakes, time on a `TestClock` |
 | Route | `test/app.test.ts`, `test/eden.test.ts` | `createApp` on fakes, through `handle` or Eden |
+| Faults | `test/summary.test.ts`, `test/faults.test.ts`, `test/faults.server.test.ts` | the summary client on a TestClock; routes with a client that leaves and a fan-out that fails; a Postgres that stops and a process that is told to stop |
+| Socket, relay | `test/socket.test.ts`, `test/relay.test.ts` | `createApp` behind a real listener, a collector stub |
 | Stream, request | `test/stream.test.ts`, `test/request.test.ts` | `createApp` on fakes behind a real listener: frames, spans, a client that leaves |
 | Gateway | `test/http-gateway.test.ts` | the `HttpClient` against a stub on a free port |
 | AOT | `test/aot.test.ts` | Elysia's AOT build of the app, counting connections to a fake Postgres |

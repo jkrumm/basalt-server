@@ -8,6 +8,8 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
+const SEALED_NOTICE =
+  '[elysia-aot]: 1 sealed validator slot carries a coercion/codec schema; 422 error details will be coarse (best-effort). Set ELYSIA_AOT_VERBOSE=1 for per-route detail.'
 const APP = fileURLToPath(new URL('../', import.meta.url))
 const BUILD = fileURLToPath(new URL('support/aot-build.ts', import.meta.url))
 const ENTRY = fileURLToPath(new URL('support/aot-entry.ts', import.meta.url))
@@ -40,7 +42,8 @@ test('the AOT dry run of the app opens no connection to the database', async () 
     ])
     expect({ code, stderr, built: JSON.parse(stdout.trim().split('\n').at(-1) ?? '{}') }).toEqual({
       code: 0,
-      stderr: '',
+      // The one route with a body parser of its own (`optionalJson`): its 422 detail is coarser, which is all it says.
+      stderr: `${SEALED_NOTICE}\n`,
       built: { success: true, logs: [] },
     })
     expect(connections).toBe(0)

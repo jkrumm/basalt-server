@@ -18,7 +18,8 @@ export class Transactions extends Context.Service<
     Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient
       return Transactions.of({
-        // A database error is a defect: the route answers 500 and reports it.
+        // A database error is a defect: the route answers 500 and reports it, except a lost connection, which
+        // `createErrorProblem` answers as a 503.
         run: (work) => sql.withTransaction(work).pipe(Effect.catchIf(isSqlError, Effect.die)),
       })
     }),
