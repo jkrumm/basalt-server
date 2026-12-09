@@ -298,3 +298,54 @@ test.each([
   expect(servers()[0]?.status).toEqual({ code: SpanStatusCode.ERROR })
   expect(everything(servers()[0]!)).not.toContain('secret')
 })
+
+test('a request shouldTrace refuses gets no span, and attributes is not asked about it', async () => {
+  const asked: string[] = []
+  const app = new Elysia()
+    .use(
+      requestSpan({
+        tracer,
+        shouldTrace: (request) => !new URL(request.url).pathname.startsWith('/private/'),
+        attributes: (request) => {
+          asked.push(new URL(request.url).pathname)
+          return undefined
+        },
+      }),
+    )
+    .get('/private/:id', () => 'hidden')
+    .get('/open', () => 'open')
+  for (const path of ['/private/1', '/private/unknown/2', '/open']) {
+    await app.handle(new Request(`http://localhost${path}`))
+  }
+  expect(servers().map((span) => span.name)).toEqual(['GET /open'])
+  expect(asked).toEqual(['/open'])
+})
+
+test('a span carries what attributes returns, read once, and keeps its own method', async () => {
+  let calls = 0
+  const app = new Elysia()
+    .use(
+      requestSpan({
+        tracer,
+        attributes: (request) => {
+          calls++
+          return {
+            'user_agent.name': request.headers.get('user-agent')?.startsWith('curl/')
+              ? 'curl'
+              : 'other',
+            'http.request.method': 'overridden',
+          }
+        },
+      }),
+    )
+    .get('/a', () => 'a')
+  await app.handle(
+    new Request('http://localhost/a', { headers: { 'user-agent': 'curl/agent-secret' } }),
+  )
+  expect(calls).toBe(1)
+  expect(servers()[0]?.attributes).toMatchObject({
+    'user_agent.name': 'curl',
+    'http.request.method': 'GET',
+  })
+  expect(everything(servers()[0]!)).not.toContain('secret')
+})
