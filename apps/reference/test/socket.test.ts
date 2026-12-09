@@ -61,7 +61,7 @@ test('a connection without a valid token is refused before the upgrade', async (
       upgrade: 'websocket',
       connection: 'Upgrade',
       'sec-websocket-version': '13',
-      'sec-websocket-key': 'dGhlIHNhbXBsZSBub25jZQ==',
+      'sec-websocket-key': btoa('sixteen-bytes-ok'),
     },
   })
   expect([plain.status, plain.headers.get('www-authenticate')]).toEqual([401, 'Bearer'])
