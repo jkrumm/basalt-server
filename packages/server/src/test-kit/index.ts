@@ -13,7 +13,9 @@ export {
 export { startTestDatabase, type TestDatabase } from './postgres.ts'
 export {
   recordingTelemetry,
+  type RecordedHistogram,
   type RecordedLog,
+  type RecordedMetric,
   type RecordedSpan,
   type RecordingTelemetry,
   type RecordingTelemetryOptions,

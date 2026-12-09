@@ -3,6 +3,7 @@ import { afterEach, expect, test } from 'bun:test'
 import {
   context,
   logs,
+  metrics,
   SeverityNumber,
   SpanKind,
   SpanStatusCode,
@@ -170,6 +171,102 @@ test('runs log record processors for this recording only, including on a cached 
   const next = record()
   logger.emit({ body: 'kept' })
   expect(next.logs.map((log) => log.body)).toEqual(['kept'])
+})
+
+test('reads a counter and a histogram back with their attributes', async () => {
+  const recorded = record()
+  const meter = metrics.getMeter('unit')
+  const counter = meter.createCounter('jobs.done', { unit: '{job}' })
+  counter.add(2, { kind: 'mail' })
+  counter.add(3, { kind: 'mail' })
+  counter.add(1, { kind: 'sync' })
+  meter
+    .createHistogram('jobs.duration', { advice: { explicitBucketBoundaries: [10] } })
+    .record(4, { kind: 'mail' })
+  expect(await recorded.metrics()).toEqual([
+    { name: 'jobs.done', unit: '{job}', attributes: { kind: 'mail' }, value: 5, scope: 'unit' },
+    { name: 'jobs.done', unit: '{job}', attributes: { kind: 'sync' }, value: 1, scope: 'unit' },
+    {
+      name: 'jobs.duration',
+      unit: '',
+      attributes: { kind: 'mail' },
+      value: { count: 1, sum: 4, min: 4, max: 4, buckets: { boundaries: [10], counts: [1, 0] } },
+      scope: 'unit',
+    },
+  ])
+})
+
+test('a kept instrument starts from zero in the next recording', async () => {
+  const first = record()
+  const meter = metrics.getMeter('kept')
+  const counter = meter.createCounter('kept.count')
+  const level = meter.createObservableGauge('kept.level')
+  const total = meter.createObservableCounter('kept.total')
+  let observed = 'first'
+  const gauge = (result: Parameters<Parameters<typeof level.addCallback>[0]>[0]) =>
+    result.observe(7, { observed })
+  const sum = (result: Parameters<Parameters<typeof total.addCallback>[0]>[0]) => result.observe(9)
+  level.addCallback(gauge)
+  total.addCallback(sum)
+  const values = async (recorded: RecordingTelemetry) =>
+    (await recorded.metrics())
+      .filter((point) => point.scope === 'kept')
+      .map((point) => [point.name, point.value, point.attributes])
+  try {
+    counter.add(5)
+    const held = [
+      ['kept.count', 5, {}],
+      ['kept.level', 7, { observed: 'first' }],
+      ['kept.total', 9, {}],
+    ]
+    expect(await values(first)).toEqual(held)
+    expect(await values(first)).toEqual(held)
+    first.stop()
+    counter.add(100)
+    observed = 'second'
+    const second = record()
+    counter.add(1)
+    expect(await values(second)).toEqual([
+      ['kept.count', 1, {}],
+      ['kept.level', 7, { observed: 'second' }],
+      ['kept.total', 9, {}],
+    ])
+  } finally {
+    level.removeCallback(gauge)
+    total.removeCallback(sum)
+  }
+})
+
+test('metrics are read before stop, and a failing callback is not swallowed', async () => {
+  const recorded = record()
+  const crossed = recorded.metrics()
+  recorded.stop()
+  expect(crossed).rejects.toThrow('before stop()')
+  expect(recorded.metrics()).rejects.toThrow('before stop()')
+
+  const next = record()
+  const broken = metrics.getMeter('broken').createObservableGauge('broken.level')
+  const fail = () => {
+    throw new Error('pool closed')
+  }
+  broken.addCallback(fail)
+  try {
+    expect(next.metrics()).rejects.toThrow('an observable callback failed')
+    await next.metrics().catch(() => undefined)
+  } finally {
+    broken.removeCallback(fail)
+  }
+})
+
+test('says so where another meter provider holds the global', async () => {
+  metrics.setGlobalMeterProvider(metrics.getMeterProvider())
+  try {
+    const recorded = record()
+    expect(recorded.metrics()).rejects.toThrow('another meter provider')
+    recorded.stop()
+  } finally {
+    metrics.disable()
+  }
 })
 
 test('refuses to record beside a registered startTelemetry', async () => {

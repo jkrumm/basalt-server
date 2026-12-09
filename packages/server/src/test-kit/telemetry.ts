@@ -5,6 +5,7 @@
 import {
   context,
   logs,
+  metrics,
   propagation,
   trace,
   type Attributes,
@@ -23,6 +24,15 @@ import {
   type ReadableLogRecord,
   type ReadWriteLogRecord,
 } from '@opentelemetry/sdk-logs'
+import {
+  AggregationTemporality,
+  InMemoryMetricExporter,
+  InstrumentType,
+  MeterProvider,
+  PeriodicExportingMetricReader,
+  type MetricReader,
+  type IAttributesProcessor,
+} from '@opentelemetry/sdk-metrics'
 import {
   InMemorySpanExporter,
   SimpleSpanProcessor,
@@ -63,11 +73,38 @@ export type RecordedLog = {
   readonly scope: string
 }
 
+export type RecordedHistogram = {
+  readonly count: number
+  /** absent where the instrument can take negative values */
+  readonly sum?: number | undefined
+  readonly min?: number | undefined
+  readonly max?: number | undefined
+  /** `counts` has one entry more than `boundaries` */
+  readonly buckets: { readonly boundaries: readonly number[]; readonly counts: readonly number[] }
+}
+
+/** One point: an instrument's value for one attribute set. */
+export type RecordedMetric = {
+  /** the instrument's name */
+  readonly name: string
+  readonly unit: string
+  readonly attributes: Attributes
+  /** a histogram's summary; of every other instrument the sum or the last value in this recording */
+  readonly value: number | RecordedHistogram
+  /** the meter's name */
+  readonly scope: string
+}
+
 export type RecordingTelemetry = {
   /** Spans started and ended in this recording, in the order they ended. */
   readonly spans: readonly RecordedSpan[]
   /** The log records emitted so far. */
   readonly logs: readonly RecordedLog[]
+  /**
+   * Collects the metric points of this recording, running the observable callbacks. Read it before `stop()`:
+   * it rejects afterwards, and where a callback fails.
+   */
+  metrics(): Promise<readonly RecordedMetric[]>
   /** Unregisters the providers; `spans` and `logs` keep what they held. */
   stop(): void
 }
@@ -145,9 +182,55 @@ class RecordingLogProcessor extends SimpleLogRecordProcessor {
   }
 }
 
+// The SDK cannot reset a meter provider, and the instruments the code kept are bound to the one it has. So each
+// measurement carries the number of the recording it was made in, and a read keeps only its own.
+const RECORDING = 'basalt_server.recording'
+let recordings = 0
+/** 0 between two recordings */
+let activeRecording = 0
+
+const markRecording: IAttributesProcessor = {
+  process: (attributes) => ({ ...attributes, [RECORDING]: activeRecording }),
+}
+
+async function recordedMetrics(reader: MetricReader, recording: number): Promise<RecordedMetric[]> {
+  const { resourceMetrics, errors } = await reader.collect()
+  if (errors.length > 0) {
+    throw new AggregateError(errors, 'recordingTelemetry: an observable callback failed')
+  }
+  return resourceMetrics.scopeMetrics.flatMap(({ scope, metrics: collected }) =>
+    collected.flatMap(({ descriptor, dataPoints }) =>
+      dataPoints.flatMap(({ attributes: { [RECORDING]: madeIn, ...attributes }, value }) =>
+        madeIn === recording
+          ? [
+              {
+                name: descriptor.name,
+                unit: descriptor.unit,
+                attributes,
+                value: value as number | RecordedHistogram,
+                scope: scope.name,
+              },
+            ]
+          : [],
+      ),
+    ),
+  )
+}
+
 function build() {
   const spans = new InMemorySpanExporter()
   const records = new InMemoryLogRecordExporter()
+  const exporter = new InMemoryMetricExporter(AggregationTemporality.CUMULATIVE)
+  // As `startTelemetry` exports them: an observable gauge has only what its callbacks observe now.
+  exporter.selectAggregationTemporality = (type) =>
+    type === InstrumentType.OBSERVABLE_GAUGE
+      ? AggregationTemporality.DELTA
+      : AggregationTemporality.CUMULATIVE
+  // Read on demand with `collect()`: the interval is the longest a timer takes, so nothing is exported.
+  const reader = new PeriodicExportingMetricReader({
+    exporter,
+    exportIntervalMillis: 2_147_483_647,
+  })
   return {
     spans,
     records,
@@ -157,6 +240,18 @@ function build() {
     }),
     loggerProvider: new LoggerProvider({
       processors: [new RecordingLogProcessor({ exporter: records })],
+    }),
+    reader,
+    meterProvider: new MeterProvider({
+      readers: [reader],
+      views: [
+        {
+          instrumentName: '*',
+          attributesProcessors: [markRecording],
+          // Every recording adds its own attribute sets: the default cap would fold later ones into one.
+          aggregationCardinalityLimit: Number.MAX_SAFE_INTEGER,
+        },
+      ],
     }),
   }
 }
@@ -168,12 +263,13 @@ let recording = false
 
 /**
  * Starts recording. Call it before the code under test emits, and `stop()` in `afterEach` or
- * `afterAll`: one recording at a time, and none beside a `startTelemetry` with an endpoint. Metrics are not recorded.
+ * `afterAll`: one recording at a time, and none beside a `startTelemetry` with an endpoint. A meter's instrument
+ * made before the first recording stays silent for good.
  */
 export function recordingTelemetry(options: RecordingTelemetryOptions = {}): RecordingTelemetry {
   if (recording) throw new Error('recordingTelemetry: stop() the recording under way first')
   providers ??= build()
-  const { spans, records, tracerProvider, loggerProvider } = providers
+  const { spans, records, reader, tracerProvider, loggerProvider, meterProvider } = providers
   if (!trace.setGlobalTracerProvider(tracerProvider)) {
     throw new Error('recordingTelemetry: telemetry is already registered in this process')
   }
@@ -182,6 +278,9 @@ export function recordingTelemetry(options: RecordingTelemetryOptions = {}): Rec
   activeLogProcessors = [...(options.logRecordProcessors ?? [])]
   spans.reset()
   records.reset()
+  const recordingNumber = ++recordings
+  activeRecording = recordingNumber
+  const metersRegistered = metrics.setGlobalMeterProvider(meterProvider)
   logs.setGlobalLoggerProvider(loggerProvider)
   context.setGlobalContextManager(new AsyncLocalStorageContextManager().enable())
   propagation.setGlobalPropagator(new W3CTraceContextPropagator())
@@ -198,13 +297,24 @@ export function recordingTelemetry(options: RecordingTelemetryOptions = {}): Rec
     get logs() {
       return (kept ?? read()).logs
     },
+    async metrics() {
+      if (!metersRegistered) {
+        throw new Error('recordingTelemetry: another meter provider is registered in this process')
+      }
+      const points = await recordedMetrics(reader, recordingNumber)
+      // A callback that ran after `stop()` is missing from the points, so a read it crossed has no answer.
+      if (kept) throw new Error('recordingTelemetry: read metrics() before stop()')
+      return points
+    },
     stop() {
       if (kept) return
       kept = read()
       recording = false
       activeProcessors = undefined
       activeLogProcessors = undefined
+      activeRecording = 0
       for (const api of [trace, logs, propagation, context]) api.disable()
+      if (metersRegistered) metrics.disable()
     },
   }
 }

@@ -20,7 +20,7 @@ await telemetry.shutdown() // the drain's last step; never rejects
 - `metricLabels: { 'a.count': ['build'] }` keeps only the listed attribute keys of that instrument on export: a stray label cannot reach a series. Spans and logs are not filtered: scrub them with `spanProcessors` and `logRecordProcessors` (`src/telemetry/SIGNALS.md`).
 - The SDK versions are this package's own: add no `@opentelemetry/sdk-*` or exporter beside it.
 - Before sending records that are already encoded (relaying a browser's OTLP body, replaying stored rows), read `src/telemetry/SENDER.md`: `createOtlpSender` owns the send, so write no `fetch` to the collector.
-- Before starting a root span on your own trace id (a job id) or asserting on spans or logs in a test, read `src/telemetry/TRACES.md`: `startRootSpan` and `recordingTelemetry` own both.
+- Before starting a root span on your own trace id (a job id) or asserting on spans, logs or metrics in a test, read `src/telemetry/TRACES.md`: `startRootSpan` and `recordingTelemetry` own both.
 
 - Before adding a span, metric or log of its own, read `src/telemetry/SIGNALS.md`: meter timing, series that end, names.
 

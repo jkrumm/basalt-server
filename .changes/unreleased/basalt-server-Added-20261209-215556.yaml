@@ -1,0 +1,4 @@
+project: basalt-server
+kind: Added
+body: '`recordingTelemetry` records metrics too: `await telemetry.metrics()` reads every metric point with its name, attributes and value, so a test needs no OpenTelemetry SDK of its own.'
+time: 2026-12-09T21:55:56.445793+01:00
