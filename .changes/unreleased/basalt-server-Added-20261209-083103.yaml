@@ -1,0 +1,4 @@
+project: basalt-server
+kind: Added
+body: HttpClientLive takes toleratedStatus (an expected 4xx or 5xx leaves the client span without an error), sanitizeError (the error a span records, never the one the caller gets) and idleTimeout (aborts a response body that goes silent and ends its span with an outcome); all three are off by default.
+time: 2026-12-09T08:31:03.817583+01:00
