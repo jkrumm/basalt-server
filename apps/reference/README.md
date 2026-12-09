@@ -119,7 +119,7 @@ runtime is released, and one fiber cannot overlap itself.
 | `test/migrations.test.ts` | the drift test | free-planning-poker `apps/api/src/db/migrations.test.ts` |
 | `basalt-server/test` | the test database, the smoke's server process, `freePort`, `until`, the recorded telemetry | the package |
 
-Classes appear only as Effect service tags and tagged errors. Nothing happens at import: a layer is built by
+Classes appear only as Effect service tags, tagged errors and the runner's `ClientGone`. Nothing happens at import: a layer is built by
 `runtime.context()` in `src/index.ts` (and by the worker a test spawns), so Elysia's AOT dry run opens no connection.
 
 A service with behaviour of its own has one contract suite that the fake and the real one both run:
@@ -135,9 +135,10 @@ allow-list in `tsconfig.json` by name.
 
 ## Tests
 
-`make test` at the repository root. The database, the clock, the recorded `fetch` and the waits come from
+`make test` at the repository root. The database, `freePort`, `until` and the recorded telemetry come from
 `basalt-server/test`, which starts one private cluster per run and gives every test file a database of its own
-(`packages/server/AGENTS.md` says what it needs on the host).
+(`packages/server/AGENTS.md` says what it needs on the host). Time comes from Effect's `TestClock`, and a gateway is a
+`Bun.serve` stub on a free port.
 
 | Shape | File | Runs on |
 |-|-|-|
