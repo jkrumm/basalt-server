@@ -117,9 +117,12 @@ const PRESET = 'basalt-server'
 const BASE = 'basalt-config'
 const LINT_TOOLS = ['oxlint', 'oxlint-tsgolint']
 
-async function lintTools(): Promise<Record<string, string>> {
+const TYPE_TOOLS = ['typescript', '@types/bun']
+
+/** The versions this repo pins them at. */
+async function rootPins(tools: string[]): Promise<Record<string, string>> {
   const root = await Bun.file(resolve(import.meta.dir, '..', 'package.json')).json()
-  return Object.fromEntries(LINT_TOOLS.map((tool) => [tool, String(root.devDependencies[tool])]))
+  return Object.fromEntries(tools.map((tool) => [tool, String(root.devDependencies[tool])]))
 }
 
 /**
@@ -150,7 +153,7 @@ async function lintInstalled(
     JSON.stringify({
       private: true,
       dependencies: { [PRESET]: tarballs[PRESET], [BASE]: tarballs[BASE] },
-      devDependencies: await lintTools(),
+      devDependencies: await rootPins(LINT_TOOLS),
     }),
   )
   await run(['bun', 'install', '--linker', linker], consumer)
@@ -245,6 +248,29 @@ async function productionInstallLacksTools(
   }
 }
 
+/**
+ * A server with no OpenAPI document typechecks `basalt-server/elysia` without `@elysia/openapi`, an optional peer:
+ * the package ships TypeScript source, so the consumer's compiler reads every import in it.
+ */
+async function elysiaTypechecks(consumer: string): Promise<void> {
+  if (await Bun.file(join(consumer, 'node_modules/@elysia/openapi/package.json')).exists()) {
+    throw new Error('the consumer holds @elysia/openapi: its typecheck would prove nothing')
+  }
+  await Bun.write(
+    join(consumer, 'typecheck.ts'),
+    "export { problemResponse } from 'basalt-server/elysia'\n",
+  )
+  await Bun.write(
+    join(consumer, 'tsconfig.json'),
+    JSON.stringify({
+      extends: './node_modules/basalt-config/tsconfig.base.json',
+      compilerOptions: { types: ['bun'] },
+      files: ['typecheck.ts'],
+    }),
+  )
+  await run(['bun', '--no-install', 'node_modules/typescript/bin/tsc', '-p', '.'], consumer)
+}
+
 /** Returns the specifiers it imported; throws with every one that failed. */
 export async function packTest(packageDirs: string[]): Promise<string[]> {
   const scratch = await mkdtemp(join(tmpdir(), 'pack-test-'))
@@ -272,6 +298,7 @@ export async function packTest(packageDirs: string[]): Promise<string[]> {
       JSON.stringify({
         private: true,
         dependencies: { elysia: pins.elysia, ...tarballs },
+        devDependencies: await rootPins(TYPE_TOOLS),
         overrides: tarballs,
       }),
     )
@@ -304,6 +331,7 @@ if (failed.length > 0) {
     }
     if (absent.length > 0) throw new Error(`the tarball lacks a bin target: ${absent.join(', ')}`)
     if (PRESET in tarballs) {
+      if (imports.includes(`${PRESET}/elysia`)) await elysiaTypechecks(consumer)
       if (
         packed.some(({ manifest }) => manifest.name === PRESET && binTargets(manifest).length > 0)
       ) {
