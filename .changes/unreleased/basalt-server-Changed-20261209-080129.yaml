@@ -1,0 +1,4 @@
+project: basalt-server
+kind: Changed
+body: 'createErrorProblem answers a lost or refused database connection (a ConnectionError, a session Postgres ended with 57P01, also inside a Cause) as a 503 database_unavailable problem with Retry-After, and no longer reports it as a defect.'
+time: 2026-12-09T08:01:29.000000+01:00

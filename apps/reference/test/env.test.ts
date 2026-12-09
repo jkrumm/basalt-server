@@ -1,3 +1,4 @@
+import { matchToken, MIN_TOKEN_LENGTH } from 'basalt-server/tokens'
 import { expect, test } from 'bun:test'
 import { parseEnv } from '../src/core/env.ts'
 
@@ -103,4 +104,26 @@ test('names every wrong variable on one line, without its value', () => {
   const failure = parseEnv.bind(null, wrong)
   expect(failure).toThrow(/^APP_ENV: .*; DATABASE_URL: .*; API_TOKENS: entry 1: .*$/)
   expect(failure).not.toThrow(/secret|short|staging/)
+})
+
+test('the summary service is a URL with its token, or nothing', () => {
+  expect(parseEnv(required).summary).toBeUndefined()
+  expect(parseEnv({ ...required, SUMMARY_TOKEN: 'unused' }).summary).toBeUndefined()
+  const summary = { url: 'https://summary.example.com/api', token: 'secret' }
+  const set = { ...required, SUMMARY_URL: summary.url, SUMMARY_TOKEN: summary.token }
+  expect(parseEnv(set).summary).toEqual(summary)
+  expect(() => parseEnv({ ...required, SUMMARY_URL: summary.url })).toThrow(
+    /^SUMMARY_TOKEN: required when SUMMARY_URL is set$/,
+  )
+  expect(() => parseEnv({ ...set, SUMMARY_URL: 'ftp://summary.example.com' })).toThrow(
+    /^SUMMARY_URL: /,
+  )
+})
+
+test('a token of the minimum length is accepted, and only that token matches its name', () => {
+  const token = 'c'.repeat(MIN_TOKEN_LENGTH)
+  const { tokens } = parseEnv({ ...required, API_TOKENS: `ci:${token},ops:${'d'.repeat(40)}` })
+  expect([matchToken(tokens, token), matchToken(tokens, 'd'.repeat(40))]).toEqual(['ci', 'ops'])
+  expect(matchToken(tokens, token.slice(1))).toBeUndefined()
+  expect(() => parseEnv({ ...required, API_TOKENS: `ci:${token.slice(1)}` })).toThrow(/^API_TOKENS/)
 })

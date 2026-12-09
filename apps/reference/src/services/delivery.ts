@@ -5,7 +5,15 @@
  * the attempts of one message are one trace that joins its row; the HTTP requests of an attempt nest under it.
  */
 import * as OtelTracer from '@effect/opentelemetry/OtelTracer'
-import { metrics, SpanStatusCode, startRootSpan, trace } from 'basalt-server/telemetry'
+import {
+  logs,
+  metrics,
+  SeverityNumber,
+  SpanKind,
+  SpanStatusCode,
+  startRootSpan,
+  trace,
+} from 'basalt-server/telemetry'
 import * as Context from 'effect/Context'
 import * as DateTime from 'effect/DateTime'
 import * as Effect from 'effect/Effect'
@@ -19,7 +27,10 @@ import { Gateway, httpGateway, type GatewayConfig } from './gateway.ts'
 import { Jobs } from './jobs.ts'
 import { OutboxStore } from './outbox.ts'
 
-/** One per attempt the row records, as the counter `outbox.attempts`. */
+/**
+ * One per attempt the row records, as the counter `outbox.attempts`. A row given up also leaves a log record at
+ * ERROR level: the one signal an alert on a lost message reads.
+ */
 export class Attempts extends Context.Service<
   Attempts,
   { count(outcome: AttemptOutcome): Effect.Effect<void> }
@@ -29,7 +40,20 @@ export class Attempts extends Context.Service<
     Attempts,
     Effect.sync(() => {
       const counter = metrics.getMeter('basalt-reference').createCounter('outbox.attempts')
-      return Attempts.of({ count: (outcome) => Effect.sync(() => counter.add(1, { outcome })) })
+      const logger = logs.getLogger('basalt-reference')
+      return Attempts.of({
+        count: (outcome) =>
+          Effect.sync(() => {
+            counter.add(1, { outcome })
+            if (outcome === 'given_up') {
+              logger.emit({
+                severityNumber: SeverityNumber.ERROR,
+                severityText: 'ERROR',
+                body: 'outbox message given up',
+              })
+            }
+          }),
+      })
     }),
   )
 }
@@ -80,6 +104,8 @@ const attempt = (row: OutboxRow) =>
     Effect.sync(() =>
       startRootSpan(trace.getTracer('basalt-reference'), 'outbox.deliver', {
         traceId: row.id.replaceAll('-', '').toLowerCase(),
+        // A job is work taken from a queue, as a request is work taken from a socket.
+        kind: SpanKind.CONSUMER,
         attributes: { 'outbox.attempt': row.attempts + 1 },
       }),
     ),

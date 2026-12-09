@@ -15,6 +15,7 @@ import { Ids } from './ids.ts'
 import { Jobs } from './jobs.ts'
 import { NoteStore } from './notes.ts'
 import { OutboxStore } from './outbox.ts'
+import { Summaries, type SummaryRequest } from './summary.ts'
 
 /** Empty at every build. */
 export const memoryNotes = Layer.sync(NoteStore, () => {
@@ -142,6 +143,25 @@ export function recordingAttempts() {
   return { layer, counted }
 }
 
+/** Answers `answer` for each request, and records them in the order they came. */
+export function recordingSummaries(
+  answer: (request: SummaryRequest) => ReturnType<Summaries['Service']['summarize']> = (request) =>
+    Effect.succeed(request.text.slice(0, 16)),
+) {
+  const asked: SummaryRequest[] = []
+  const layer = Layer.succeed(
+    Summaries,
+    Summaries.of({
+      summarize: (request) =>
+        Effect.andThen(
+          Effect.sync(() => asked.push(request)),
+          answer(request),
+        ),
+    }),
+  )
+  return { layer, asked }
+}
+
 /** UUIDs that count up from every build: `...-000000000001`, `...-000000000002`. */
 export const sequentialIds = Layer.sync(Ids, () => {
   let count = 0
@@ -154,7 +174,14 @@ export const sequentialIds = Layer.sync(Ids, () => {
  * The stores, the transactions, the job queue and the ids on fakes: what the routes and use cases need below them.
  * `notes` replaces the note store, for a test that makes it fail.
  */
-export function memoryServices(options: { readonly notes?: Layer.Layer<NoteStore> } = {}) {
+export function memoryServices(
+  options: {
+    readonly notes?: Layer.Layer<NoteStore>
+    /** replaces the summary service, for a test that scripts what it answers or reaches a real one */
+    readonly summaries?: Layer.Layer<Summaries>
+  } = {},
+) {
+  const summaries = recordingSummaries()
   const outbox = memoryOutbox()
   const jobs = memoryJobs()
   const layer = Layer.mergeAll(
@@ -163,6 +190,7 @@ export function memoryServices(options: { readonly notes?: Layer.Layer<NoteStore
     jobs.layer,
     memoryTransactions,
     sequentialIds,
+    options.summaries ?? summaries.layer,
   )
-  return { layer, outbox, jobs }
+  return { layer, outbox, jobs, summaries }
 }

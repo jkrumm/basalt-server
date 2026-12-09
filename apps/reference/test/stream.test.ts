@@ -2,6 +2,7 @@
  * The event stream through a real listener. A server with such a route moves to a new Elysia candidate
  * only when this file passes on it.
  */
+import { encodeFrame, FEED_BACKLOG, SSE_HEARTBEAT_MS } from 'basalt-server/elysia'
 import { until } from 'basalt-server/test'
 import { afterEach, expect, test } from 'bun:test'
 import * as Effect from 'effect/Effect'
@@ -18,8 +19,8 @@ afterEach(async () => {
   for (const stop of stops.splice(0)) await stop()
 })
 
-async function setup() {
-  const { app, services } = await fakeApp()
+async function setup(options: Parameters<typeof fakeApp>[0] = {}) {
+  const { app, services } = await fakeApp(options)
   const listen = (idleTimeout?: number) => {
     const server = app.listen({
       port: 0,
@@ -145,3 +146,28 @@ test('an extended listener timeout allows a 12-second handler to finish', async 
   expect(response.status).toBe(200)
   expect(await response.text()).toBe('finished')
 }, 20_000)
+
+test('the first frame is the bytes encodeFrame writes, and a quiet stream sends a heartbeat comment', async () => {
+  const { listen } = await setup({ heartbeatMs: 30 })
+  const response = await fetch(`${listen()}/notes/events`, { headers })
+  const reader = response.body?.getReader()
+  if (!reader) throw new Error('no body')
+  const text = new TextDecoder()
+  expect(text.decode((await reader.read()).value)).toBe(encodeFrame({ event: 'ready', data: {} }))
+  expect(text.decode((await reader.read()).value)).toBe(': heartbeat\n\n')
+  await reader.cancel()
+  // What a proxy cuts an idle connection at is minutes; the default beat is well inside it.
+  expect(SSE_HEARTBEAT_MS).toBeLessThan(60_000)
+})
+
+test('a listener that falls a whole backlog behind is ended, not held in memory', async () => {
+  const { feed, create } = await setup()
+  const slow = feed.subscribe(new AbortController().signal)
+  const notes = []
+  for (let n = 0; n <= FEED_BACKLOG; n++) notes.push(await create(`note ${n}`))
+  const read: string[] = []
+  for await (const note of slow.items) read.push(note.body)
+  // It kept the backlog and nothing after it, and its stream is over.
+  expect(read).toEqual(notes.slice(0, FEED_BACKLOG).map((note) => note.body))
+  slow.close()
+})

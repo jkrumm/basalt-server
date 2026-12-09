@@ -8,15 +8,14 @@ One public repo for two npm packages and the app that proves them:
 | `packages/server` | `basalt-server`: telemetry bootstrap, lifecycle and health, test kit, Elysia plugins, backend lint preset |
 | `apps/reference` | the reference server, first consumer of both packages |
 
-Status: both packages release with `make release`; `basalt-server` is published as 1.0.0 (`MIGRATING.md` has the order a server adopts it in). `apps/reference` is a notes server on Elysia 2 and
-Postgres with an outbox and a delivery job, the pattern the packages will be cut from. `basalt-server` exports
+Status: both packages release with `make release`; `basalt-server` is published as 1.0.0 (`MIGRATING.md` has the order a server adopts it in). `apps/reference` is the example service: a notes server on Elysia 2 and Postgres that uses every part, under the faults the servers met. `basalt-server` exports
 `./effect`, `./effect/db`, `./effect/libpq`, `./elysia`, `./lifecycle`, `./telemetry`, `./test`, `./test/effect`, `./test/node`, `./tokens`, `./versions.json`, `./oxlint.json` and `./oxlint-effect.json`, and the bin `basalt-server` (`init`, `doctor`); its root export is a placeholder. The reference app is deployed (below).
 
 ## Commands
 
 | Command | What |
 |-|-|
-| `make check` | the whole gate: frozen install, format, lint, types, doctor on `apps/reference`, pin compare, public scan, openapi.json compare, node test kit bundle compare, tests with coverage, pack test, fragment gate, changie fragment parse |
+| `make check` | the whole gate: frozen install, format, lint, types, doctor on `apps/reference`, example parts, pin compare, public scan, openapi.json compare, node test kit bundle compare, tests with coverage, pack test, fragment gate, changie fragment parse |
 | `make fmt` | format every file |
 | `make spec` | rewrite `apps/reference/openapi.json` from the routes; `make check` fails while it differs |
 | `make node-kit` | rewrite `packages/server/src/test-kit/node.mjs`, the committed bundle behind `basalt-server/test/node` (Node runs no TypeScript under `node_modules`), after a change to `cluster.ts` or `port.ts` |
@@ -66,6 +65,7 @@ It is a dev-host command: no part of `make check` or CI, and a gate that needs a
   only `index.ts` reads `process.env`. A dependency is a service with its fake in `services/fakes.ts`: no mocking calls.
   pg-boss is imported only in `services/jobs.ts`; a change to `Jobs` goes into `test/support/jobs-contract.ts`, which
   the fake and pg-boss both run. Tests never reach a real mail gateway.
+- `apps/reference/docs/example.md` lists each export with its file and test; `scripts/example-parts.ts` fails an export the app does not import. A new export goes into the page in the same commit.
 - A new subpath goes into `exports` and must be covered by `files`; the pack test fails otherwise, and refuses a `*` pattern.
 - The compiler flags live in `packages/basalt-config/tsconfig.base.json`; the root `tsconfig.base.json` extends it with this repo's
   `lib` and `types`, and the root `tsconfig.json` extends that: a new source folder goes into its `include`.

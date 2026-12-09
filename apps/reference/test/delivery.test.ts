@@ -1,11 +1,11 @@
 /** The delivery job on fakes: no socket is opened, the gateway records what it was given. */
-import { SpanStatusCode } from 'basalt-server/telemetry'
+import { SeverityNumber, SpanKind, SpanStatusCode } from 'basalt-server/telemetry'
 import { recordingTelemetry } from 'basalt-server/test'
 import { expect, test } from 'bun:test'
 import * as Effect from 'effect/Effect'
 import { NOTE_CREATED_MESSAGE } from '../src/core/notes.ts'
 import { BACKOFF_MS, DELIVERY_QUEUE, type Delivery } from '../src/core/outbox.ts'
-import { deliver, deliveryLayer } from '../src/services/delivery.ts'
+import { Attempts, deliver, deliveryLayer } from '../src/services/delivery.ts'
 import { Jobs } from '../src/services/jobs.ts'
 import { createNote } from '../src/services/notes.ts'
 import * as Layer from 'effect/Layer'
@@ -69,6 +69,7 @@ test('every attempt is a root span on the trace of its row, errored when refused
       [SpanStatusCode.ERROR, SpanStatusCode.UNSET].map((code, index) => ({
         name: 'outbox.deliver',
         traceId,
+        kind: SpanKind.CONSUMER,
         parentSpanId: undefined,
         attributes: { 'outbox.attempt': index + 1 },
         status: { code },
@@ -182,4 +183,33 @@ test('without a gateway no worker runs, and the process says so once', async () 
   ])
   expect(services.outbox.rows()).toMatchObject([{ status: 'pending', attempts: 0 }])
   expect(services.jobs.waiting()).toHaveLength(1)
+})
+
+test('a row given up leaves one ERROR log record, and a retry leaves none', async () => {
+  const telemetry = recordingTelemetry()
+  try {
+    const services = await fakeServices({ gateway: () => down })
+    // The counter of the process, not the recording one: it is what writes the log record.
+    await services.run(
+      Jobs.use((jobs) => jobs.work(DELIVERY_QUEUE, deliver)).pipe(Effect.provide(Attempts.layer)),
+    )
+    await services.run(createNote({ body: 'hello' }))
+    for (const wait of [0, ...BACKOFF_MS.slice(0, -1)]) {
+      await services.advance(wait)
+      await services.run(services.jobs.run)
+    }
+    expect(telemetry.logs).toEqual([])
+    await services.advance(BACKOFF_MS.at(-1) ?? 0)
+    await services.run(services.jobs.run)
+    expect(telemetry.logs).toMatchObject([
+      {
+        body: 'outbox message given up',
+        severityNumber: SeverityNumber.ERROR,
+        severityText: 'ERROR',
+        scope: 'basalt-reference',
+      },
+    ])
+  } finally {
+    telemetry.stop()
+  }
 })

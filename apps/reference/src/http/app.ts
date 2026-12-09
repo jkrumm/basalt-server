@@ -8,6 +8,9 @@ import { healthRoutes } from './health.ts'
 import { noteRoutes } from './notes.ts'
 import { openApiRoutes } from './openapi.ts'
 import { errorProblem } from './problem.ts'
+import { relayRoutes, RELAY_MAX_BODY_BYTES } from './relay.ts'
+import type { NoteSockets } from './socket.ts'
+import type { OtlpSender } from './relay.ts'
 import type { Run } from 'basalt-server/effect'
 
 export type AppDeps = {
@@ -17,6 +20,12 @@ export type AppDeps = {
   readonly run: Run<AppServices>
   /** new notes, told to the open event streams */
   readonly feed: Feed<Note>
+  /** the notes' WebSocket; its `handler` goes into the listener's options (`listenOptions`) */
+  readonly sockets: NoteSockets
+  /** forwards a browser's OTLP body to the collector; without it the relay answers 503 */
+  readonly relay?: OtlpSender | undefined
+  /** a quiet event stream's comment line; default the package's */
+  readonly heartbeatMs?: number
   /** where an unexpected error is told; the answer says nothing about it */
   readonly report: (error: unknown) => void
 }
@@ -33,8 +42,15 @@ export function createApp(deps: AppDeps) {
     .use(bearer({ tokens: deps.tokens, publicPaths: PUBLIC_PATHS }))
     .use(healthRoutes(deps.health))
     .use(noteRoutes(deps))
+    .use(relayRoutes(deps.relay))
   return app.use(openApiRoutes(() => app))
 }
+
+/** What `app.listen` takes besides the port: the socket handler, and the largest body the app reads. */
+export const listenOptions = (sockets: NoteSockets) => ({
+  websocket: sockets.handler,
+  maxRequestBodySize: RELAY_MAX_BODY_BYTES * 2,
+})
 
 /** What a same-repo TypeScript caller builds its Eden client from. */
 export type App = ReturnType<typeof createApp>

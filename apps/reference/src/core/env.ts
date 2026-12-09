@@ -26,6 +26,8 @@ export type Env = {
   readonly gateway?: { readonly url: string; readonly token: string }
   /** notes older than this are deleted once a night; without it every note is kept */
   readonly noteRetentionDays?: number
+  /** the summary service the routes ask; without it they answer 503 */
+  readonly summary?: { readonly url: string; readonly token: string }
 }
 
 /** Both pools together stay well under a role's session limit, also with two processes (spike S7). */
@@ -62,21 +64,26 @@ const variables = z.object({
   JOBS_POOL_MAX: poolSize,
   EMAIL_GATEWAY_URL: z.url({ protocol: /^https?$/ }).optional(),
   EMAIL_GATEWAY_TOKEN: z.string().regex(/^\S+$/, 'must not contain whitespace').optional(),
+  SUMMARY_URL: z.url({ protocol: /^https?$/ }).optional(),
+  SUMMARY_TOKEN: z.string().regex(/^\S+$/, 'must not contain whitespace').optional(),
   NOTE_RETENTION_DAYS: z.coerce.number().int().min(1).max(36_500).optional(),
   PGHOST: z.string().optional(),
   PGPORT: z.coerce.number().int().min(1).max(65_535).optional(),
   PGUSER: z.string().optional(),
 })
 
-const schema = variables.refine(
-  (env) => env.EMAIL_GATEWAY_URL === undefined || env.EMAIL_GATEWAY_TOKEN !== undefined,
-  {
+const schema = variables
+  .refine((env) => env.EMAIL_GATEWAY_URL === undefined || env.EMAIL_GATEWAY_TOKEN !== undefined, {
     path: ['EMAIL_GATEWAY_TOKEN'],
     message: 'required when EMAIL_GATEWAY_URL is set',
     // Also beside another wrong variable, which would otherwise leave it for the next boot.
     when: () => true,
-  },
-)
+  })
+  .refine((env) => env.SUMMARY_URL === undefined || env.SUMMARY_TOKEN !== undefined, {
+    path: ['SUMMARY_TOKEN'],
+    message: 'required when SUMMARY_URL is set',
+    when: () => true,
+  })
 
 /** Throws one line that names every wrong variable and never quotes a value. */
 export function parseEnv(source: Readonly<Record<string, string | undefined>>): Env {
@@ -110,6 +117,9 @@ export function parseEnv(source: Readonly<Record<string, string | undefined>>): 
       : { noteRetentionDays: env.NOTE_RETENTION_DAYS }),
     ...(env.EMAIL_GATEWAY_URL !== undefined && env.EMAIL_GATEWAY_TOKEN !== undefined
       ? { gateway: { url: env.EMAIL_GATEWAY_URL, token: env.EMAIL_GATEWAY_TOKEN } }
+      : {}),
+    ...(env.SUMMARY_URL !== undefined && env.SUMMARY_TOKEN !== undefined
+      ? { summary: { url: env.SUMMARY_URL, token: env.SUMMARY_TOKEN } }
       : {}),
   }
 }

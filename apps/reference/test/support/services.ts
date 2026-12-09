@@ -12,6 +12,7 @@ import type { Delivery } from '../../src/core/outbox.ts'
 import { noteEvents } from '../../src/http/notes.ts'
 import { memoryServices, recordingAttempts, recordingGateway } from '../../src/services/fakes.ts'
 import type { NoteStore } from '../../src/services/notes.ts'
+import type { Summaries } from '../../src/services/summary.ts'
 
 export const START = '2026-03-01T10:00:00.000Z'
 
@@ -30,11 +31,16 @@ export async function fakeServices(
   options: {
     readonly gateway?: (attempt: number) => Delivery
     readonly notes?: Layer.Layer<NoteStore>
+    /** replaces the summary service, for a test that scripts what it answers */
+    readonly summaries?: Layer.Layer<Summaries>
     /** Effect spans go to the global OpenTelemetry provider, as in the process */
     readonly traced?: boolean
   } = {},
 ) {
-  const services = memoryServices(options.notes ? { notes: options.notes } : {})
+  const services = memoryServices({
+    ...(options.notes ? { notes: options.notes } : {}),
+    ...(options.summaries ? { summaries: options.summaries } : {}),
+  })
   const gateway = recordingGateway(options.gateway)
   const attempts = recordingAttempts()
   const feed = createFeed<Note>()

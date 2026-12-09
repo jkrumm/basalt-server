@@ -13,7 +13,11 @@ export type HttpClientOptions = {
   readonly key: string
   /** Retries of a transient failure (408, 429, 5xx, a network error). Default 2. */
   readonly retries?: number
-  /** A `Retry-After` longer than this ends the attempt instead of waiting. Default 5 seconds. */
+  /**
+   * A `Retry-After` on a 5xx or 408 longer than this ends the attempt instead of waiting. Default 5 seconds. A 429 is
+   * the rate limiter's: it waits what the server asks, at most `rate.times` times, so bound a call with
+   * `Effect.timeout`.
+   */
   readonly retryAfterAtMost?: Duration.Input
   /** Requests per window, and how often a 429 is tried again through the limiter. Default 10 a second, twice. */
   readonly rate?: {

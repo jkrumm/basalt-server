@@ -13,8 +13,10 @@ import * as Logger from 'effect/Logger'
 import { fileURLToPath } from 'node:url'
 import { parseEnv } from './core/env.ts'
 import type { Note } from './core/notes.ts'
-import { createApp } from './http/app.ts'
+import { createApp, listenOptions } from './http/app.ts'
 import { noteEvents } from './http/notes.ts'
+import { relaySender } from './http/relay.ts'
+import { createNoteSockets } from './http/socket.ts'
 import { migrateOnStart } from './services/db.ts'
 import { servicesLayer } from './services/layer.ts'
 import { startAppTelemetry } from './telemetry.ts'
@@ -38,16 +40,21 @@ await lifecycle.boot('migrate', () =>
 )
 
 const feed = createFeed<Note>()
+const sockets = createNoteSockets(feed)
 let stopListener: (() => Promise<void>) | undefined
 
-// In drain order. The event streams end first, as the listener waits for them. The runtime is disposed after
-// them (it releases what the layer acquired, in reverse). The telemetry flush is last, so it still sends what the
-// steps before it recorded.
+// In drain order. The sockets close first, with the code that tells a client to reconnect elsewhere; the event streams
+// end next, as the listener waits for them. The runtime is disposed after them (it releases what the layer acquired,
+// in reverse). The telemetry flush is last, so it still sends what the steps before it recorded.
+lifecycle.onDrain('sockets', async () => {
+  const left = await sockets.drain()
+  if (left > 0) console.log(`drain: ${left} sockets still open`)
+})
 lifecycle.onDrain('event streams', async () => feed.close())
 lifecycle.onDrain('listener', () => stopListener?.())
 const runtime = await bootRuntime(
   lifecycle,
-  servicesLayer(env).pipe(
+  servicesLayer({ ...env, health: lifecycle.health }).pipe(
     Layer.provideMerge(noteEvents(feed)),
     Layer.provideMerge(Logger.layer([lines])),
   ),
@@ -58,10 +65,16 @@ const app = createApp({
   tokens: env.tokens,
   run: runner(runtime),
   feed,
+  sockets,
+  relay: relaySender(env.otlpEndpoint, env.otlpHeaders),
   report: (error) => console.error(`failed: ${errorLine(error)}`),
 })
 const server = await lifecycle.boot('listen', () => {
-  const listening = app.listen({ port: env.port, hostname: env.host }).server
+  const listening = app.listen({
+    port: env.port,
+    hostname: env.host,
+    ...listenOptions(sockets),
+  }).server
   if (!listening) throw new Error('no server')
   stopListener = () => drainListener(listening)
   return listening
