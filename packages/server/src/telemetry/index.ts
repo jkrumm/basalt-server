@@ -16,9 +16,7 @@ import {
 } from '@opentelemetry/sdk-logs'
 export type { LogRecordProcessor, ReadWriteLogRecord } from '@opentelemetry/sdk-logs'
 import {
-  AggregationTemporality,
   createAllowListAttributesProcessor,
-  InstrumentType,
   MeterProvider,
   PeriodicExportingMetricReader,
 } from '@opentelemetry/sdk-metrics'
@@ -30,6 +28,7 @@ export { createOtlpSender, type OtlpSendResult, type OtlpSenderOptions } from '.
 import { telemetryResource, type ResourceOptions } from './resource.ts'
 import { idGenerator } from './root-span.ts'
 export { startRootSpan, type RootSpanOptions } from './root-span.ts'
+import { deltaObservableGauges } from './temporality.ts'
 
 // What a server records its own signals with: the API alone, which does nothing until a provider is registered.
 // It comes from here so a server names no `@opentelemetry/*` package and shares the copy the providers are on.
@@ -62,23 +61,6 @@ export type {
 const METRIC_INTERVAL_MS = 60_000
 /** The exporter alone takes up to 10 s against a collector that is gone. */
 const SHUTDOWN_BOUND_MS = 1500
-
-/**
- * Under cumulative temporality the SDK repeats every attribute set an observable gauge ever observed, at its
- * last value. Delta sends only what the current collection observed. A gauge point carries no temporality, so
- * nothing else changes on the wire; the other instruments keep what the exporter selects.
- */
-function metricExporter(
-  ...options: ConstructorParameters<typeof OTLPMetricExporter>
-): OTLPMetricExporter {
-  const exporter = new OTLPMetricExporter(...options)
-  const select = exporter.selectAggregationTemporality.bind(exporter)
-  exporter.selectAggregationTemporality = (instrumentType) =>
-    instrumentType === InstrumentType.OBSERVABLE_GAUGE
-      ? AggregationTemporality.DELTA
-      : select(instrumentType)
-  return exporter
-}
 
 export type TelemetryOptions = ResourceOptions & {
   /** The OTLP base URL, without `/v1/...`. Absent or empty: nothing is built. */
@@ -145,7 +127,10 @@ export function startTelemetry(options: TelemetryOptions): Telemetry {
     })),
     readers: [
       new PeriodicExportingMetricReader({
-        exporter: reportExports('metrics', metricExporter(target('metrics'))),
+        exporter: reportExports(
+          'metrics',
+          deltaObservableGauges(new OTLPMetricExporter(target('metrics'))),
+        ),
         exportIntervalMillis: metricIntervalMs,
       }),
     ],
