@@ -155,7 +155,7 @@ test('a generator that throws errors the stream, and a later abort does nothing'
     },
     { signal: controller.signal, heartbeatMs: 0 },
   )
-  expect(response.text()).rejects.toThrow('broken')
+  await expect(response.text()).rejects.toThrow('broken')
   controller.abort()
 })
 
