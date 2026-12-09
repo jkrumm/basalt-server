@@ -30,7 +30,7 @@ export type Env = {
   readonly summary?: { readonly url: string; readonly token: string }
 }
 
-/** Both pools together stay well under a role's session limit, also with two processes (spike S7). */
+/** Both pools and the health probe's one session stay well under a role's session limit, also with two processes (spike S7). */
 const poolSize = z.coerce.number().int().min(1).max(50).default(2)
 
 const variables = z.object({
