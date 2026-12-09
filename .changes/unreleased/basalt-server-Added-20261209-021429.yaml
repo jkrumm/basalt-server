@@ -1,0 +1,4 @@
+project: basalt-server
+kind: Added
+body: requestSpan takes shouldTrace, which leaves a request without a span (such as under a path prefix), and attributes, which adds your own values to a span as it starts.
+time: 2026-12-09T02:14:29.206365+01:00

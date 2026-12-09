@@ -1,6 +1,7 @@
 /**
  * One SERVER span per request, named `{METHOD} {route template}` and never by the raw path. It records the method, the
- * route and the status code and nothing a client sent: no header, body, cookie, query string or path value.
+ * route and the status code and nothing a client sent: no header, body, cookie, query string or path value. What
+ * `attributes` adds is the server's own responsibility.
  *
  * `wrap` runs around the whole fetch handler, so a request the guard refuses and an unknown path get a span too (named
  * by the method alone: neither reaches routing). The route is only known after routing, so a global `onTransform`
@@ -14,6 +15,7 @@ import {
   SpanKind,
   SpanStatusCode,
   trace,
+  type Attributes,
   type Context,
   type Span,
   type Tracer,
@@ -71,23 +73,34 @@ export type RequestSpanOptions = {
   readonly tracer?: Tracer
   /** Paths that get no span, each compared whole to the request's path: `/health`. */
   readonly ignorePaths?: readonly string[]
+  /** `false`: the request gets no span, for a rule `ignorePaths` cannot say, such as a path prefix. */
+  readonly shouldTrace?: (request: Request) => boolean
+  /**
+   * More attributes for the span, read once as it starts. Return values the server chose (a name out of a closed list),
+   * never a header, query or path value as the client sent it.
+   */
+  readonly attributes?: (request: Request) => Attributes | undefined
 }
 
 export function requestSpan(options: RequestSpanOptions = {}) {
   const tracer = options.tracer ?? trace.getTracer('basalt-server')
   const ignored = new Set(options.ignorePaths)
+  const traced = (request: Request) =>
+    !(ignored.size > 0 && ignored.has(new URL(request.url).pathname)) &&
+    (options.shouldTrace?.(request) ?? true)
   const open = new WeakMap<Request, { span: Span; method: string }>()
   return new Elysia()
     .wrap((handle) => (request: Request, ...rest: unknown[]) => {
-      if (ignored.size > 0 && ignored.has(new URL(request.url).pathname)) {
-        return handle(request, ...rest)
-      }
+      if (!traced(request)) return handle(request, ...rest)
       const method = METHODS.has(request.method) ? request.method : '_OTHER'
       // An inbound traceparent continues its trace; without a propagator the context stays the root.
       const parent = propagation.extract(ROOT_CONTEXT, request.headers, headerGetter)
       const span = tracer.startSpan(
         method === '_OTHER' ? 'HTTP' : method,
-        { kind: SpanKind.SERVER, attributes: { 'http.request.method': method } },
+        {
+          kind: SpanKind.SERVER,
+          attributes: { ...options.attributes?.(request), 'http.request.method': method },
+        },
         parent,
       )
       const active = trace.setSpan(parent, span)
