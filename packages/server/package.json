@@ -13,6 +13,7 @@
   },
   "files": [
     "src",
+    "template",
     "AGENTS.md",
     "effect-tools.json",
     "oxlint-effect.json",

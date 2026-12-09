@@ -1,5 +1,5 @@
 .DEFAULT_GOAL := help
-.PHONY: help check fmt spec node-kit test pack-test consumer-check check-fragment image bun-version deploy verify version logs
+.PHONY: help check fmt spec node-kit test pack-test template-check consumer-check check-fragment image bun-version deploy verify version logs
 
 # A step prints its name, and on failure the step that failed, then stops the target.
 step = echo "==> $(1)"; $(2) || { echo "==> FAILED: $(1)"; exit 1; }
@@ -60,6 +60,10 @@ test: ## bun test with coverage, the files in 2 workers
 
 pack-test: ## Pack both packages, install the tarballs outside the workspace, import every export
 	@bun scripts/pack-test.ts
+
+# Not part of `check`, which installs nothing from the registry beyond the pack test's: CI runs it as a job of its own.
+template-check: ## Generate a server with `basalt-server init` from the packed packages and run its own checks, boot and drain
+	@bun scripts/template-check.ts
 
 # Not part of `check`: it needs a server checked out under $$HOME/SourceRoot.
 consumer-check: ## Run a server's own gate against the packed packages: REPO=<name> [PKG=<dir>] [TARGET=<target>]

@@ -1,0 +1,4 @@
+project: basalt-server
+kind: Added
+body: basalt-server init <dir> --name <name> generates a new server on the standard (Elysia 2 at the edge, Effect services, lifecycle, telemetry, the Effect lint, tests for the route, the service and the process, the pins of versions.json) in an empty directory; its own make check and doctor pass on the fresh copy, which CI proves on every change to the package.
+time: 2026-12-09T07:50:32.574655+01:00

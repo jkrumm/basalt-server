@@ -2,6 +2,10 @@
 
 For a server author. Read the installed `node_modules/basalt-server/AGENTS.md`, not a checkout's, which may be ahead.
 
+## A new server
+
+`bunx basalt-server init <dir> --name <name>` writes the smallest full server into a new or empty directory (it refuses one that holds anything) and installs nothing: then `bun install` and `make check`. The copy's `AGENTS.md` says what to replace first.
+
 ## Telemetry
 
 ```ts

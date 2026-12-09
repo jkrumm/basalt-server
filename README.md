@@ -32,6 +32,14 @@ They are not:
 
 A server that needs a change files a signal; how a lead judges it is in [AGENTS.md](AGENTS.md#judging-a-signal-from-a-server).
 
+## A new server
+
+```sh
+bunx basalt-server init my-server --name my-server && cd my-server && bun install && make check
+```
+
+The template is the smallest full server on the standard: lifecycle, telemetry, one Effect service on the resilient `HttpClient`, a database layer, `/health`, the lint and the tests for the route, the service and the process. CI generates one from the packed packages on every change and runs its checks, so the command always yields a server that passes. Its `make deploy` and `make verify` are stubs: how it ships is its own repo's.
+
 ## Releases
 
 Each package has its own version line and its own [GitHub releases](https://github.com/jkrumm/basalt-server/releases), tagged `<package>@<version>`, with notes written alongside each change. Packages are published from CI only, with [provenance](https://docs.npmjs.com/generating-provenance-statements). How a release is cut: [docs/release.md](docs/release.md).

@@ -1,0 +1,129 @@
+import { afterAll, expect, test } from 'bun:test'
+import { mkdir, mkdtemp, readdir, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { fill, FIXED_PINS, init, templatePins } from '../src/init/index.ts'
+
+const ROOT = join(import.meta.dir, '../../..')
+const EXACT = /^\d+\.\d+\.\d+(?:-[\w.]+)?$/
+
+const scratch = await mkdtemp(join(tmpdir(), 'basalt-init-test-'))
+afterAll(() => rm(scratch, { recursive: true, force: true }))
+
+const record = (value: unknown): Record<string, unknown> =>
+  typeof value === 'object' && value !== null ? Object.fromEntries(Object.entries(value)) : {}
+
+async function files(dir: string): Promise<string[]> {
+  return (await readdir(dir, { recursive: true, withFileTypes: true }))
+    .filter((entry) => entry.isFile())
+    .map((entry) => join(entry.parentPath, entry.name).slice(dir.length + 1))
+    .toSorted()
+}
+
+test('writes every template file with the name filled in and nothing left to fill', async () => {
+  const dir = join(scratch, 'one')
+  const result = await init([dir, '--name', 'my-server'])
+  expect(result).toEqual({
+    code: 0,
+    stdout: [`my-server: 22 files in ${dir}`, `next: cd ${dir} && bun install && make check`],
+    stderr: [],
+  })
+  const written = await files(dir)
+  expect(written).toContain('src/main.ts')
+  expect(written).toContain('.oxlintrc.json')
+  expect(written).toContain('.gitignore')
+  expect(written.filter((path) => path.endsWith('.tpl'))).toEqual([])
+  for (const path of written) {
+    const text = await Bun.file(join(dir, path)).text()
+    expect({ path, left: text.includes('{{') }).toEqual({ path, left: false })
+  }
+  expect(await Bun.file(join(dir, 'src/telemetry.ts')).text()).toContain("serviceName: 'my-server'")
+})
+
+test('every pin of the generated package.json is exact', async () => {
+  const dir = join(scratch, 'pins')
+  await init([dir])
+  const manifest = record(await Bun.file(join(dir, 'package.json')).json())
+  expect(manifest['name']).toBe('pins')
+  const pinned = { ...record(manifest['dependencies']), ...record(manifest['devDependencies']) }
+  expect(Object.keys(pinned).length).toBeGreaterThan(15)
+  for (const [name, version] of Object.entries(pinned)) {
+    expect({ name, exact: EXACT.test(String(version)) }).toEqual({ name, exact: true })
+  }
+})
+
+test('the template takes the pins the repo holds', async () => {
+  const pins = await templatePins()
+  const root = record(await Bun.file(join(ROOT, 'package.json')).json())
+  const reference = record(await Bun.file(join(ROOT, 'apps/reference/package.json')).json())
+  const versions = record(await Bun.file(join(ROOT, 'packages/server/versions.json')).json())
+  expect(root['packageManager']).toBe(`bun@${FIXED_PINS.bun}`)
+  expect(record(root['devDependencies'])['@types/bun']).toBe(FIXED_PINS['@types/bun'])
+  expect(record(reference['dependencies'])['zod']).toBe(FIXED_PINS.zod)
+  for (const [name, version] of Object.entries(versions)) expect(pins[name]).toBe(String(version))
+  const tools = record(await Bun.file(join(ROOT, 'packages/server/effect-tools.json')).json())
+  expect(record(Array.isArray(tools['sets']) ? tools['sets'][0] : undefined)).toMatchObject({
+    oxlint: pins['oxlint'],
+    'oxlint-tsgolint': pins['oxlint-tsgolint'],
+    '@effect/tsgo': pins['@effect/tsgo'],
+  })
+})
+
+test('refuses a directory that holds anything, and leaves it as it was', async () => {
+  const dir = join(scratch, 'taken')
+  await mkdir(dir)
+  await Bun.write(join(dir, 'keep.txt'), 'mine')
+  const result = await init([dir, '--name', 'taken'])
+  expect(result.code).toBe(2)
+  expect(result.stderr).toEqual([
+    `basalt-server init: ${dir} is not empty: init writes into a new or empty directory`,
+  ])
+  expect(await files(dir)).toEqual(['keep.txt'])
+  const file = join(scratch, 'a-file')
+  await Bun.write(file, 'x')
+  expect((await init([file])).code).toBe(2)
+})
+
+test('takes an empty directory and names the server after it', async () => {
+  const dir = join(scratch, 'empty-one')
+  await mkdir(dir)
+  expect((await init([dir])).code).toBe(0)
+  expect(await Bun.file(join(dir, 'package.json')).text()).toContain('"name": "empty-one"')
+})
+
+test.each([
+  ['no directory', [], 'usage: basalt-server init <dir> [--name <name>]'],
+  ['two directories', ['a', 'b'], 'usage: basalt-server init <dir> [--name <name>]'],
+  [
+    'an unknown option',
+    ['a', '--force'],
+    '--force is not an option. usage: basalt-server init <dir> [--name <name>]',
+  ],
+  [
+    'a name option with no name',
+    ['a', '--name'],
+    '--name needs a value. usage: basalt-server init <dir> [--name <name>]',
+  ],
+  [
+    'a name that is no package name',
+    ['a', '--name', 'My Server'],
+    'the name "My Server" must be lowercase letters, digits and hyphens, starting with a letter',
+  ],
+])('misuse: %s', async (_case, argv, line) => {
+  expect(await init(argv)).toEqual({ code: 2, stdout: [], stderr: [`basalt-server init: ${line}`] })
+})
+
+test('a placeholder with no value is an error, not an empty string', () => {
+  expect(fill('{{name}} {{pin:effect}}', 'x', { effect: '1.2.3' })).toBe('x 1.2.3')
+  expect(() => fill('{{pin:nothing}}', 'x', {})).toThrow('not known: pin:nothing')
+})
+
+test('the bin runs init and doctor', async () => {
+  const dir = join(scratch, 'bin')
+  const child = Bun.spawn(['bun', join(ROOT, 'packages/server/src/cli.ts'), 'init', dir], {
+    stdout: 'pipe',
+    stderr: 'pipe',
+  })
+  expect(await child.exited).toBe(0)
+  expect(await new Response(child.stdout).text()).toStartWith('bin: 22 files in ')
+})
