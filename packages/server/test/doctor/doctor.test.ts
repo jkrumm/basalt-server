@@ -737,8 +737,22 @@ describe('effect', () => {
     expect(found[2]).toContain('pin exactly "4.2.0"')
   })
 
-  test('a package of the language service keeps its own version', async () => {
-    expect(await findings(await effectServer())).toEqual([])
+  test('the language service packages keep their own versions', async () => {
+    const dir = await effectServer({
+      manifest: {
+        devDependencies: { ...trio, '@effect/language-service': '0.9.0' },
+      },
+    })
+    expect(await findings(dir)).toEqual([])
+  })
+
+  test('a server without effect may pin drizzle-orm and an @effect package as it likes', async () => {
+    const dir = await server({
+      manifest: {
+        dependencies: { 'basalt-server': '1.0.0', 'drizzle-orm': '0.44.0', '@effect/x': '1.0.0' },
+      },
+    })
+    expect(await findings(dir)).toEqual([])
   })
 
   test('a missing layout folder is a finding that names the key', async () => {

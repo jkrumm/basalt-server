@@ -198,6 +198,13 @@ type EffectChecks = {
   manifestLine: (section: string, name: string) => number
 }
 
+/** The packages versions.json pins for a server on Effect: `effect`, the `@effect/*` packages and the Drizzle driver. */
+const isEffectFamily = (name: string) =>
+  name === 'effect' || name === 'drizzle-orm' || name.startsWith('@effect/')
+
+/** Tools of the Effect language service: they keep their own versions, `effect-tools.json` names the lint ones. */
+const OWN_VERSIONS = new Set(['@effect/tsgo', '@effect/language-service'])
+
 const isExactVersion = (value: unknown): value is string =>
   typeof value === 'string' && EXACT.test(value)
 
@@ -231,9 +238,9 @@ async function effectChecks({
   manifestLine,
 }: EffectChecks): Promise<void> {
   const declared = (section: string) => record(manifest[section])
-  // `@effect/*` moves at one version, the language service's tools (`@effect/tsgo`) at their own.
+  // `@effect/*` moves at one version, the language service's tools at their own.
   const runtime = (name: string) =>
-    name === 'effect' || (name.startsWith('@effect/') && name !== '@effect/tsgo')
+    name === 'effect' || (name.startsWith('@effect/') && !OWN_VERSIONS.has(name))
   for (const section of [...PIN_SECTIONS, 'peerDependencies']) {
     for (const [name, have] of Object.entries(declared(section))) {
       const want = versions[name] ?? (name.startsWith('@effect/') ? versions['effect'] : undefined)
@@ -398,7 +405,12 @@ async function diagnose(dir: string, entry = ENTRY): Promise<Report> {
   }
 
   const versions = record(await Bun.file(new URL('../../versions.json', import.meta.url)).json())
+  const effectServer = ['dependencies', 'devDependencies', 'peerDependencies'].some(
+    (section) => 'effect' in declared(section),
+  )
   for (const [name, want] of Object.entries(versions)) {
+    // The Effect packages are pinned for a server on Effect only: another server may use drizzle-orm by itself.
+    if (!effectServer && isEffectFamily(name)) continue
     for (const section of PIN_SECTIONS) {
       const have = declared(section)[name]
       if (typeof have !== 'string' || have === want) continue
@@ -412,9 +424,6 @@ async function diagnose(dir: string, entry = ENTRY): Promise<Report> {
     }
   }
 
-  const effectServer = ['dependencies', 'devDependencies', 'peerDependencies'].some(
-    (section) => 'effect' in declared(section),
-  )
   if (effectServer) await effectChecks({ root, manifest, versions, add, manifestLine })
 
   const bootstrap = reachable(entryPath, files)

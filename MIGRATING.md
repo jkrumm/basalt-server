@@ -3,7 +3,7 @@
 One section per release a server has to act on, newest first. A server that runs without the packages starts at
 "Adopting 1.0".
 
-## Effect services: basalt-server 1.10.0
+## Effect services: the release after basalt-server 1.12.0
 
 A server whose service code is hand-written I/O (its own `fetch` with retries, a pool, a transaction helper, a `ManagedRuntime` it builds and disposes itself) moves in step 11 of "Adopting 1.0" below, one commit per part. A server that has no Effect needs nothing. Doctor's rules `effect-preset`, `effect-layout` and `effect-tools`, and its `pin` check of `effect` and `@effect/*`, run only on a server that declares `effect`.
 
