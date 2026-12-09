@@ -231,6 +231,10 @@ test('a kept instrument starts from zero in the next recording', async () => {
       ['kept.level', 7, { observed: 'second' }],
       ['kept.total', 9, {}],
     ])
+    // A gauge has what its callbacks observe now, as the export does: the set observed before is gone.
+    observed = 'third'
+    expect(await values(second)).toContainEqual(['kept.level', 7, { observed: 'third' }])
+    expect((await values(second)).filter(([name]) => name === 'kept.level')).toHaveLength(1)
   } finally {
     level.removeCallback(gauge)
     total.removeCallback(sum)
