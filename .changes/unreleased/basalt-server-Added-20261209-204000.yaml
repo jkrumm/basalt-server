@@ -1,0 +1,4 @@
+project: basalt-server
+kind: Added
+body: basalt-server/effect/db exports isDatabaseUnavailable, the rule createErrorProblem answers 503 by, from a module graph without Elysia, for a db layer that retries.
+time: 2026-12-09T21:40:00+01:00

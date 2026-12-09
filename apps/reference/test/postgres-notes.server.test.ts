@@ -1,7 +1,10 @@
 /** The note store and the migrations on a real Postgres, in databases of this file. */
 import { startTestDatabase, type TestDatabase } from 'basalt-server/test'
 import { afterAll, beforeAll, expect, test } from 'bun:test'
+import { isDatabaseUnavailable, poolLayer } from 'basalt-server/effect/db'
+import * as Cause from 'effect/Cause'
 import * as Effect from 'effect/Effect'
+import * as Exit from 'effect/Exit'
 import * as Layer from 'effect/Layer'
 import * as ManagedRuntime from 'effect/ManagedRuntime'
 import * as SqlClient from 'effect/sql/SqlClient'
@@ -154,3 +157,30 @@ test('a database migrated by drizzle 0.45 is upgraded in place', async () => {
     await old.stop()
   }
 }, 60_000)
+
+/** What a query through a pool of its own fails with. */
+async function failureOf(url: string, text: string, startupParameters?: Record<string, string>) {
+  const exit = await Effect.runPromiseExit(
+    SqlClient.SqlClient.use((sql) => sql.unsafe(text)).pipe(
+      Effect.provide(
+        poolLayer({
+          url,
+          max: 1,
+          applicationName: 'reference-test',
+          ...(startupParameters ? { startupParameters } : {}),
+        }),
+      ),
+    ),
+  )
+  if (Exit.isSuccess(exit)) throw new Error(`${text}: expected a failure`)
+  return Cause.squash(exit.cause)
+}
+
+test('a statement past its timeout and a host that does not resolve are outages, a statement that is wrong is not', async () => {
+  const slow = await failureOf(database.url, 'SELECT pg_sleep(5)', { statement_timeout: '50' })
+  expect(isDatabaseUnavailable(slow)).toBe(true)
+  const unresolved = await failureOf('postgres://app@database.invalid:5432/app', 'SELECT 1')
+  expect(isDatabaseUnavailable(unresolved)).toBe(true)
+  const wrong = await failureOf(database.url, 'SELECT * FROM no_such_table')
+  expect(isDatabaseUnavailable(wrong)).toBe(false)
+}, 30_000)

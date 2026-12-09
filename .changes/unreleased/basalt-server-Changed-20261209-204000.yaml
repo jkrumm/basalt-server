@@ -1,0 +1,4 @@
+project: basalt-server
+kind: Changed
+body: A statement cancelled by statement_timeout (57014, StatementTimeoutError) and a database host name that does not resolve (ENOTFOUND, EAI_AGAIN) count as an outage, so createErrorProblem answers 503 database_unavailable and reports nothing where it answered a reported 500.
+time: 2026-12-09T21:40:01+01:00
