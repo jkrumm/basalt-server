@@ -17,6 +17,18 @@ test('defaults to loopback, dev and an unknown version', () => {
   })
 })
 
+test('a URL without a host, port or user takes them from PGHOST, PGPORT and PGUSER, as libpq does', () => {
+  const socket = { ...required, DATABASE_URL: 'postgres:///app', PGHOST: '/tmp', PGUSER: 'app' }
+  expect(parseEnv(socket).databaseUrl).toBe('postgres:///app?host=%2Ftmp&user=app')
+  expect(
+    parseEnv({ ...required, PGHOST: '/tmp', PGPORT: '6543', PGUSER: 'other' }).databaseUrl,
+  ).toBe(required.DATABASE_URL)
+  expect(parseEnv({ ...socket, DATABASE_URL: 'postgres:///app?host=/run' }).databaseUrl).toBe(
+    'postgres:///app?host=%2Frun&user=app',
+  )
+  expect(() => parseEnv({ ...socket, PGPORT: 'x' })).toThrow(/^PGPORT: /)
+})
+
 test('retention is off unless a whole number of days is set', () => {
   expect(parseEnv(required).noteRetentionDays).toBeUndefined()
   expect(parseEnv({ ...required, NOTE_RETENTION_DAYS: '30' }).noteRetentionDays).toBe(30)

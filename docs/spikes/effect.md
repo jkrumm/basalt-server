@@ -54,6 +54,12 @@ The root lints with oxlint 1.96.0, which `@effect/tsgo` supports from 0.74.3. Th
 
 ## Findings
 
+- **`@effect/sql-pg` reads none of libpq's `PG*` variables.** postgres.js and pg take the host and user a URL leaves out
+  from `PGHOST` and `PGUSER`. The deployed app logs in as a peer over a Unix socket with `postgres:///basalt_reference`
+  and both variables set. Its first deploy went to `localhost` over TCP and failed at `migrate` with
+  `PgConnection: No password configured`, then rolled back. `parseEnv` now folds the variables into the URL as `host`,
+  `port` and `user` parameters, the URL's own values winning (`test/env.test.ts`, and `test/db.test.ts` against a
+  Unix listener). The test cluster listens on TCP only, so no other test reached this path.
 - **Drizzle's Effect driver** is `drizzle-orm/effect-postgres` (`makeWithDefaults()` on `@effect/sql-pg`'s `PgClient`),
   its migrator `drizzle-orm/effect-postgres/migrator`. `sql.withTransaction` makes a transaction ambient: Drizzle's
   queries join it, and so does pg-boss's insert, whose `db.executeSql` runs `sql.unsafe` on the caller's captured context.
@@ -92,4 +98,5 @@ The root lints with oxlint 1.96.0, which `@effect/tsgo` supports from 0.74.3. Th
 | `Transactions` and its fake, whose writes apply on commit | `apps/reference/src/services/db.ts`, `fakes.ts` | `packages/server/src/effect/`, `packages/server/src/test-kit/` |
 | the Effect lint: `oxlint.effect.json`, the `try` rule, the `src/core` import ban | `apps/reference/oxlint.effect.json`, `.oxlintrc.json`, `lint/no-try.mjs` | `packages/server/oxlint.effect.json`, `packages/server/src/lint/no-try.mjs` |
 | the `@effect/tsgo` trio, once 0.74.3 matches the root's oxlint | `apps/reference/package.json` | `packages/basalt-config/package.json` `toolPins` |
+| the `PG*` defaults a database URL leaves out, folded in before `@effect/sql-pg` reads it | `apps/reference/src/core/env.ts` | `packages/server/src/effect/`, beside the pool |
 | `mapJsonSchema` passed through, for a schema without `~standard.jsonSchema` | not needed here | `packages/server/src/elysia/contract.ts` `openApiDocument` |

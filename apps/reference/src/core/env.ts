@@ -9,6 +9,7 @@ export type Env = {
   readonly appEnv: 'prod' | 'dev'
   /** `GIT_SHA`, what `/health` reports as the version */
   readonly version: string
+  /** `DATABASE_URL` with what it leaves out taken from `PGHOST`, `PGPORT` and `PGUSER`, as libpq does */
   readonly databaseUrl: string
   /** The machine's label in telemetry; empty leaves it unset */
   readonly hostLabel: string
@@ -61,7 +62,30 @@ const variables = z.object({
   EMAIL_GATEWAY_URL: z.url({ protocol: /^https?$/ }).optional(),
   EMAIL_GATEWAY_TOKEN: z.string().regex(/^\S+$/, 'must not contain whitespace').optional(),
   NOTE_RETENTION_DAYS: z.coerce.number().int().min(1).max(36_500).optional(),
+  PGHOST: z.string().optional(),
+  PGPORT: z.coerce.number().int().min(1).max(65_535).optional(),
+  PGUSER: z.string().optional(),
 })
+
+/**
+ * libpq fills the host, port and user a URL leaves out from `PGHOST`, `PGPORT` and `PGUSER`; `@effect/sql-pg` reads
+ * none of them. So the URL carries them as parameters: `postgres:///app` with `PGHOST=/tmp` logs in over the socket in
+ * `/tmp`, as it did with postgres.js. A value the URL names wins.
+ */
+function withLibpqDefaults(
+  url: string,
+  defaults: { readonly host?: string; readonly port?: number; readonly user?: string },
+): string {
+  const parsed = new URL(url)
+  const fill = (name: string, value: string | number | undefined, named: boolean) => {
+    if (value === undefined || named || parsed.searchParams.has(name)) return
+    parsed.searchParams.set(name, String(value))
+  }
+  fill('host', defaults.host, parsed.hostname !== '')
+  fill('port', defaults.port, parsed.port !== '')
+  fill('user', defaults.user, parsed.username !== '')
+  return parsed.toString()
+}
 
 const schema = variables.refine(
   (env) => env.EMAIL_GATEWAY_URL === undefined || env.EMAIL_GATEWAY_TOKEN !== undefined,
@@ -89,7 +113,11 @@ export function parseEnv(source: Readonly<Record<string, string | undefined>>): 
     host: env.HOST,
     appEnv: env.APP_ENV,
     version: env.GIT_SHA,
-    databaseUrl: env.DATABASE_URL,
+    databaseUrl: withLibpqDefaults(env.DATABASE_URL, {
+      ...(env.PGHOST === undefined ? {} : { host: env.PGHOST }),
+      ...(env.PGPORT === undefined ? {} : { port: env.PGPORT }),
+      ...(env.PGUSER === undefined ? {} : { user: env.PGUSER }),
+    }),
     hostLabel: env.HOST_LABEL,
     otlpEndpoint: env.OTEL_EXPORTER_OTLP_ENDPOINT,
     otlpHeaders: env.OTEL_EXPORTER_OTLP_HEADERS,
