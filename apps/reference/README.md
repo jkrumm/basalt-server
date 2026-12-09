@@ -19,6 +19,7 @@ bun src/index.ts
 | `APP_ENV` | `dev` | `prod` or `dev` |
 | `GIT_SHA` | `unknown` | the version `/health` and telemetry report; with `APP_ENV=prod` and an OTLP endpoint it must be a commit sha |
 | `DATABASE_URL` | required | the role needs `CREATE` on the database: the migrator creates schema `reference` |
+| `PGHOST`, `PGPORT`, `PGUSER` | unset | the host, port and user `DATABASE_URL` leaves out, as libpq reads them; a host that starts with `/` is a socket directory |
 | `API_TOKENS` | required | `name:token` pairs separated by commas, each token 32 characters or more, without whitespace |
 | `DATABASE_POOL_MAX` | `2` | sessions of the app's pool |
 | `JOBS_POOL_MAX` | `2` | sessions of the job queue's pool |
