@@ -59,7 +59,9 @@ The root lints with oxlint 1.96.0, which `@effect/tsgo` supports from 0.74.3. Th
   and both variables set. Its first deploy went to `localhost` over TCP and failed at `migrate` with
   `PgConnection: No password configured`, then rolled back. `parseEnv` now folds the variables into the URL as `host`,
   `port` and `user` parameters, the URL's own values winning (`test/env.test.ts`, and `test/db.test.ts` against a
-  Unix listener). The test cluster listens on TCP only, so no other test reached this path.
+  Unix listener). The test cluster listens on TCP only, so no other test reached this path. The redeploy of `232d3fd`
+  logged in over the socket, named the two rows of the journal 0.45 wrote (ids 1 and 2, nothing applied twice) and
+  passed `make verify`.
 - **Drizzle's Effect driver** is `drizzle-orm/effect-postgres` (`makeWithDefaults()` on `@effect/sql-pg`'s `PgClient`),
   its migrator `drizzle-orm/effect-postgres/migrator`. `sql.withTransaction` makes a transaction ambient: Drizzle's
   queries join it, and so does pg-boss's insert, whose `db.executeSql` runs `sql.unsafe` on the caller's captured context.
