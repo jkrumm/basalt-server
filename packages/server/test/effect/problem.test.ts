@@ -1,7 +1,13 @@
 import { expect, test } from 'bun:test'
 import * as Cause from 'effect/Cause'
 import * as Data from 'effect/Data'
-import { ConnectionError, ConstraintError, SqlError, UnknownError } from 'effect/sql/SqlError'
+import {
+  ConnectionError,
+  ConstraintError,
+  SqlError,
+  StatementTimeoutError,
+  UnknownError,
+} from 'effect/sql/SqlError'
 import { createErrorProblem } from '../../src/effect/index.ts'
 
 class Gone extends Data.TaggedError('Gone')<{}> {}
@@ -10,8 +16,9 @@ const problem = createErrorProblem<Gone>({
   Gone: { status: 410, type: 'gone', title: 'Gone', detail: 'It is gone.' },
 })
 
-const sqlError = (reason: ConnectionError | ConstraintError | UnknownError) =>
-  new SqlError({ reason })
+const sqlError = (
+  reason: ConnectionError | ConstraintError | StatementTimeoutError | UnknownError,
+) => new SqlError({ reason })
 
 test('a refused or lost connection answers 503 database_unavailable and reports nothing', async () => {
   const reported: unknown[] = []
@@ -26,7 +33,8 @@ test('a refused or lost connection answers 503 database_unavailable and reports 
       cause: Object.assign(new Error('terminating connection'), { code: '57P01' }),
     }),
   )
-  for (const error of [refused, wrapped, inCause, inDefect, shutdown]) {
+  const slow = sqlError(new StatementTimeoutError({ cause: new Error('statement timeout') }))
+  for (const error of [refused, wrapped, inCause, inDefect, shutdown, slow]) {
     const response = problem(error, (each) => reported.push(each))
     expect(response.status).toBe(503)
     expect(response.headers.get('retry-after')).toBe('1')

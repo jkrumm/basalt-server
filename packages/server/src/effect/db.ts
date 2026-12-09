@@ -12,6 +12,8 @@ import * as Redacted from 'effect/Redacted'
 import * as SqlClient from 'effect/sql/SqlClient'
 import { Transactions } from './transactions.ts'
 
+export { isDatabaseUnavailable } from './outage.ts'
+
 const makeDatabase = PgDrizzle.makeWithDefaults()
 
 export type Database = Effect.Success<typeof makeDatabase>

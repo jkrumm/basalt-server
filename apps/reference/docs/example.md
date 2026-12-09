@@ -46,6 +46,7 @@ bar the two in `test/stream.test.ts` that measure Bun's own idle timer.
 | `databaseLayer` | `src/services/db.ts` | `test/db.test.ts` |
 | `migrateOnStart` | `src/services/db.ts` | `test/migrations.test.ts` |
 | `poolLayer` | `src/services/probe.ts` | `test/faults.server.test.ts` |
+| `isDatabaseUnavailable` | `test/postgres-notes.server.test.ts` | `test/postgres-notes.server.test.ts` |
 | `withLibpqDefaults` | `src/core/env.ts` | `test/env.test.ts` |
 
 ### `basalt-server/elysia`
