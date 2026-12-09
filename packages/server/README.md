@@ -26,6 +26,8 @@ itself, and
 | `basalt-server/oxlint-effect.json` | the Effect lint preset: the layout bans, no `try`, the global I/O bans in `src/services` |
 | `basalt-server/versions.json` | the one Elysia and `@elysia/openapi` release the package was tested with |
 
+A new server starts from `bunx basalt-server init <dir> --name <name>`, which copies the smallest full server on the standard into an empty directory: then `bun install` and `make check`.
+
 The bin `basalt-server doctor [dir]` is the read-only check a server runs in its own `make check`: it names a local copy of
 what the package ships, a pin that differs from `versions.json` and a missing telemetry or lifecycle bootstrap, as
 `file:line` findings. Exit 0 is clean, 1 findings, 2 misuse.
