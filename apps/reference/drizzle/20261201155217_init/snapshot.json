@@ -1,0 +1,117 @@
+{
+  "type": "base",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "20ddf22f-6e55-4784-9363-c47580ae2ba3",
+  "prevIds": ["00000000-0000-0000-0000-000000000000"],
+  "footprints": [
+    {
+      "statementType": "create_schema",
+      "statementTarget": ["schema", "reference"],
+      "writes": ["s|sch|reference", "n|sch|reference", "e|sch|reference"]
+    },
+    {
+      "statementType": "create_table",
+      "statementTarget": ["table", "reference", "notes"],
+      "writes": [
+        "s|tbl|reference.notes",
+        "n|tbl|reference.notes",
+        "e|tbl|reference.notes",
+        "n|rel|reference.notes",
+        "n|type|reference.notes",
+        "n|rel|reference.notes_pkey"
+      ],
+      "reads": ["n|sch|reference"]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": ["index", "reference", "notes", "notes_created_at_idx"],
+      "writes": [
+        "s|idx|reference.notes_created_at_idx",
+        "n|idx|reference.notes_created_at_idx",
+        "e|idx|reference.notes_created_at_idx",
+        "n|rel|reference.notes_created_at_idx"
+      ],
+      "reads": ["n|tbl|reference.notes", "n|sch|reference", "n|col|reference.notes.created_at"]
+    }
+  ],
+  "ddl": [
+    {
+      "name": "reference",
+      "entityType": "schemas"
+    },
+    {
+      "schema": "reference",
+      "name": "notes",
+      "isRlsEnabled": false,
+      "entityType": "tables"
+    },
+    {
+      "schema": "reference",
+      "table": "notes",
+      "name": "id",
+      "type": "uuid",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "reference",
+      "table": "notes",
+      "name": "body",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "reference",
+      "table": "notes",
+      "name": "created_at",
+      "type": "timestamp(3) with time zone",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "reference",
+      "table": "notes",
+      "name": "notes_created_at_idx",
+      "nameExplicit": true,
+      "columns": [
+        {
+          "value": "created_at",
+          "isExpression": false,
+          "asc": true,
+          "nullsFirst": false,
+          "opclass": null
+        }
+      ],
+      "isUnique": false,
+      "where": null,
+      "with": "",
+      "method": "btree",
+      "entityType": "indexes"
+    },
+    {
+      "schema": "reference",
+      "table": "notes",
+      "name": "notes_pkey",
+      "columns": ["id"],
+      "nameExplicit": false,
+      "entityType": "pks"
+    }
+  ]
+}

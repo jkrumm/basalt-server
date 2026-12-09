@@ -1,19 +1,21 @@
-/** The notes resource and its event stream. Route schemas are Elysia's `t`. */
-import { sseResponse, sseSchema } from 'basalt-server/elysia'
+/**
+ * The notes resource and its event stream. `POST /notes` takes an Effect Schema, derived from the table, through
+ * Standard Schema; the other routes keep Elysia's `t`. A route runs a program of the services and answers its value.
+ */
+import { sseResponse, sseSchema, type Feed } from 'basalt-server/elysia'
+import * as Effect from 'effect/Effect'
+import * as Layer from 'effect/Layer'
+import * as Schema from 'effect/Schema'
 import { Elysia, t } from 'elysia'
-import { createNote, getNote, listNotes, NOTE_BODY_MAX, type NotePorts } from '../app/notes.ts'
-import type { Note } from '../ports/notes.ts'
-import { guardedProblems, Problem, problem } from './problem.ts'
+import type { Note } from '../core/notes.ts'
+import type { AppServices } from '../services/layer.ts'
+import { createNote, getNote, listNotes, NoteEvents } from '../services/notes.ts'
+import { NewNote } from '../services/schema.ts'
+import { guardedProblems, Problem } from './problem.ts'
+import type { Run } from './run.ts'
 
-const newNote = t.Object({
-  body: t.String({
-    minLength: 1,
-    maxLength: NOTE_BODY_MAX,
-    // `maxLength` counts graphemes here, the pattern code points, which bounds what is stored. Postgres
-    // text holds no NUL: refused here, not as a failed insert.
-    pattern: `^[^\\x00]{1,${NOTE_BODY_MAX}}$`,
-  }),
-})
+/** Validation and its JSON Schema: Elysia reads `~standard.validate`, the document `~standard.jsonSchema`. */
+const newNote = Schema.toStandardJSONSchemaV1(Schema.toStandardSchemaV1(NewNote))
 
 const noteParams = t.Object({ id: t.String({ format: 'uuid' }) })
 
@@ -43,7 +45,16 @@ const answer = (stored: Note) => ({
   createdAt: stored.createdAt.toISOString(),
 })
 
-export function noteRoutes<Tx>(ports: NotePorts<Tx>) {
+/** The services tell new notes to the open streams through the feed. */
+export const noteEvents = (feed: Feed<Note>) =>
+  Layer.succeed(
+    NoteEvents,
+    NoteEvents.of({ publish: (created) => Effect.sync(() => feed.publish(created)) }),
+  )
+
+export type NoteRoutesDeps = { readonly run: Run<AppServices>; readonly feed: Feed<Note> }
+
+export function noteRoutes({ run, feed }: NoteRoutesDeps) {
   // Full paths, not a prefix: a prefix would put `/notes/` in the document.
   return new Elysia()
     .post(
@@ -54,10 +65,11 @@ export function noteRoutes<Tx>(ports: NotePorts<Tx>) {
         body: newNote,
         response: { 201: note, 400: Problem, 422: Problem, ...guardedProblems },
       },
-      async ({ body, status }) => status(201, answer(await createNote(ports, body))),
+      async ({ body, status, request }) =>
+        status(201, answer(await run(createNote(body), request))),
     )
-    .get('/notes', { response: { 200: noteList, ...guardedProblems } }, async () => ({
-      notes: (await listNotes(ports)).map(answer),
+    .get('/notes', { response: { 200: noteList, ...guardedProblems } }, async ({ request }) => ({
+      notes: (await run(listNotes, request)).map(answer),
     }))
     .get(
       '/notes/events',
@@ -67,7 +79,7 @@ export function noteRoutes<Tx>(ports: NotePorts<Tx>) {
         server?.timeout(request, 0)
         return sseResponse(
           async function* (signal) {
-            const subscription = ports.feed.subscribe(signal)
+            const subscription = feed.subscribe(signal)
             try {
               // The first frame says the stream is subscribed.
               yield { event: 'ready', data: {} }
@@ -88,11 +100,6 @@ export function noteRoutes<Tx>(ports: NotePorts<Tx>) {
         params: noteParams,
         response: { 200: note, 404: Problem, 422: Problem, ...guardedProblems },
       },
-      async ({ params }) => {
-        const found = await getNote(ports, params.id)
-        return 'error' in found
-          ? problem(404, found.error, 'Not Found', 'No note has this id.')
-          : answer(found)
-      },
+      async ({ params, request }) => answer(await run(getNote(params.id), request)),
     )
 }

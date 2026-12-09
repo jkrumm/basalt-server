@@ -1,7 +1,7 @@
 /** The app's telemetry against a stub OTLP receiver. */
 import { expect, test } from 'bun:test'
 import { createOtlpSender } from 'basalt-server/telemetry'
-import { parseEnv } from '../src/env.ts'
+import { parseEnv } from '../src/core/env.ts'
 import { startAppTelemetry } from '../src/telemetry.ts'
 
 test('replays an already encoded batch and reports collector failures', async () => {

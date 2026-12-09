@@ -52,15 +52,15 @@ It is a dev-host command: no part of `make check` or CI, and a gate that needs a
 - `apps/reference/README.md` is the map of the server's layout, its sources and its test shapes. A test that starts
   a database or a process of the server is named `*.server.test.ts`; the database comes from `basalt-server/test`, which
   needs the PostgreSQL 16+ server binaries and starts its own cluster (`packages/server/AGENTS.md`, "Test kit").
-- A reference app route takes Elysia `t` schemas, one response schema per status it answers, and answers errors as
+- A reference app route takes Elysia `t` or Effect schemas, one response schema per status it answers, and answers errors as
   problem documents (`http/problem.ts`); a changed route goes into the same commit as `make spec`.
   `packages/server/versions.json` names the one Elysia release (and `@elysia/*` release) the peers, the dev pins and the
   reference app take; a test holds them equal, so a candidate moves in one commit. Eden is imported
-  in tests only, croner only in `jobs/`.
-- In the reference app Elysia and its plugins are imported only in `app.ts` and `http/` (and their tests), only `index.ts` reads `process.env`, and a
-  dependency is a port with its fake in `ports/fakes.ts`: no mocking calls. pg-boss is imported only in
-  `adapters/pgboss-jobs.ts`; a change to the `Jobs` port goes into `test/support/jobs-contract.ts`, which the fake
-  and the adapter both run. Tests never reach a real mail gateway.
+  in tests only.
+- In the reference app `src/http` is Elysia, `src/services` Effect, `src/core` neither (`.oxlintrc.json`, `test/lint.test.ts`);
+  only `index.ts` reads `process.env`. A dependency is a service with its fake in `services/fakes.ts`: no mocking calls.
+  pg-boss is imported only in `services/jobs.ts`; a change to `Jobs` goes into `test/support/jobs-contract.ts`, which
+  the fake and pg-boss both run. Tests never reach a real mail gateway.
 - A new subpath goes into `exports` and must be covered by `files`; the pack test fails otherwise, and refuses a `*` pattern.
 - The compiler flags live in `packages/basalt-config/tsconfig.base.json`; the root `tsconfig.base.json` extends it with this repo's
   `lib` and `types`, and the root `tsconfig.json` extends that: a new source folder goes into its `include`.

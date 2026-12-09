@@ -1,22 +1,35 @@
 /**
- * The one error body: an RFC 9457 problem document, `{type, title, status, detail}`. A handler returns
- * `problem()`, so the route's response schema and Eden see it; `errorProblem` maps what was thrown.
+ * The one error body: an RFC 9457 problem document, `{type, title, status, detail}`. `errorProblem` is the app's
+ * `onError`: it answers a tagged error of the services, a validation, an unknown route and a defect, in one place.
  */
-import { Problem, problemResponse } from 'basalt-server/elysia'
-import { problem as elysiaProblem, ValidationError } from 'elysia'
+import { Problem, problemResponse, type ProblemDocument } from 'basalt-server/elysia'
+import * as Predicate from 'effect/Predicate'
+import { ValidationError } from 'elysia'
+import type { NoteNotFound } from '../services/notes.ts'
+import { ClientGone } from './run.ts'
 
 export { Problem }
 
 /** What every route behind the guard can answer besides its own statuses. */
 export const guardedProblems = { 401: Problem, 500: Problem } as const
 
-export function problem<const Status extends number>(
-  status: Status,
-  type: string,
-  title: string,
-  detail: string,
-) {
-  return elysiaProblem(status, { type, title, detail })
+/** The services' tagged errors. A tag with no document does not compile. */
+type AppError = NoteNotFound
+
+const TAGGED = {
+  NoteNotFound: {
+    status: 404,
+    type: 'note_not_found',
+    title: 'Not Found',
+    detail: 'No note has this id.',
+  },
+} as const satisfies { readonly [Tag in AppError['_tag']]: ProblemDocument }
+
+const TAGS = Object.keys(TAGGED) as (keyof typeof TAGGED)[]
+
+function taggedDocument(error: unknown): ProblemDocument | undefined {
+  const tag = TAGS.find((each) => Predicate.isTagged(error, each))
+  return tag === undefined ? undefined : TAGGED[tag]
 }
 
 function statusOf(error: unknown): number {
@@ -38,6 +51,10 @@ function clientError(error: unknown, status: number) {
 
 /** The answer to a thrown error. Nothing of the error reaches the body of a server error. */
 export function errorProblem(error: unknown, report: (error: unknown) => void): Response {
+  // Nobody reads it: the connection is gone.
+  if (error instanceof ClientGone) return new Response(null, { status: 499 })
+  const tagged = taggedDocument(error)
+  if (tagged) return problemResponse(tagged)
   const status = statusOf(error)
   if (status >= 500) {
     report(error)

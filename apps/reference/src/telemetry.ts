@@ -1,6 +1,6 @@
 /** What this app says about itself to the telemetry bootstrap. */
 import { startTelemetry, type Telemetry } from 'basalt-server/telemetry'
-import type { Env } from './env.ts'
+import type { Env } from './core/env.ts'
 
 export function startAppTelemetry(env: Env, metricIntervalMs?: number): Telemetry {
   return startTelemetry({

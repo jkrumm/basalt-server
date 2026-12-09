@@ -2,17 +2,15 @@
  * The event stream through a real listener. A server with such a route moves to a new Elysia candidate
  * only when this file passes on it.
  */
-import { parseTokens } from 'basalt-server/elysia'
-import { createHealth } from 'basalt-server/lifecycle'
 import { until } from 'basalt-server/test'
 import { afterEach, expect, test } from 'bun:test'
+import * as Effect from 'effect/Effect'
 import { sse } from 'elysia'
-import { createApp } from '../src/app.ts'
-import { createNote } from '../src/app/notes.ts'
-import { fakeNotePorts } from './support/ports.ts'
+import { createNote } from '../src/services/notes.ts'
+import { OutboxStore } from '../src/services/outbox.ts'
+import { fakeApp, TOKEN as token } from './support/app.ts'
 import { frames } from './support/sse.ts'
 
-const token = 'a'.repeat(32)
 const headers = { authorization: `Bearer ${token}` }
 const stops: (() => unknown)[] = []
 
@@ -20,14 +18,8 @@ afterEach(async () => {
   for (const stop of stops.splice(0)) await stop()
 })
 
-function setup() {
-  const notes = fakeNotePorts()
-  const app = createApp({
-    health: createHealth('abc'),
-    tokens: parseTokens(`ci:${token}`),
-    notes,
-    report: () => {},
-  })
+async function setup() {
+  const { app, services } = await fakeApp()
   const listen = (idleTimeout?: number) => {
     const server = app.listen({
       port: 0,
@@ -38,7 +30,8 @@ function setup() {
     stops.push(() => app.stop(true))
     return server.url.origin
   }
-  return { app, notes, listen }
+  const create = (body: string) => services.run(createNote({ body }))
+  return { app, services, feed: services.feed, listen, create }
 }
 
 async function open(base: string, signal?: AbortSignal) {
@@ -47,7 +40,7 @@ async function open(base: string, signal?: AbortSignal) {
 }
 
 test('answers ready, then one frame per new note, in order', async () => {
-  const { notes, listen } = setup()
+  const { create, listen } = await setup()
   const { response, stream } = await open(listen())
   expect([response.status, response.headers.get('content-type')]).toEqual([
     200,
@@ -55,7 +48,7 @@ test('answers ready, then one frame per new note, in order', async () => {
   ])
   expect(await stream.next()).toEqual({ event: 'ready', data: {} })
   const created = []
-  for (const body of ['first', 'second', 'third']) created.push(await createNote(notes, { body }))
+  for (const body of ['first', 'second', 'third']) created.push(await create(body))
   for (const note of created) {
     expect(await stream.next()).toEqual({
       event: 'note',
@@ -65,21 +58,22 @@ test('answers ready, then one frame per new note, in order', async () => {
 })
 
 test('a note that did not commit is not announced', async () => {
-  const { notes, listen } = setup()
+  const { services, create, listen } = await setup()
   const { stream } = await open(listen())
   await stream.next()
-  const failing = {
-    ...notes,
-    outbox: { ...notes.outbox, insert: () => Promise.reject(new Error('forced')) },
-  }
-  expect(createNote(failing, { body: 'lost' })).rejects.toThrow('forced')
-  await createNote(notes, { body: 'kept' })
+  const failing = Effect.gen(function* () {
+    const rows = yield* OutboxStore
+    return OutboxStore.of({ ...rows, insert: () => Effect.die(new Error('forced')) })
+  })
+  const lost = Effect.provideServiceEffect(createNote({ body: 'lost' }), OutboxStore, failing)
+  await expect(services.run(lost)).rejects.toThrow('forced')
+  await create('kept')
   expect(await stream.next()).toMatchObject({ data: { body: 'kept' } })
 })
 
 // Elysia 2.0.0-rc.6 changes when derived values are disposed: this is the pin.
 test('a derived value is still usable after the first yield, and released after the last', async () => {
-  const { app, listen } = setup()
+  const { app, listen } = await setup()
   const gate = Promise.withResolvers<void>()
   let released = false
   app
@@ -108,41 +102,41 @@ test('a derived value is still usable after the first yield, and released after 
 })
 
 test('a client that aborts leaves no subscription behind', async () => {
-  const { notes, listen } = setup()
+  const { feed, listen } = await setup()
   const base = listen()
   const clients = Array.from({ length: 3 }, () => new AbortController())
   for (const client of clients) await (await open(base, client.signal)).stream.next()
-  expect(notes.feed.subscribers()).toBe(3)
+  expect(feed.subscribers()).toBe(3)
   for (const client of clients) client.abort()
-  await until(() => notes.feed.subscribers() === 0, 'the subscription to close')
+  await until(() => feed.subscribers() === 0, 'the subscription to close')
 })
 
 test('closing the feed ends open streams, and later ones at once', async () => {
-  const { notes, listen } = setup()
+  const { feed, listen } = await setup()
   const base = listen()
   const first = await open(base)
   await first.stream.next()
-  notes.feed.close()
+  feed.close()
   expect(await first.stream.next()).toBeUndefined()
   const late = await open(base)
   expect(await late.stream.next()).toMatchObject({ event: 'ready' })
   expect(await late.stream.next()).toBeUndefined()
-  await until(() => notes.feed.subscribers() === 0, 'the subscription to close')
+  await until(() => feed.subscribers() === 0, 'the subscription to close')
 })
 
 // Bun's timer is coarse, so this takes a few seconds; without the route's `server.timeout` the
 // connection is cut.
 test('a quiet stream outlives the idle timeout of the listener', async () => {
-  const { notes, listen } = setup()
+  const { create, listen } = await setup()
   const { stream } = await open(listen(1))
   await stream.next()
   await Bun.sleep(5000)
-  await createNote(notes, { body: 'late' })
+  await create('late')
   expect(await stream.next()).toMatchObject({ data: { body: 'late' } })
 }, 20_000)
 
 test('an extended listener timeout allows a 12-second handler to finish', async () => {
-  const { app, listen } = setup()
+  const { app, listen } = await setup()
   app.get('/slow', async () => {
     await Bun.sleep(12_000)
     return 'finished'

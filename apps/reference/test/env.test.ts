@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test'
-import { parseEnv } from '../src/env.ts'
+import { parseEnv } from '../src/core/env.ts'
 
 const required = {
   DATABASE_URL: 'postgres://app@127.0.0.1:5432/app',

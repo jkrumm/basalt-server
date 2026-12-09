@@ -5,7 +5,7 @@ import { defineConfig } from 'drizzle-kit'
 // oxlint-disable-next-line import/no-default-export
 export default defineConfig({
   dialect: 'postgresql',
-  schema: './src/db/schema.ts',
+  schema: './src/services/schema.ts',
   out: './drizzle',
   schemaFilter: ['reference'],
   migrations: { schema: 'reference', table: '__drizzle_migrations' },

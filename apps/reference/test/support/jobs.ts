@@ -1,19 +1,23 @@
-/** The job adapter on a test cluster, with every wait at its shortest. */
+/** The job queue on a test cluster, with every wait at its shortest, and the migrations it needs. */
+import * as Effect from 'effect/Effect'
+import * as Layer from 'effect/Layer'
 import { fileURLToPath } from 'node:url'
-import { startPgBossJobs, type JobsTiming } from '../../src/adapters/pgboss-jobs.ts'
-import { migrateOnStart } from '../../src/db/client.ts'
+import { databaseLayer, migrateOnStart } from '../../src/services/db.ts'
+import { pgBossJobs, type JobsTiming } from '../../src/services/jobs.ts'
 
 const TEST_TIMING: JobsTiming = {
   pollSeconds: 0.5,
   heartbeatSeconds: 10,
   superviseSeconds: 5,
   retryDelaySeconds: 0,
-  cronSeconds: 1,
 }
 
-export const migrate = (url: string) =>
-  migrateOnStart(url, fileURLToPath(new URL('../../drizzle', import.meta.url)))
+export const MIGRATIONS = fileURLToPath(new URL('../../drizzle', import.meta.url))
 
-export function testJobs(url: string, report: (error: unknown) => void = () => {}) {
-  return startPgBossJobs({ url, schema: 'reference', poolMax: 2, report, timing: TEST_TIMING })
-}
+export const migrate = (url: string) => Effect.runPromise(migrateOnStart(url, MIGRATIONS))
+
+/** The job queue beside a pool of two: the transactions its enqueue takes part in. */
+export const testJobsLayer = (url: string) =>
+  pgBossJobs({ url, schema: 'reference', poolMax: 2, timing: TEST_TIMING }).pipe(
+    Layer.provideMerge(databaseLayer({ url, max: 2 })),
+  )
