@@ -1,7 +1,8 @@
 # Reference server
 
-A small notes server on Elysia 2, Postgres and Drizzle, with an event stream and a nightly job: the first consumer of both packages. A part is
-written here first, by hand, before a package takes it. It is private and nothing publishes it.
+A small notes server on Elysia 2, Effect 4, Postgres and Drizzle, with an event stream and a nightly job: the first consumer
+of both packages. A part is written here first, by hand, before a package takes it. It is private and nothing publishes it.
+Elysia is the edge, Effect the service layer; `docs/spikes/effect.md` at the repository root says what that measured.
 
 ## Run it
 
@@ -41,10 +42,15 @@ Set `NODE_ENV=production` beside `APP_ENV=prod`: Elysia reads it to keep interna
 
 ## Contract
 
-- A route declares Elysia `t` schemas for what it takes and for every status it answers. Zod stays for the
-  environment and rows.
+- A route declares a schema for what it takes and for every status it answers: Elysia `t`, or an Effect Schema through
+  Standard Schema (`POST /notes` takes `NewNote`, derived from the table by `drizzle-orm/effect-schema`). Elysia
+  validates both, and `@elysia/openapi` reads the Effect one's JSON Schema from `~standard.jsonSchema`. Zod stays for
+  the environment.
+- A route runs its use case on the one `ManagedRuntime` (`http/run.ts`). A client that leaves interrupts the
+  program, which answers 499 to nobody.
 - Every error is an RFC 9457 problem document, `application/problem+json` with `type`, `title`, `status` and
-  `detail`. None carries schema internals, input or an error message.
+  `detail`. None carries schema internals, input or an error message. A tagged error of the services gets its document
+  in `http/problem.ts`, the one place that maps them; a tag without one does not compile.
 - `openapi.json` in this folder is what `GET /openapi.json` answers. `make spec` rewrites it, and `make check`
   fails when it differs from the routes. Callers in other languages read this file; TypeScript in this repository
   uses Eden on the type `App`, imported in tests only.
@@ -65,10 +71,11 @@ is quiet for 10 s, and a first `ready` frame, because headers are sent with the 
 response schema of a stream describes the whole frame (one for the data alone strips it), and `sseSchema`
 of `basalt-server/elysia` types it as the stream so that Eden reads it as one.
 
-Boot is environment, telemetry, migration, composition, listen, schedules; a failed step prints one line and exits
-1. SIGTERM and SIGINT turn `/health` to 503, end the event streams, stop the listener, stop the scheduled job and
-the job worker, close the pool, flush telemetry and exit 0; after 20 s the process exits 1 and names the step that
-hung. All of that is `basalt-server/lifecycle`. The listener stays open while requests are in flight, at most 5 s,
+Boot is environment, telemetry, migration, runtime, listen; a failed step prints one line and exits 1. The runtime
+step builds the app layer: the pool, the job queue, the delivery worker and the retention schedule. SIGTERM and SIGINT
+turn `/health` to 503, end the event streams, stop the listener, dispose the runtime (the schedule stops, the job worker
+lets its running handler finish, the job queue and the pool close, in reverse of their build), flush telemetry and exit
+0; after 20 s the process exits 1 and names the step that hung. All of that is `basalt-server/lifecycle`. The listener stays open while requests are in flight, at most 5 s,
 so a probe reads the 503 instead of a refused connection.
 
 ## Outbox
@@ -80,43 +87,51 @@ the row `failed`. Delivery is at least once, always under the same key, so the r
 The one message today is email-gateway's `POST /fpp-daily-analytics` with fixed counters.
 
 The row owns that schedule. The job queue (pg-boss, tables in schema `reference`) only runs a job again when its
-handler threw (a minute later) or its process died (about 75 s later). A job nobody has worked is deleted after
+handler failed (a minute later) or its process died (about 75 s later). Inside one attempt the `HttpClient` retries a
+transient failure twice, unless `Retry-After` asks for more than 5 s, at most 10 requests a second; five failed attempts
+in a row open its circuit for a minute. A job nobody has worked is deleted after
 a year; its row stays pending. A queue keeps the settings it was created with.
 
 ## Schedules
 
-`src/jobs/` holds croner jobs, for work that may miss a run while the process is down; work that must survive a
-restart goes through the `Jobs` port. A job takes a time zone, is started after the listener and stopped in the
-drain. `protect` covers only the runs croner's own timer starts, not `trigger()`, so a job also keeps its own
-single run.
+`services/retention.ts` runs on `Schedule.cron` with a time zone, as a fiber of the runtime: it may miss a run while
+the process is down, so work that must survive a restart goes through `Jobs`. A run under way finishes before the
+runtime is released, and one fiber cannot overlap itself.
 
 ## Layout and where each part came from
 
 | Path | What | Taken from |
 |-|-|-|
-| `src/index.ts` | the only reader of `process.env`; boot steps and drain steps | free-planning-poker `apps/api/src/main.ts` |
-| `src/env.ts` | the environment, parsed with Zod | free-planning-poker `apps/api/src/env.ts` |
-| `src/telemetry.ts` | this app's call of `basalt-server/telemetry`; `compose.ts` takes `metrics` from it for the counter `outbox.attempts` | the package |
-| `src/compose.ts` | composition: adapters, and what to release | free-planning-poker `apps/api/src/app/compose.ts` |
-| `src/app.ts` | `createApp(deps)`: error answer, guard, routes, the type `App` | iris `server/src/app.ts` |
-| `src/http/` | one route factory per resource, its schemas beside it; the only other place Elysia is imported | iris `server/src/http/` |
-| `src/app.ts`, `src/env.ts` | the bearer guard, the request span and the token parser come from `basalt-server/elysia` | spike S1 |
-| `src/app/` | use cases over ports; no `status()` | iris |
+| `src/index.ts` | the only reader of `process.env`; boot and drain steps; the one `ManagedRuntime` | free-planning-poker `apps/api/src/main.ts` |
+| `src/core/` | plain TypeScript: the note and outbox types, the backoff ladder, the environment parsed with Zod; no Effect, no Elysia | free-planning-poker `apps/api/src/env.ts` |
+| `src/services/` | Effect only: one `Context.Service` per dependency with its layer, the use cases, the fakes in `fakes.ts`, the app layer in `layer.ts` | written here |
+| `src/services/db.ts` | the pool (`@effect/sql-pg`), Drizzle's Effect driver, ambient transactions, the migration lock | free-planning-poker `apps/api/src/db/client.ts` |
+| `src/services/jobs.ts` | pg-boss, whose insert joins the caller's transaction | iris `server/src/adapters/` |
+| `src/services/gateway.ts` | the gateway on `HttpClient`: rate limit, transient retries, circuit breaker | written here |
+| `src/services/delivery.ts` | the outbox's delivery job and a root span per attempt on the row's trace | the ladder from email-gateway `src/db/jobs.ts` |
+| `src/http/` | Elysia: `createApp` and the type `App`, one route factory per resource, the runner, the problem mapping | iris `server/src/http/` |
+| `src/http/` | the bearer guard, the request span and the token parser come from `basalt-server/elysia` | spike S1 |
 | `basalt-server/lifecycle` `drainListener` | the listener's drain step | software-factory `apps/server/src/shutdown.ts` |
-| `createFeed<Note>()` in `src/compose.ts` | new notes, told to the open streams | `basalt-server/elysia` (written here first) |
-| `src/jobs/` | croner jobs | written here |
-| `src/http/openapi.ts` | the document's route and what the contract check is told about this app | written here |
-| `src/ports/` | one interface per dependency, fakes in `fakes.ts` | iris `server/src/ports/` |
-| `src/adapters/` | the ports on Postgres, pg-boss and HTTP | iris `server/src/adapters/` |
-| `src/app/delivery.ts` | the outbox, its delivery job, the backoff ladder and a root span per attempt on the row's trace | the ladder from email-gateway `src/db/jobs.ts` |
-| `src/db/client.ts` | the Drizzle client and the migration lock | free-planning-poker `apps/api/src/db/client.ts` |
+| `createFeed<Note>()` in `src/index.ts` | new notes, told to the open streams | `basalt-server/elysia` (written here first) |
+| `src/telemetry.ts` | this app's call of `basalt-server/telemetry`; Effect's spans join its provider through `OtelTracer.layerGlobal` | the package |
+| `.oxlintrc.json`, `lint/no-try.mjs` | the backend preset, no Effect or Elysia in `src/core`, no `try` in `src/services` | written here |
+| `oxlint.effect.json`, `tsconfig.json` | the Effect lint and its allow-list of unstable modules | written here |
 | `test/migrations.test.ts` | the drift test | free-planning-poker `apps/api/src/db/migrations.test.ts` |
-| `basalt-server/test` | the test database, the smoke's server process, `freePort`, `until`, the manual clock, the recording `fetch`, the recorded telemetry | the package |
+| `basalt-server/test` | the test database, the smoke's server process, `freePort`, `until`, the recorded telemetry | the package |
 
-No classes, no container, and nothing happens at import except in `src/index.ts` (and the worker a test spawns).
+Classes appear only as Effect service tags and tagged errors. Nothing happens at import: a layer is built by
+`runtime.context()` in `src/index.ts` (and by the worker a test spawns), so Elysia's AOT dry run opens no connection.
 
-A port with behaviour of its own has one contract suite that the fake and the adapter both run:
+A service with behaviour of its own has one contract suite that the fake and the real one both run:
 `test/support/jobs-contract.ts`.
+
+## Lint
+
+`make check` lints this folder twice. The root lint applies `.oxlintrc.json`. `test/lint.test.ts` runs the Effect lint,
+`effect-tsgo oxlint --type-aware --deny-warnings -c oxlint.effect.json src`, and plants a file of banned constructs to
+show each rule fires. `@effect/tsgo` supports named oxlint versions only, so this folder pins its own oxlint and
+oxlint-tsgolint: a version its README lists, which may trail the root's. An unstable Effect module goes into the
+allow-list in `tsconfig.json` by name.
 
 ## Tests
 
@@ -126,14 +141,18 @@ A port with behaviour of its own has one contract suite that the fake and the ad
 
 | Shape | File | Runs on |
 |-|-|-|
-| Unit | `test/notes.test.ts` and its neighbours | plain functions, time through a port |
+| Unit | `test/notes.test.ts`, `delivery`, `retention` | the services on fakes, time on a `TestClock` |
 | Route | `test/app.test.ts`, `test/eden.test.ts` | `createApp` on fakes, through `handle` or Eden |
-| Stream | `test/stream.test.ts` | `createApp` on fakes behind a real listener |
+| Stream, request | `test/stream.test.ts`, `test/request.test.ts` | `createApp` on fakes behind a real listener: frames, spans, a client that leaves |
+| Gateway | `test/http-gateway.test.ts` | the `HttpClient` against a stub on a free port |
+| AOT | `test/aot.test.ts` | Elysia's AOT build of the app, counting connections to a fake Postgres |
+| Lint | `test/lint.test.ts` | the Effect lint on `src` and on planted files |
 | Store | `test/*.server.test.ts` | a database of the run's private cluster |
 | Process smoke | `test/smoke.server.test.ts` | the entry file as a process (`startServerProcess`), on a test database |
 
 ## Migrations
 
-Change `src/db/schema.ts`, then `bunx drizzle-kit generate` in this folder and commit `drizzle/`. The drift test
-fails a schema change without one. `0000` was edited to `CREATE SCHEMA IF NOT EXISTS`, because the migrator
-creates the schema for its journal first.
+Change `src/services/schema.ts`, then `bunx drizzle-kit generate` in this folder and commit `drizzle/`. The drift test
+fails a schema change without one. Drizzle 1.0 keeps one folder per migration; `drizzle-kit up` converted the two of
+0.45, and the 1.0 migrator names the rows of a journal 0.45 wrote on its first run. The first migration was edited to
+`CREATE SCHEMA IF NOT EXISTS`, because the migrator creates the schema for its journal first.

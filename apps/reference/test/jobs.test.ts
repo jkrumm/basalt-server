@@ -1,16 +1,16 @@
 /** The Jobs contract on the fake. */
-import { memoryJobs, memoryTransactions } from '../src/ports/fakes.ts'
-import { systemClock } from '../src/ports/clock.ts'
+import * as Layer from 'effect/Layer'
+import * as ManagedRuntime from 'effect/ManagedRuntime'
+import { memoryJobs, memoryTransactions } from '../src/services/fakes.ts'
 import { jobsContract } from './support/jobs-contract.ts'
 
 jobsContract(async () => {
-  const jobs = memoryJobs(systemClock)
+  const jobs = memoryJobs()
+  const runtime = ManagedRuntime.make(Layer.mergeAll(jobs.layer, memoryTransactions))
   return {
-    jobs,
-    transactions: memoryTransactions(),
+    runtime,
     async step() {
-      jobs.tick()
-      await jobs.run()
+      await runtime.runPromise(jobs.run)
       await Bun.sleep(10)
     },
   }

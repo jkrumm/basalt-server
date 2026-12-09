@@ -51,8 +51,6 @@ const drainingAnswer = (server: ServerProcess) =>
 test('boots, serves each route group and exits 0 on SIGTERM', async () => {
   const server = await start({ DATABASE_URL: database.url, NOTE_RETENTION_DAYS: '30' })
   const { base } = server
-  // The schedules step runs after the listener is up, so its line can follow the first answer.
-  await until(() => server.output().stdout.includes('\nretention: '), 'the schedule line')
   const boot = server.output().stdout
   expect(boot).toContain(`listening on ${base} `)
   expect(boot.split('\n').filter((line) => line.startsWith('delivery'))).toEqual([
@@ -95,6 +93,8 @@ test('boots, serves each route group and exits 0 on SIGTERM', async () => {
   const exit = await server.stop()
   expect(performance.now() - stopped).toBeLessThan(DRAIN_DEADLINE_MS)
   expect([exit.code, exit.stderr]).toEqual([0, ''])
+  // The runtime's release is a drain step of its own: the job workers, the schedule and the pool, in reverse.
+  expect(exit.stdout).toMatch(/\neffect runtime: disposed in \d+ ms\n/)
   expect(exit.stdout).toContain('drained in')
 }, 60_000)
 

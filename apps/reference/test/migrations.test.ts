@@ -7,7 +7,9 @@ import { cp, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { getTableConfig } from 'drizzle-orm/pg-core'
 import config from '../drizzle.config.ts'
+import { notes } from '../src/services/schema.ts'
 
 const APP = fileURLToPath(new URL('../', import.meta.url))
 const DRIZZLE_KIT = join(APP, 'node_modules/.bin/drizzle-kit')
@@ -18,11 +20,11 @@ test('schema.ts and the migrations have no drift', async () => {
   try {
     await cp(join(APP, 'drizzle'), join(dir, 'out'), { recursive: true })
     await writeFile(
-      join(dir, 'drizzle.config.json'),
-      // The app's own settings, pointed at the copy.
-      JSON.stringify({ ...config, schema: join(APP, 'src/db/schema.ts'), out: 'out' }),
+      join(dir, 'drizzle.config.ts'),
+      // The app's own settings, pointed at the copy. drizzle-kit 1.0 loads no JSON config.
+      `export default ${JSON.stringify({ ...config, schema: join(APP, 'src/services/schema.ts'), out: 'out' })}\n`,
     )
-    const child = Bun.spawn([DRIZZLE_KIT, 'generate', '--config', 'drizzle.config.json'], {
+    const child = Bun.spawn([DRIZZLE_KIT, 'generate', '--config', 'drizzle.config.ts'], {
       cwd: dir,
       stdout: 'pipe',
       stderr: 'pipe',
@@ -38,3 +40,11 @@ test('schema.ts and the migrations have no drift', async () => {
     await rm(dir, { recursive: true, force: true })
   }
 }, 30_000)
+
+test('the list reads the notes through their index on created_at', () => {
+  const [index] = getTableConfig(notes).indexes
+  expect(index?.config.name).toBe('notes_created_at_idx')
+  expect(
+    index?.config.columns.map((column) => ('name' in column ? column.name : undefined)),
+  ).toEqual(['created_at'])
+})

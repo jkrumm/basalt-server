@@ -4,38 +4,15 @@
  * `--write` rewrites the file (`make spec`).
  */
 import { fileURLToPath } from 'node:url'
-import type { Note } from '../apps/reference/src/ports/notes.ts'
-import { createApp } from '../apps/reference/src/app.ts'
 import { OPENAPI_INFO } from '../apps/reference/src/http/openapi.ts'
-import { systemClock, systemIds } from '../apps/reference/src/ports/clock.ts'
-import {
-  memoryJobs,
-  memoryNotes,
-  memoryOutbox,
-  memoryTransactions,
-} from '../apps/reference/src/ports/fakes.ts'
+import { specApp as referenceSpecApp } from '../apps/reference/src/http/spec.ts'
 // By path: the root has no dependency on the workspace package, and it is the same module the app resolves.
-import { checkContract, createFeed, parseTokens } from '../packages/server/src/elysia/index.ts'
-import { createHealth } from '../packages/server/src/lifecycle/index.ts'
+import { checkContract } from '../packages/server/src/elysia/index.ts'
 
 export const SPEC_FILE = fileURLToPath(new URL('../apps/reference/openapi.json', import.meta.url))
 
-export function specApp() {
-  return createApp({
-    health: createHealth('spec'),
-    tokens: parseTokens(`spec:${'0'.repeat(32)}`),
-    notes: {
-      notes: memoryNotes(),
-      outbox: memoryOutbox(),
-      transactions: memoryTransactions(),
-      jobs: memoryJobs(systemClock),
-      clock: systemClock,
-      ids: systemIds,
-      feed: createFeed<Note>(),
-    },
-    report: console.error,
-  })
-}
+/** The reference app on fakes; the app lives beside the Effect it runs on, which the root does not install. */
+export const specApp = () => referenceSpecApp(console.error)
 
 /** What is wrong with the routes or the committed file, or an empty list; `write` rewrites the file. */
 export const checkSpec = (options: { readonly file: string; readonly write: boolean }) =>

@@ -1,23 +1,25 @@
 /** The route shape: the whole app on fakes, through `handle`. No port, no database. */
-import { parseTokens } from 'basalt-server/elysia'
-import { createHealth } from 'basalt-server/lifecycle'
 import { expect, test } from 'bun:test'
-import { createApp, type AppDeps } from '../src/app.ts'
-import { memoryNotes, type MemoryTx } from '../src/ports/fakes.ts'
-import { fakeNotePorts } from './support/ports.ts'
+import * as Effect from 'effect/Effect'
+import * as Layer from 'effect/Layer'
+import type { Note } from '../src/core/notes.ts'
+import { NoteStore } from '../src/services/notes.ts'
+import { fakeApp, TOKEN as token } from './support/app.ts'
 
-const token = 'a'.repeat(32)
+/** A note store whose list answers `list`. */
+const listing = (list: Effect.Effect<readonly Note[]>) =>
+  Layer.succeed(
+    NoteStore,
+    NoteStore.of({
+      insert: () => Effect.void,
+      find: () => Effect.succeed(undefined),
+      list: () => list,
+      deleteCreatedBefore: () => Effect.succeed(0),
+    }),
+  )
 
-function setup(overrides: Partial<AppDeps<MemoryTx>> = {}) {
-  const reported: unknown[] = []
-  const deps: AppDeps<MemoryTx> = {
-    health: createHealth('abc'),
-    tokens: parseTokens(`ci:${token}`),
-    notes: fakeNotePorts(),
-    report: (error) => reported.push(error),
-    ...overrides,
-  }
-  const app = createApp(deps)
+async function setup(options: { readonly notes?: Layer.Layer<NoteStore> } = {}) {
+  const { app, health, reported } = await fakeApp(options)
   const call = (
     path: string,
     init: { body?: string; as?: string | null; method?: string } = {},
@@ -34,14 +36,14 @@ function setup(overrides: Partial<AppDeps<MemoryTx>> = {}) {
       }),
     )
   }
-  return { app, deps, call, reported }
+  return { app, health, call, reported }
 }
 
 test('health needs no token and answers 503 while draining', async () => {
-  const { deps, call } = setup()
+  const { health, call } = await setup()
   const ok = await call('/health', { as: null })
   expect([ok.status, await ok.json()]).toEqual([200, { status: 'ok', version: 'abc', reasons: [] }])
-  deps.health.drain()
+  health.drain()
   const draining = await call('/health', { as: null })
   expect([draining.status, await draining.json()]).toEqual([
     503,
@@ -59,7 +61,7 @@ test.each([
   ['HEAD', '/notes', { as: null, method: 'HEAD' }],
   ['OPTIONS', '/notes', { as: null, method: 'OPTIONS' }],
 ])('answers 401 to %s', async (_name, path, init) => {
-  const { call } = setup()
+  const { call } = await setup()
   const response = await call(path, init)
   expect(response.status).toBe(401)
   expect(response.headers.get('www-authenticate')).toBe('Bearer')
@@ -67,7 +69,7 @@ test.each([
 })
 
 test('the caller name, never the token, is on the request context', async () => {
-  const { app } = setup()
+  const { app } = await setup()
   const probe = app.get('/whoami', ({ caller }) => ({ caller }))
   const response = await probe.handle(
     new Request('http://localhost/whoami', { headers: { authorization: `bearer ${token}` } }),
@@ -76,7 +78,7 @@ test('the caller name, never the token, is on the request context', async () => 
 })
 
 test('creates, reads and lists a note', async () => {
-  const { call } = setup()
+  const { call } = await setup()
   const created = await call('/notes', { body: JSON.stringify({ body: 'hello' }) })
   const note = {
     id: '00000000-0000-4000-8000-000000000001',
@@ -96,20 +98,20 @@ test.each([
   // One grapheme to `maxLength`, 2002 code points to store.
   ['one grapheme of too many code points', JSON.stringify({ body: `e${'\u0301'.repeat(2001)}` })],
 ])('refuses %s with 422', async (_name, body) => {
-  const { call } = setup()
+  const { call } = await setup()
   const response = await call('/notes', { body })
   expect(response.status).toBe(422)
   expect(response.headers.get('content-type')).toBe('application/problem+json')
 })
 
 test('takes a body of exactly the limit', async () => {
-  const { call } = setup()
+  const { call } = await setup()
   const response = await call('/notes', { body: JSON.stringify({ body: 'x'.repeat(2000) }) })
   expect(response.status).toBe(201)
 })
 
 test('an unknown note is a 404 problem, a malformed id a 422', async () => {
-  const { call } = setup()
+  const { call } = await setup()
   const missing = await call(`/notes/${crypto.randomUUID()}`)
   expect(missing.headers.get('content-type')).toBe('application/problem+json')
   expect([missing.status, await missing.json()]).toEqual([
@@ -128,7 +130,7 @@ test.each([
 ])(
   'answers %s with exactly type, title, status and detail',
   async (_name, body, status, type, title) => {
-    const { call, reported } = setup()
+    const { call, reported } = await setup()
     const response = await call('/notes', { body })
     expect([response.status, response.headers.get('content-type')]).toEqual([
       status,
@@ -145,8 +147,8 @@ test.each([
 )
 
 test('a degraded health report keeps its reasons', async () => {
-  const { deps, call } = setup()
-  deps.health.setReason('queue', 'queue_stalled')
+  const { health, call } = await setup()
+  health.setReason('queue', 'queue_stalled')
   const response = await call('/health', { as: null })
   expect([response.status, await response.json()]).toEqual([
     200,
@@ -156,9 +158,7 @@ test('a degraded health report keeps its reasons', async () => {
 
 test('an unexpected error is reported and answers a bare 500', async () => {
   const failure = new Error('secret detail')
-  const { call, reported } = setup({
-    notes: { ...fakeNotePorts(), notes: { ...memoryNotes(), list: () => Promise.reject(failure) } },
-  })
+  const { call, reported } = await setup({ notes: listing(Effect.die(failure)) })
   const response = await call('/notes')
   expect(response.status).toBe(500)
   expect(await response.json()).toEqual({
@@ -172,9 +172,7 @@ test('an unexpected error is reported and answers a bare 500', async () => {
 
 test('an answer that breaks its response schema is a bare 500', async () => {
   const stored = { id: 'not-a-uuid', body: 'secret detail', createdAt: new Date(0) }
-  const { call, reported } = setup({
-    notes: { ...fakeNotePorts(), notes: { ...memoryNotes(), list: async () => [stored] } },
-  })
+  const { call, reported } = await setup({ notes: listing(Effect.succeed([stored])) })
   const response = await call('/notes')
   expect(response.status).toBe(500)
   expect(await response.text()).not.toContain('secret')

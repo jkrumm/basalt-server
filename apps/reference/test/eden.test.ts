@@ -2,30 +2,20 @@
  * A same-repo TypeScript caller: Eden infers every call from the app's type, so `tsc` is half of this
  * test. Eden is imported in tests only.
  */
-import { parseTokens } from 'basalt-server/elysia'
-import { createHealth } from 'basalt-server/lifecycle'
 import { expect, test } from 'bun:test'
 import { treaty } from '@elysia/eden'
-import { createApp, type App } from '../src/app.ts'
-import { createNote } from '../src/app/notes.ts'
-import { fakeNotePorts } from './support/ports.ts'
+import type { App } from '../src/http/app.ts'
+import { createNote } from '../src/services/notes.ts'
+import { fakeApp, TOKEN as token } from './support/app.ts'
 
-const token = 'a'.repeat(32)
-
-function setup() {
-  const notes = fakeNotePorts()
-  const app = createApp({
-    health: createHealth('abc'),
-    tokens: parseTokens(`ci:${token}`),
-    notes,
-    report: () => {},
-  })
+async function setup() {
+  const { app, services } = await fakeApp()
   const api = treaty<App>(app, { headers: { authorization: `Bearer ${token}` } })
-  return { api, notes }
+  return { api, services }
 }
 
 test('calls each route with the types of its schemas', async () => {
-  const { api } = setup()
+  const { api } = await setup()
 
   const health = await api.health.get()
   const status: 'ok' | 'degraded' | undefined = health.data?.status
@@ -54,24 +44,24 @@ test('calls each route with the types of its schemas', async () => {
 })
 
 test('reads the stream as typed events', async () => {
-  const { api, notes } = setup()
+  const { api, services } = await setup()
   const events = await api.notes.events.get()
   if (!events.data) throw new Error('no stream')
   const seen: string[] = []
   for await (const frame of events.data) {
     if (frame.event === 'ready') {
-      await createNote(notes, { body: 'streamed' })
+      await services.run(createNote({ body: 'streamed' }))
       continue
     }
     const body: string = frame.data.body
     seen.push(body)
-    notes.feed.close()
+    services.feed.close()
   }
   expect(seen).toEqual(['streamed'])
 })
 
 test('a wrong body or path does not type-check, and is refused', async () => {
-  const { api } = setup()
+  const { api } = await setup()
 
   // @ts-expect-error the body of a note is a string
   const wrongBody = await api.notes.post({ body: 1 })
