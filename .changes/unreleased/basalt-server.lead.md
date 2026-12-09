@@ -1,3 +1,3 @@
-# Scrub log records
+# Choose what gets a request span
 
-`startTelemetry` takes `logRecordProcessors`, so a server removes tokens and addresses from log bodies and attributes before export without wrapping its logger. `recordingTelemetry` takes the same list to test it. Nothing redacts by default. email-gateway is the first consumer: it can drop the wrapper it keeps around the log emitter in its telemetry module.
+`requestSpan` takes `shouldTrace`, so a server keeps whole path prefixes out of its traces, and `attributes`, so it adds its own values to a span. A server that kept a local request span for either reason can delete it.
