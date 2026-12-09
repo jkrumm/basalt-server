@@ -25,9 +25,12 @@ fixes of part 3.
 - **(a) `basalt-server` to its newest release first** (`npm view basalt-server version`; read the sections above for each
   release between yours and it). Its peer is the pinned Elysia: until the pins match, doctor's `pin` allow keeps the check green.
 - **(b) The move, one commit.**
-  1. Pin `elysia` and `@elysia/openapi` to `node_modules/basalt-server/versions.json`, exactly, in `dependencies`. Elysia 2
-     takes `typebox`, `exact-mirror` and `openapi-types` as peers: declare what `bun install` names, exactly.  2. Delete the `pin` allow from `basaltServer.doctor.allow` (and the `doctor` and `basaltServer` objects, once empty): an
-     allow that suppresses nothing is a finding, and the pin finding is gone with step 1.
+   1. Pin `elysia` and `@elysia/openapi` to `node_modules/basalt-server/versions.json`, exactly, in `dependencies`. Pin
+      `@elysia/openapi` on a server with no OpenAPI document too: `basalt-server/elysia` imports it, and without it `tsc` fails
+      (TS2307 in `elysia/contract.ts`). Elysia 2 takes `typebox`, `exact-mirror` and `openapi-types` as peers, with minimum
+      ranges only: pin the versions `bun install` names, exactly (the pilot: typebox 1.4.7, exact-mirror 1.2.8, openapi-types 12.1.3).
+   2. Delete the `pin` allow from `basaltServer.doctor.allow` (and the `doctor` and `basaltServer` objects, once empty): an
+      allow that suppresses nothing is a finding, and the pin finding is gone with step 1.
   3. Rename the plugin packages, in `package.json` and in every import:
 
      | Elysia 1 | Elysia 2 |
@@ -45,13 +48,13 @@ fixes of part 3.
      any span processor that scrubbed what the plugin recorded: `requestSpan` records method, route and status code only.
   5. Fix the breaks of part 3 that your code meets.
 - **(c) Step 5 of "Adopting 1.0"**, one commit for each part it names: `bearer`, `requestSpan` (if not done in b), `sseResponse`,
-  `createFeed`, `sseSchema`, `checkContract`. The guard stays in `onRequest` and refuses with a `Response`.
+  `createFeed`, `sseSchema`, `checkContract`. The guard stays in `onRequest` and refuses with a `Response`. A guard that is not `bearer` (a cookie session, say) is written the same way: part 3.
 - **(d) The repo's own hold on Elysia 2**: delete the `elysia` entry of `hygiene.holds` in `project.yaml`, if it has one. Where
-  the repo's docs copy the pinned version, point them at `versions.json` instead of copying it again.
+  the repo's docs copy the pinned version, point them at `versions.json` instead of copying it again. Rewrite each doc that describes the 1.x guard or its wiring (grep for the 1.x plugin names).
 
 ### 3. The known breaks
 
-Found by the moves and spikes of this estate:
+Found by the moves and spikes of this estate (the pilot ran `elysia` 2.0.0-rc.5 with `@elysia/openapi` 2.0.0-rc.1):
 
 | Break | What to do | Source |
 |-|-|-|
@@ -62,6 +65,12 @@ Found by the moves and spikes of this estate:
 | A stream's response schema must describe the whole frame: a schema for the data alone strips it (rc.5). Bun closes a connection that is quiet for 10 s, and headers go out with the first frame | `sseSchema` types the stream for Eden; `server?.timeout(request, 0)` in the route; a first `ready` frame (`src/elysia/STREAMS.md`) | `apps/reference/README.md`, "Event stream"; `apps/reference/test/stream.test.ts`; the hub server's move, commit `9bfd1e7`, `src/http/events.ts` |
 | rc.6 changes when a `derive`d value is disposed on a generator route | A server with a stream route runs `test/stream.test.ts` of the reference app on each candidate: the value stays usable after the first `yield` and is released after the last | `apps/reference/test/stream.test.ts`, commit `1ebfb9e` |
 | `websocket()` is an opt-in plugin (`elysia/websocket`), `.ws()` takes `(path, options, handler)`, and on the bake-off Elysia's socket was slower than Bun's native handler, parsed a JSON text frame before the handler, ran `beforeHandle` at the upgrade and on every message, and closed a socket with 256 frames in flight with 1013 | A server with sockets reads the evidence before it chooses. The estate's one server with rooms serves them on `Bun.serve`'s native handler beside Elysia's fetch and drains them with `drainSockets` | free-planning-poker `docs/v9/evidence/transport.md`, commit `ba598a6e` |
+| A cookie-session guard is not `bearer`: write it as an `onRequest` guard with a public-path list, refusing with a `Response`. An unknown `/api` path answers 401, because the guard runs first | Step 5 names `bearer` only; the guard test (part 4, item 4) pins the unknown path | Pilot move, commit `486d584` |
+| A `Response` returned from `onRequest` leaves `set.status` and `responseValue` unset: an `onAfterResponse` access log records 200 for a 401 | Set `set.status` in the guard; an access log reads `responseValue.status` when the value is a `Response` | Pilot move, commit `486d584` |
+| A `GET` route no longer answers `HEAD`: 404, `/health` included | `.use(autoHead())` from `elysia/auto-head` | Pilot move, commit `486d584` |
+| `autoHead` on rc.5 answers `content-length: 0` for a JSON route's `HEAD`, and drops the type and length of a `Bun.file` response | Set `content-type` and `content-length` on the file response yourself; JSON routes need nothing | Pilot move, commit `486d584` |
+| `file()` sends `application/javascript` with no charset and `Content-Disposition: filename="..."` with no type | Return `new Response(Bun.file(path))` | Pilot move, commit `486d584` |
+| `typeof schema.static` is gone (TS2339) | `Static<typeof schema>` from `typebox` | Pilot move, commit `486d584` |
 
 Listed by Elysia ([the Elysia 2 skill](https://next.elysiajs.com/.well-known/agent-skills/elysia-2/SKILL.md), read 2026-12-06): search
 your code for each.
@@ -71,7 +80,7 @@ your code for each.
   say they were renamed: the release candidate reverted that, so ignore the beta post.
 - `onError(ErrorClass, fn)` maps a class; `error.code` is gone, dispatch with `instanceof`. `NotFoundError` is `NotFound`.
 - `resolve` is gone: `derive`. The `'scoped'` scope is `'plugin'`, passed first: `.as('plugin')`, `.guard('plugin', fn)`;
-  `.decorate('override', ...)` and `.state('override', ...)` take their mode first.
+  `.decorate('override', ...)` and `.state('override', ...)` take their mode first. `.as('scoped')` still typechecks on rc.5 and warns only at runtime: grep for it.
 - `.guard()` and `.group()` override an inherited schema; `schema: 'merge'` keeps the guard's schema and the route's both.
 - `.macro()` takes the object form only.
 - TypeBox is 1.x: `t.Transform` is `t.Codec`; `t.Recursive`, `t.Not` and `t.RegExp` are gone.
@@ -91,6 +100,8 @@ your code for each.
 6. After the deploy, the server's own verify (`make verify`) reads the new sha live.
 7. One day of spans, read in the collector: one server span for each request, named `{METHOD} {route}`, three attribute keys,
    no URL, query, user agent or client address on any, status Error from a 500 only, and no span named `Root`.
+
+A server with no OpenAPI document and no telemetry has no contract diff (item 3) and no spans (item 7). Its proof is an HTTP diff: before the bump, record the status, headers, body and access-log line of every route (also `HEAD`, `OPTIONS`, an unauthenticated call and a broken body) on the 1.x server; after it, diff the same record on the 2.x server. The pilot's `HEAD`, `file()` and log breaks showed up only there: typecheck and the test suite were green with them.
 
 ### 5. A break this guide lacks
 
