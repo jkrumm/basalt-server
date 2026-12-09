@@ -18,7 +18,10 @@ export const providerTracing = (provider: TracerProvider) =>
  */
 export const globalLogging = OtelLogger.layer({ mergeWithExisting: false }).pipe(
   Layer.provide(
-    Layer.sync(OtelLogger.OtelLoggerProvider, () => logs.getLoggerProvider() as LoggerProvider),
+    Layer.sync(
+      OtelLogger.OtelLoggerProvider,
+      () => logs.getLoggerProvider() as unknown as LoggerProvider,
+    ),
   ),
 )
 

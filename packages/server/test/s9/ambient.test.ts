@@ -1,7 +1,7 @@
 /** S9 (a), the limit of the ambient parent: a fiber resumed by another request's fiber, before it has a span. */
 import { expect, test } from 'bun:test'
 import { context, trace } from '@opentelemetry/api'
-import { Deferred, Effect, Fiber } from 'effect'
+import { Deferred, Effect } from 'effect'
 import { recordingTelemetry } from '../../src/test-kit/index.ts'
 import { globalRuntime, underActiveSpan } from './bridge.ts'
 

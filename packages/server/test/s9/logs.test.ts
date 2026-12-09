@@ -68,7 +68,7 @@ for (const boundary of ['ambient', 'explicit'] as const) {
       'failing',
     ])
     expect(logs.map((record) => record.severityText)).toEqual(['Info', 'Warn', 'Error'])
-    expect(logs.map((record) => record.severityNumber)).toEqual([9, 13, 17])
+    expect(logs.map((record) => Number(record.severityNumber))).toEqual([9, 13, 17])
     expect(new Set(logs.map((record) => record.traceId))).toEqual(new Set([request.traceId]))
     expect(logs[0]!.spanId).toBe(request.spanId)
     expect(logs[1]!.spanId).toBe(steps[0]!.spanId)

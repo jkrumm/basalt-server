@@ -3,7 +3,7 @@
  * recording kit exports each span as it ends, so the batching case runs on `startTelemetry` against a receiver.
  */
 import { expect, test } from 'bun:test'
-import { Effect, Fiber } from 'effect'
+import { Effect } from 'effect'
 import { createLifecycle } from '../../src/lifecycle/index.ts'
 import { startTelemetry } from '../../src/telemetry/index.ts'
 import { recordingTelemetry } from '../../src/test-kit/index.ts'
