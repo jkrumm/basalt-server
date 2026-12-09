@@ -1,0 +1,9 @@
+{
+  "sets": [
+    {
+      "@effect/tsgo": "0.74.1",
+      "oxlint": "1.95.0",
+      "oxlint-tsgolint": "7.0.2009"
+    }
+  ]
+}

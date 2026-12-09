@@ -14,17 +14,24 @@
   "files": [
     "src",
     "AGENTS.md",
+    "effect-tools.json",
+    "oxlint-effect.json",
     "oxlint.json",
     "versions.json"
   ],
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
+    "./effect": "./src/effect/index.ts",
+    "./effect/db": "./src/effect/db.ts",
+    "./effect/libpq": "./src/effect/libpq.ts",
     "./elysia": "./src/elysia/index.ts",
     "./lifecycle": "./src/lifecycle/index.ts",
+    "./oxlint-effect.json": "./oxlint-effect.json",
     "./oxlint.json": "./oxlint.json",
     "./telemetry": "./src/telemetry/index.ts",
     "./test": "./src/test-kit/index.ts",
+    "./test/effect": "./src/test-kit/effect.ts",
     "./test/node": {
       "types": "./src/test-kit/node.ts",
       "default": "./src/test-kit/node.mjs"
@@ -50,19 +57,39 @@
     "typebox": "1.4.7"
   },
   "devDependencies": {
+    "@effect/opentelemetry": "4.2.0",
+    "@effect/sql-pg": "4.2.0",
     "@elysia/openapi": "2.0.0-rc.1",
     "basalt-config": "1.1.1",
+    "drizzle-orm": "1.0.0-rc.6",
+    "effect": "4.2.0",
     "elysia": "2.0.0-rc.5",
     "exact-mirror": "1.2.8",
     "openapi-types": "12.1.3"
   },
   "peerDependencies": {
+    "@effect/opentelemetry": "4.2.0",
+    "@effect/sql-pg": "4.2.0",
     "@elysia/openapi": "2.0.0-rc.1",
     "basalt-config": "^1.1.1",
+    "drizzle-orm": "1.0.0-rc.6",
+    "effect": "4.2.0",
     "elysia": "2.0.0-rc.5"
   },
   "peerDependenciesMeta": {
+    "@effect/opentelemetry": {
+      "optional": true
+    },
+    "@effect/sql-pg": {
+      "optional": true
+    },
     "@elysia/openapi": {
+      "optional": true
+    },
+    "drizzle-orm": {
+      "optional": true
+    },
+    "effect": {
       "optional": true
     },
     "elysia": {

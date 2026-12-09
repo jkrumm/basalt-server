@@ -1,33 +1,4 @@
 {
   "extends": ["./node_modules/basalt-server/oxlint.json"],
-  "ignorePatterns": ["node_modules", "dist", "coverage"],
-  "jsPlugins": ["./lint/no-try.mjs"],
-  "overrides": [
-    {
-      "files": ["src/core/**"],
-      "rules": {
-        "no-restricted-imports": [
-          "error",
-          {
-            "patterns": [
-              {
-                "regex": "^(effect|elysia)(/|$)|^@(effect|elysia(js)?)/",
-                "message": "src/core is plain TypeScript: no Effect, no Elysia."
-              },
-              {
-                "regex": "^@opentelemetry/",
-                "message": "Telemetry comes from basalt-server: import trace, metrics and logs from basalt-server/telemetry, not an @opentelemetry/* package."
-              }
-            ]
-          }
-        ]
-      }
-    },
-    {
-      "files": ["src/services/**"],
-      "rules": {
-        "reference/no-try-statement": "error"
-      }
-    }
-  ]
+  "ignorePatterns": ["node_modules", "dist", "coverage"]
 }

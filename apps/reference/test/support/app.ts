@@ -3,7 +3,7 @@ import { parseTokens } from 'basalt-server/elysia'
 import { createHealth } from 'basalt-server/lifecycle'
 import type * as Layer from 'effect/Layer'
 import { createApp } from '../../src/http/app.ts'
-import { runner } from '../../src/http/run.ts'
+import { runner } from 'basalt-server/effect'
 import type { NoteStore } from '../../src/services/notes.ts'
 import { fakeServices } from './services.ts'
 

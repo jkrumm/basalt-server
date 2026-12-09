@@ -90,6 +90,8 @@ The root lints with oxlint 1.96.0, which `@effect/tsgo` supports from 0.74.3. Th
 
 ## What moves into the packages
 
+Moved by plan row be-effect-standard: the parts are in `packages/server/src/effect/` (`basalt-server/effect`), `src/test-kit/effect.ts`, `oxlint-effect.json` and the doctor's `effect-*` rules. The table is the plan as drawn; where the package differs, the package's `src/effect/EFFECT.md` is right.
+
 | Part | Now in | Into |
 |-|-|-|
 | the runner: an Effect per request on one `ManagedRuntime`, interrupted by the request's signal, 499 on an interrupt | `apps/reference/src/http/run.ts` | `packages/server/src/elysia/run.ts` |

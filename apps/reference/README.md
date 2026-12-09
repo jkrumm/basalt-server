@@ -47,11 +47,12 @@ Set `NODE_ENV=production` beside `APP_ENV=prod`: Elysia reads it to keep interna
   Standard Schema (`POST /notes` takes `NewNote`, derived from the table by `drizzle-orm/effect-schema`). Elysia
   validates both, and `@elysia/openapi` reads the Effect one's JSON Schema from `~standard.jsonSchema`. Zod stays for
   the environment.
-- A route runs its use case on the one `ManagedRuntime` (`http/run.ts`). A client that leaves interrupts the
-  program, which answers 499 to nobody.
+- A route runs its use case on the one `ManagedRuntime` through `runner` of `basalt-server/effect`. A client that leaves
+  interrupts the program, which answers 499 to nobody.
 - Every error is an RFC 9457 problem document, `application/problem+json` with `type`, `title`, `status` and
   `detail`. None carries schema internals, input or an error message. A tagged error of the services gets its document
-  in `http/problem.ts`, the one place that maps them; a tag without one does not compile.
+  in `http/problem.ts` (`createErrorProblem` of `basalt-server/effect`), the one place that maps them; a tag without one
+  does not compile.
 - `openapi.json` in this folder is what `GET /openapi.json` answers. `make spec` rewrites it, and `make check`
   fails when it differs from the routes. Callers in other languages read this file; TypeScript in this repository
   uses Eden on the type `App`, imported in tests only.
@@ -103,22 +104,23 @@ runtime is released, and one fiber cannot overlap itself.
 
 | Path | What | Taken from |
 |-|-|-|
-| `src/index.ts` | the only reader of `process.env`; boot and drain steps; the one `ManagedRuntime` | free-planning-poker `apps/api/src/main.ts` |
+| `src/index.ts` | the only reader of `process.env`; boot and drain steps; the one `ManagedRuntime` (`bootRuntime`) | free-planning-poker `apps/api/src/main.ts` |
 | `src/core/` | plain TypeScript: the note and outbox types, the backoff ladder, the environment parsed with Zod; no Effect, no Elysia | free-planning-poker `apps/api/src/env.ts` |
 | `src/services/` | Effect only: one `Context.Service` per dependency with its layer, the use cases, the fakes in `fakes.ts`, the app layer in `layer.ts` | written here |
-| `src/services/db.ts` | the pool (`@effect/sql-pg`), Drizzle's Effect driver, ambient transactions, the migration lock | free-planning-poker `apps/api/src/db/client.ts` |
+| `src/services/db.ts` | this app's pool limits and migration lock on `basalt-server/effect/db` (the pool on `@effect/sql-pg`, Drizzle's Effect driver, ambient transactions) | free-planning-poker `apps/api/src/db/client.ts` |
 | `src/services/jobs.ts` | pg-boss, whose insert joins the caller's transaction | iris `server/src/adapters/` |
-| `src/services/gateway.ts` | the gateway on `HttpClient`: rate limit, transient retries, circuit breaker | written here |
+| `src/services/gateway.ts` | the gateway on `HttpClientLive` (rate limit, transient retries, circuit breaker) | written here |
 | `src/services/delivery.ts` | the outbox's delivery job and a root span per attempt on the row's trace | the ladder from email-gateway `src/db/jobs.ts` |
-| `src/http/` | Elysia: `createApp` and the type `App`, one route factory per resource, the runner, the problem mapping | iris `server/src/http/` |
+| `src/http/` | Elysia: `createApp` and the type `App`, one route factory per resource, the tagged errors' problem documents | iris `server/src/http/` |
 | `src/http/` | the bearer guard, the request span and the token parser come from `basalt-server/elysia` | spike S1 |
 | `basalt-server/lifecycle` `drainListener` | the listener's drain step | software-factory `apps/server/src/shutdown.ts` |
 | `createFeed<Note>()` in `src/index.ts` | new notes, told to the open streams | `basalt-server/elysia` (written here first) |
-| `src/telemetry.ts` | this app's call of `basalt-server/telemetry`; Effect's spans join its provider through `OtelTracer.layerGlobal` | the package |
-| `.oxlintrc.json`, `lint/no-try.mjs` | the backend preset, no Effect or Elysia in `src/core`, no `try` in `src/services` | written here |
-| `oxlint.effect.json`, `tsconfig.json` | the Effect lint and its allow-list of unstable modules | written here |
+| `src/telemetry.ts` | this app's call of `basalt-server/telemetry`; Effect's spans join its provider through `tracingLayer` | the package |
+| `.oxlintrc.json` | the backend preset | the package |
+| `oxlint.effect.json`, `tsconfig.json` | the Effect lint, which extends `basalt-server/oxlint-effect.json`, and the allow-list of unstable modules | the package, written here |
 | `test/migrations.test.ts` | the drift test | free-planning-poker `apps/api/src/db/migrations.test.ts` |
 | `basalt-server/test` | the test database, the smoke's server process, `freePort`, `until`, the recorded telemetry | the package |
+| `basalt-server/test/effect` | `memoryTransactions`, `onCommit` and the `TestClock` runtime the fakes and tests run on | the package |
 
 Classes appear only as Effect service tags, tagged errors and the runner's `ClientGone`. Nothing happens at import: a layer is built by
 `runtime.context()` in `src/index.ts` (and by the worker a test spawns), so Elysia's AOT dry run opens no connection.
@@ -128,7 +130,7 @@ A service with behaviour of its own has one contract suite that the fake and the
 
 ## Lint
 
-`make check` lints this folder twice. The root lint applies `.oxlintrc.json`. `test/lint.test.ts` runs the Effect lint,
+`make check` lints this folder twice. The root lint applies `.oxlintrc.json`. `test/lint.test.ts` runs the Effect lint (the package preset: no Effect or Elysia in `src/core`, no `try` and no global I/O in `src/services`),
 `effect-tsgo oxlint --type-aware --deny-warnings -c oxlint.effect.json src`, and plants a file of banned constructs to
 show each rule fires. `@effect/tsgo` supports named oxlint versions only, so this folder pins its own oxlint and
 oxlint-tsgolint: a version its README lists, which may trail the root's. An unstable Effect module goes into the

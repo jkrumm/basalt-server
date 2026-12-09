@@ -4,18 +4,17 @@
  * releases what the layer acquired, in reverse), then the telemetry flush. Signals, the deadline and the exit are
  * `basalt-server/lifecycle`'s.
  */
+import { bootRuntime, runner } from 'basalt-server/effect'
 import { createFeed } from 'basalt-server/elysia'
 import { createLifecycle, drainListener, errorLine } from 'basalt-server/lifecycle'
 import * as Effect from 'effect/Effect'
 import * as Layer from 'effect/Layer'
 import * as Logger from 'effect/Logger'
-import * as ManagedRuntime from 'effect/ManagedRuntime'
 import { fileURLToPath } from 'node:url'
 import { parseEnv } from './core/env.ts'
 import type { Note } from './core/notes.ts'
 import { createApp } from './http/app.ts'
 import { noteEvents } from './http/notes.ts'
-import { runner } from './http/run.ts'
 import { migrateOnStart } from './services/db.ts'
 import { servicesLayer } from './services/layer.ts'
 import { startAppTelemetry } from './telemetry.ts'
@@ -39,32 +38,18 @@ await lifecycle.boot('migrate', () =>
 )
 
 const feed = createFeed<Note>()
-const runtime = ManagedRuntime.make(
+let stopListener: (() => Promise<void>) | undefined
+
+// In drain order. The event streams end first, as the listener waits for them. The runtime is disposed after
+// them (it releases what the layer acquired, in reverse). The telemetry flush is last, so it still sends what the
+// steps before it recorded.
+lifecycle.onDrain('event streams', async () => feed.close())
+lifecycle.onDrain('listener', () => stopListener?.())
+const runtime = await bootRuntime(
+  lifecycle,
   servicesLayer(env).pipe(
     Layer.provideMerge(noteEvents(feed)),
     Layer.provideMerge(Logger.layer([lines])),
-  ),
-)
-let stopListener: (() => Promise<void>) | undefined
-
-// In drain order. The event streams end first, as the listener waits for them. The telemetry flush is last, so
-// it still sends what the steps before it recorded.
-lifecycle.onDrain('event streams', async () => feed.close())
-lifecycle.onDrain('listener', () => stopListener?.())
-lifecycle.onDrain('effect runtime', async () => {
-  const began = performance.now()
-  await runtime.dispose()
-  console.log(`effect runtime: disposed in ${Math.round(performance.now() - began)} ms`)
-})
-
-// A drain during the build disposes the runtime, which interrupts the build: that is no boot failure.
-await lifecycle.boot('runtime', () =>
-  runtime.context().then(
-    () => undefined,
-    (error: unknown) => {
-      if (lifecycle.health.report().status === 'draining') return new Promise<never>(() => {})
-      throw error
-    },
   ),
 )
 

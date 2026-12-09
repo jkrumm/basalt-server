@@ -1,5 +1,6 @@
 /** The process's configuration, parsed once at boot from the environment object `index.ts` passes in. */
 import { z } from 'zod'
+import { withLibpqDefaults } from 'basalt-server/effect/libpq'
 import { parseTokens, type NamedToken } from 'basalt-server/tokens'
 import { parseOtlpHeaders } from 'basalt-server/telemetry'
 
@@ -66,26 +67,6 @@ const variables = z.object({
   PGPORT: z.coerce.number().int().min(1).max(65_535).optional(),
   PGUSER: z.string().optional(),
 })
-
-/**
- * libpq fills the host, port and user a URL leaves out from `PGHOST`, `PGPORT` and `PGUSER`; `@effect/sql-pg` reads
- * none of them. So the URL carries them as parameters: `postgres:///app` with `PGHOST=/tmp` logs in over the socket in
- * `/tmp`, as it did with postgres.js. A value the URL names wins.
- */
-function withLibpqDefaults(
-  url: string,
-  defaults: { readonly host?: string; readonly port?: number; readonly user?: string },
-): string {
-  const parsed = new URL(url)
-  const fill = (name: string, value: string | number | undefined, named: boolean) => {
-    if (value === undefined || named || parsed.searchParams.has(name)) return
-    parsed.searchParams.set(name, String(value))
-  }
-  fill('host', defaults.host, parsed.hostname !== '')
-  fill('port', defaults.port, parsed.port !== '')
-  fill('user', defaults.user, parsed.username !== '')
-  return parsed.toString()
-}
 
 const schema = variables.refine(
   (env) => env.EMAIL_GATEWAY_URL === undefined || env.EMAIL_GATEWAY_TOKEN !== undefined,

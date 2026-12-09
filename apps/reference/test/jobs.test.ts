@@ -1,7 +1,8 @@
 /** The Jobs contract on the fake. */
 import * as Layer from 'effect/Layer'
 import * as ManagedRuntime from 'effect/ManagedRuntime'
-import { memoryJobs, memoryTransactions } from '../src/services/fakes.ts'
+import { memoryTransactions } from 'basalt-server/test/effect'
+import { memoryJobs } from '../src/services/fakes.ts'
 import { jobsContract } from './support/jobs-contract.ts'
 
 jobsContract(async () => {

@@ -3,9 +3,9 @@
  * then the workers. A runtime built from it releases them in reverse: the retention schedule, the job workers
  * (waiting for running handlers), then the pool. Effect spans go to the OpenTelemetry provider the process started.
  */
-import * as OtelTracer from '@effect/opentelemetry/OtelTracer'
+import { tracingLayer, type Transactions } from 'basalt-server/effect'
+import { databaseLayer } from './db.ts'
 import * as Layer from 'effect/Layer'
-import { databaseLayer, type Transactions } from './db.ts'
 import { deliveryLayer } from './delivery.ts'
 import type { GatewayConfig } from './gateway.ts'
 import { Ids } from './ids.ts'
@@ -43,5 +43,5 @@ export const servicesLayer = (config: ServicesConfig) => {
     deliveryLayer(config.gateway),
     retentionLayer(config.noteRetentionDays),
   )
-  return workers.pipe(Layer.provideMerge(base), Layer.provideMerge(OtelTracer.layerGlobal))
+  return workers.pipe(Layer.provideMerge(base), Layer.provideMerge(tracingLayer))
 }

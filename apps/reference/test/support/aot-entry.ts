@@ -9,7 +9,7 @@ import * as ManagedRuntime from 'effect/ManagedRuntime'
 import type { Note } from '../../src/core/notes.ts'
 import { createApp } from '../../src/http/app.ts'
 import { noteEvents } from '../../src/http/notes.ts'
-import { runner } from '../../src/http/run.ts'
+import { runner } from 'basalt-server/effect'
 import { servicesLayer } from '../../src/services/layer.ts'
 
 const feed = createFeed<Note>()

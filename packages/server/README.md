@@ -11,7 +11,7 @@ bun add basalt-server basalt-config --exact
 
 The package ships TypeScript source, for Bun; `basalt-server/test/node` is the one JavaScript bundle, for Node. It takes `basalt-config` as a peer, which the server declares and pins
 itself, and
-`elysia` and `@elysia/openapi` as optional peers at the versions in `versions.json`; a server that imports only `lifecycle`, `telemetry` or `test` installs neither.
+`elysia`, `@elysia/openapi`, `effect`, the `@effect/*` packages and `drizzle-orm` as optional peers at the versions in `versions.json`; a server that imports only `lifecycle`, `telemetry` or `test` installs none of them.
 
 | Subpath | What |
 |-|-|
@@ -20,7 +20,10 @@ itself, and
 | `basalt-server/test` | a private PostgreSQL cluster per test run, the server's entry as a process for a smoke test, a free port, a manual clock, a recording fetch, `until` |
 | `basalt-server/test/node` | `freePort` and `startTestCluster` for a Node process, such as a Playwright suite |
 | `basalt-server/elysia` | bearer guard, request span, event stream response, in-process feed, contract check |
+| `basalt-server/effect` | how service code is written: the runtime booted and drained with the lifecycle, a runner per request, tagged errors as problem documents, the tracing layer and a resilient `HttpClient`; `effect/db` is the Drizzle and `@effect/sql-pg` layer, `effect/libpq` the `PG*` defaults |
+| `basalt-server/test/effect` | the fake transactions and a `TestClock` runtime for tests of Effect services |
 | `basalt-server/oxlint.json` | the backend lint preset, on top of the `basalt-config` base |
+| `basalt-server/oxlint-effect.json` | the Effect lint preset: the layout bans, no `try`, the global I/O bans in `src/services` |
 | `basalt-server/versions.json` | the one Elysia and `@elysia/openapi` release the package was tested with |
 
 The bin `basalt-server doctor [dir]` is the read-only check a server runs in its own `make check`: it names a local copy of

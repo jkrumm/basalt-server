@@ -12,7 +12,7 @@ import type { AppServices } from '../services/layer.ts'
 import { createNote, getNote, listNotes, NoteEvents } from '../services/notes.ts'
 import { NewNote } from '../services/schema.ts'
 import { guardedProblems, Problem } from './problem.ts'
-import type { Run } from './run.ts'
+import type { Run } from 'basalt-server/effect'
 
 /** Validation and its JSON Schema: Elysia reads `~standard.validate`, the document `~standard.jsonSchema`. */
 const newNote = Schema.toStandardJSONSchemaV1(Schema.toStandardSchemaV1(NewNote))

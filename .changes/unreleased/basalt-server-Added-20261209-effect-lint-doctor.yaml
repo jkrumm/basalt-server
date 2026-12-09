@@ -1,0 +1,4 @@
+project: basalt-server
+kind: Added
+body: "basalt-server/oxlint-effect.json is the Effect lint preset (layout bans, no try, no global I/O in src/services). Doctor checks a server that declares effect: effect and every @effect/* package at the versions.json pin, the preset extended, the layout folders there and @effect/tsgo, oxlint and oxlint-tsgolint a supported set. versions.json now names effect, @effect/opentelemetry, @effect/sql-pg and drizzle-orm."
+time: 2026-12-09T07:00:01.000000+01:00

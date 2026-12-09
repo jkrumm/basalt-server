@@ -18,7 +18,14 @@ const EXACT = /^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?$/
 
 test('versions.json is a flat object of exact versions', async () => {
   const versions = await read('../../versions.json')
-  expect(Object.keys(versions).toSorted()).toEqual(['@elysia/openapi', 'elysia'])
+  expect(Object.keys(versions).toSorted()).toEqual([
+    '@effect/opentelemetry',
+    '@effect/sql-pg',
+    '@elysia/openapi',
+    'drizzle-orm',
+    'effect',
+    'elysia',
+  ])
   for (const version of Object.values(versions)) expect(String(version)).toMatch(EXACT)
 })
 

@@ -3,7 +3,7 @@
  * package ships. It scans text, not syntax: a rule that needs a parser is not here. It writes no file, makes no
  * network call and starts no process.
  */
-import { readdir } from 'node:fs/promises'
+import { readdir, stat } from 'node:fs/promises'
 import { dirname, join, normalize, relative, resolve } from 'node:path'
 
 export type Finding = { file: string; line: number; rule: string; message: string }
@@ -28,6 +28,13 @@ const ENTRY = 'src/index.ts'
 const CODE = /\.(?:[cm]?[jt]s|[jt]sx)$/
 const EXACT = /^\d+\.\d+\.\d+(?:-[\w.]+)?$/
 const PIN_SECTIONS = ['dependencies', 'devDependencies', 'overrides']
+const EFFECT_PRESET = 'basalt-server/oxlint-effect.json'
+/** The default layout the Effect lint preset covers: folders of the Elysia edge, the Effect services and the plain core. */
+const DEFAULT_LAYOUT = { edge: ['src/http'], services: ['src/services'], core: ['src/core'] }
+const LAYOUT_KEYS = Object.keys(DEFAULT_LAYOUT) as Array<keyof typeof DEFAULT_LAYOUT>
+/** The packages of the Effect lint: its tools carry their own versions, `effect-tools.json` names the sets that work together. */
+const TSGO_TRIO = ['@effect/tsgo', 'oxlint', 'oxlint-tsgolint']
+const OXLINT_CONFIG = /^(?:\.oxlintrc|oxlint[\w.-]*)\.json$/
 const PLUGINS = {
   '@elysiajs/bearer': "bearer() from 'basalt-server/elysia'",
   '@elysiajs/opentelemetry': "requestSpan() from 'basalt-server/elysia'",
@@ -183,6 +190,163 @@ function reachable(entry: string, files: Map<string, string>): string {
   return [...seen].map((path) => files.get(path) ?? '').join('\n')
 }
 
+type EffectChecks = {
+  root: string
+  manifest: Record<string, unknown>
+  versions: Record<string, unknown>
+  add: (file: string, line: number, rule: string, message: string) => void
+  manifestLine: (section: string, name: string) => number
+}
+
+const isExactVersion = (value: unknown): value is string =>
+  typeof value === 'string' && EXACT.test(value)
+
+/** The folders a layout key names in `basaltServer.layout`: a string or a list, else the default. */
+function layoutFolders(
+  layout: Record<string, unknown>,
+  key: keyof typeof DEFAULT_LAYOUT,
+): string[] | undefined {
+  const value = layout[key]
+  if (value === undefined) return DEFAULT_LAYOUT[key]
+  const list = typeof value === 'string' ? [value] : value
+  if (!Array.isArray(list) || list.length === 0) return undefined
+  const folders = list.filter((entry): entry is string => typeof entry === 'string' && entry !== '')
+  return folders.length === list.length
+    ? folders.map((folder) => normalize(folder).replace(/\/$/, ''))
+    : undefined
+}
+
+const isDirectory = async (path: string) =>
+  (await stat(path).catch(() => undefined))?.isDirectory() === true
+
+/**
+ * What a server on Effect keeps: its `effect` and `@effect/*` packages at the pinned versions, the lint preset
+ * extended, the layout folders there, and the lint tools a supported set.
+ */
+async function effectChecks({
+  root,
+  manifest,
+  versions,
+  add,
+  manifestLine,
+}: EffectChecks): Promise<void> {
+  const declared = (section: string) => record(manifest[section])
+  // `@effect/*` moves at one version, the language service's tools (`@effect/tsgo`) at their own.
+  const runtime = (name: string) =>
+    name === 'effect' || (name.startsWith('@effect/') && name !== '@effect/tsgo')
+  for (const section of [...PIN_SECTIONS, 'peerDependencies']) {
+    for (const [name, have] of Object.entries(declared(section))) {
+      const want = versions[name] ?? (name.startsWith('@effect/') ? versions['effect'] : undefined)
+      if (!runtime(name) || typeof have !== 'string' || typeof want !== 'string') continue
+      // A versions.json entry is already checked above, in the sections it covers.
+      if (name in versions && PIN_SECTIONS.includes(section)) continue
+      if (have !== want) {
+        add(
+          'package.json',
+          manifestLine(section, name),
+          'pin',
+          `${name} ${have} in ${section} differs from versions.json: pin exactly "${want}"`,
+        )
+      }
+    }
+  }
+
+  const configs = await Promise.all(
+    (await readdir(root))
+      .filter((name) => OXLINT_CONFIG.test(name))
+      .map(async (name) => ({ name, text: await Bun.file(join(root, name)).text() })),
+  )
+  const extended = (suffix: RegExp) =>
+    configs.some(({ text }) => {
+      const extendsList = record(parse(text))['extends']
+      return (
+        Array.isArray(extendsList) &&
+        extendsList.some((entry) => typeof entry === 'string' && suffix.test(entry))
+      )
+    })
+  if (!extended(/(?:^|\/)basalt-server\/oxlint-effect\.json$/)) {
+    add(
+      'package.json',
+      1,
+      'effect-preset',
+      `no oxlint config extends '${EFFECT_PRESET}': add it to the config the Effect lint (effect-tsgo oxlint) runs`,
+    )
+  }
+  if (!extended(/(?:^|\/)@effect\/tsgo\/oxlint-presets\/[\w-]+\.json$/)) {
+    add(
+      'package.json',
+      1,
+      'effect-preset',
+      "no oxlint config extends a preset of '@effect/tsgo/oxlint-presets/': the Effect rules of basalt-server need its plugin",
+    )
+  }
+
+  const layout = record(record(manifest['basaltServer'])['layout'])
+  for (const key of LAYOUT_KEYS) {
+    const folders = layoutFolders(layout, key)
+    const line = manifestLine('layout', key)
+    if (folders === undefined) {
+      add(
+        'package.json',
+        line,
+        'effect-layout',
+        `basaltServer.layout.${key} is no folder or list of folders`,
+      )
+      continue
+    }
+    for (const folder of folders) {
+      if (!(await isDirectory(join(root, folder)))) {
+        add(
+          'package.json',
+          line,
+          'effect-layout',
+          `the ${key} folder ${folder} does not exist: name yours in basaltServer.layout.${key}`,
+        )
+      } else if (
+        key !== 'edge' &&
+        !DEFAULT_LAYOUT[key].includes(folder) &&
+        !configs.some(({ text }) => text.includes(folder))
+      ) {
+        add(
+          'package.json',
+          line,
+          'effect-layout',
+          `${folder} is named in no oxlint config: the preset's overrides cover ${DEFAULT_LAYOUT[key].join(', ')} only, so restate them for it`,
+        )
+      }
+    }
+  }
+
+  const sets: unknown = record(
+    await Bun.file(new URL('../../effect-tools.json', import.meta.url)).json(),
+  )['sets']
+  const supported = (Array.isArray(sets) ? sets : []).map(record)
+  const have = Object.fromEntries(
+    TSGO_TRIO.map((name) => [
+      name,
+      PIN_SECTIONS.map((section) => declared(section)[name]).find((value) => value !== undefined),
+    ]),
+  )
+  const line = manifestLine('devDependencies', '@effect/tsgo')
+  const missing = TSGO_TRIO.filter((name) => have[name] === undefined)
+  if (missing.length > 0) {
+    add(
+      'package.json',
+      line,
+      'effect-tools',
+      `${missing.join(', ')} not declared: the Effect lint needs ${TSGO_TRIO.join(', ')} as a supported set`,
+    )
+  } else if (!supported.some((set) => TSGO_TRIO.every((name) => set[name] === have[name]))) {
+    const asked = TSGO_TRIO.map(
+      (name) => `${name} ${isExactVersion(have[name]) ? '' : '(not exact) '}${String(have[name])}`,
+    ).join(', ')
+    const known = supported
+      .map((set) => TSGO_TRIO.map((name) => `${name} ${String(set[name])}`).join(', '))
+      .join('; ')
+    add('package.json', line, 'effect-tools', `${asked} is not a supported set: ${known}`)
+  }
+}
+
 async function diagnose(dir: string, entry = ENTRY): Promise<Report> {
   const root = resolve(dir)
   const manifestPath = join(root, 'package.json')
@@ -248,6 +412,11 @@ async function diagnose(dir: string, entry = ENTRY): Promise<Report> {
     }
   }
 
+  const effectServer = ['dependencies', 'devDependencies', 'peerDependencies'].some(
+    (section) => 'effect' in declared(section),
+  )
+  if (effectServer) await effectChecks({ root, manifest, versions, add, manifestLine })
+
   const bootstrap = reachable(entryPath, files)
   const entryFile = relative(root, entryPath)
   const missing = files.has(entryPath) ? '' : `entry file ${entryFile} not found: pass --entry`
@@ -273,6 +442,9 @@ async function diagnose(dir: string, entry = ENTRY): Promise<Report> {
     LINE_RULES.map((rule) => rule.rule).concat(
       'local-plugin',
       'pin',
+      'effect-preset',
+      'effect-layout',
+      'effect-tools',
       'bootstrap-telemetry',
       'bootstrap-lifecycle',
     ),

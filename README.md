@@ -19,6 +19,7 @@ Two packages are built here:
 - telemetry: the OpenTelemetry bootstrap;
 - the Elysia parts: `bearer`, the request span, the event-stream helper;
 - the test kit: port finder, clock, wait helper, Postgres starter, process smoke;
+- Effect services: the package decides how service code is written, with Effect owning every I/O and Elysia the edge;
 - the backend lint preset, `doctor` (checks a server against this standard) and `versions.json` (the one Elysia release every server takes).
 
 They are not:

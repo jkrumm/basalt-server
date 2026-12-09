@@ -2,13 +2,11 @@
  * The services on fakes, in a runtime with a TestClock set to `START` and a logger that keeps the lines: what the
  * use case, delivery and route tests run their programs on.
  */
-import * as OtelTracer from '@effect/opentelemetry/OtelTracer'
+import { tracingLayer } from 'basalt-server/effect'
 import { createFeed } from 'basalt-server/elysia'
-import * as Effect from 'effect/Effect'
+import { testRuntime } from 'basalt-server/test/effect'
 import * as Layer from 'effect/Layer'
 import * as Logger from 'effect/Logger'
-import * as ManagedRuntime from 'effect/ManagedRuntime'
-import * as TestClock from 'effect/testing/TestClock'
 import type { Note } from '../../src/core/notes.ts'
 import type { Delivery } from '../../src/core/outbox.ts'
 import { noteEvents } from '../../src/http/notes.ts'
@@ -48,13 +46,9 @@ export async function fakeServices(
     noteEvents(feed),
   ).pipe(
     Layer.provideMerge(logged.layer),
-    Layer.provideMerge(TestClock.layer()),
-    Layer.provideMerge(options.traced ? OtelTracer.layerGlobal : Layer.empty),
+    Layer.provideMerge(options.traced ? tracingLayer : Layer.empty),
   )
-  const runtime = ManagedRuntime.make(layer)
-  const run = <A, E>(program: Effect.Effect<A, E, Layer.Success<typeof layer>>) =>
-    runtime.runPromise(program)
-  await run(TestClock.setTime(Date.parse(START)))
+  const { runtime, run, advance } = await testRuntime(layer, { start: START })
   return {
     ...services,
     gateway,
@@ -63,6 +57,6 @@ export async function fakeServices(
     lines: logged.lines,
     runtime,
     run,
-    advance: (ms: number) => run(TestClock.adjust(ms)),
+    advance,
   }
 }

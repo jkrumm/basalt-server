@@ -7,7 +7,7 @@ import type { Note } from '../core/notes.ts'
 import { memoryServices } from '../services/fakes.ts'
 import { createApp } from './app.ts'
 import { noteEvents } from './notes.ts'
-import { runner } from './run.ts'
+import { runner } from 'basalt-server/effect'
 
 /** `report` is the caller's: nothing here prints. */
 export function specApp(report: (error: unknown) => void) {

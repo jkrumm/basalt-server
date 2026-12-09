@@ -3,6 +3,10 @@
 One section per release a server has to act on, newest first. A server that runs without the packages starts at
 "Adopting 1.0".
 
+## Effect services: basalt-server 1.10.0
+
+A server whose service code is hand-written I/O (its own `fetch` with retries, a pool, a transaction helper, a `ManagedRuntime` it builds and disposes itself) moves in step 11 of "Adopting 1.0" below, one commit per part. A server that has no Effect needs nothing. Doctor's rules `effect-preset`, `effect-layout` and `effect-tools`, and its `pin` check of `effect` and `@effect/*`, run only on a server that declares `effect`.
+
 ## Elysia 2: the release candidate in versions.json
 
 A server on Elysia 1.4 moves to the release candidate that `packages/server/versions.json` names, never to 2.0.0 final (it has no
@@ -264,6 +268,17 @@ This file describes the newest source, which can be ahead of the release you ins
 10. **`versions.json` and the Elysia pin.** Pin `elysia` and `@elysia/openapi` to the versions in
     `basalt-server/versions.json`, in `dependencies`, as exact versions. One copy of Elysia a server; doctor fails a
     server whose pin differs.
+
+11. **Effect services.** One commit per part, `make check` green after each; `src/effect/EFFECT.md` of the package has the API.
+    1. **Pins.** `effect`, `@effect/opentelemetry`, `@effect/sql-pg` and `drizzle-orm` exactly as `basalt-server/versions.json` names them, every `@effect/*` package at the version of `effect`; `@effect/tsgo`, `oxlint` and `oxlint-tsgolint` as one set of `effect-tools.json` in the package. Doctor's `pin` and `effect-tools` name a mismatch.
+    2. **Layout.** `src/http` is Elysia, `src/services` Effect, `src/core` neither; only `src/index.ts` reads `process.env`. Another layout goes into `package.json` as `"basaltServer": { "layout": { "services": ["src/db"], "core": "src/domain" } }` (keys `edge`, `services`, `core`).
+    3. **The runtime.** Replace the `ManagedRuntime` the entry file builds and its dispose step with `bootRuntime(lifecycle, layer)`, after the drain steps that must run first (event streams, the listener), and add `tracingLayer` to the layer so Effect spans nest under `requestSpan`.
+    4. **The edge.** Replace the local runner with `runner(runtime)` and the local error mapping with `createErrorProblem<AppError>({ Tag: document })`: a tagged error without a document does not compile.
+    5. **The database.** `databaseLayer` and `migrateOnStart` from `basalt-server/effect/db` for the pool, Drizzle's Effect driver, `Transactions` and the migration lock; `withLibpqDefaults` from `basalt-server/effect/libpq` where `DATABASE_URL` leaves out what `PGHOST`, `PGPORT` and `PGUSER` name.
+    6. **Calls to other services.** `HttpClientLive({ key })` replaces a hand-written `fetch` with retries; services use `ResilientHttpClient`. An agent, LLM or Hermes call gets no `Effect.timeout`.
+    7. **Tests.** `memoryTransactions`, `onCommit` and `testRuntime` from `basalt-server/test/effect` replace a local fake transaction and a hand-built `TestClock` runtime; delete the local copies.
+    8. **Lint.** A config for the Effect lint that extends `@effect/tsgo/oxlint-presets/recommended.json` and `basalt-server/oxlint-effect.json` (`src/effect/EFFECT.md`), run as `effect-tsgo oxlint --type-aware --deny-warnings -c <config> src` in `make check`. Fix what it names in `src/services`; `try`, `fetch`, timers, `Date` and `process.env` belong in the error channel, the `HttpClient`, the `Clock` and the entry file.
+    9. **Prove it.** `bunx --no-install basalt-server doctor .` exits 0 with no `effect-*` finding; the process smoke still boots, answers `/health` and exits 0 on SIGTERM with `effect runtime: disposed in N ms` printed.
 
 ### In a workspace
 

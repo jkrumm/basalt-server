@@ -1,4 +1,8 @@
 {
+  "@effect/opentelemetry": "4.2.0",
+  "@effect/sql-pg": "4.2.0",
   "@elysia/openapi": "2.0.0-rc.1",
+  "drizzle-orm": "1.0.0-rc.6",
+  "effect": "4.2.0",
   "elysia": "2.0.0-rc.5"
 }
