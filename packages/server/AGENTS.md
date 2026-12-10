@@ -78,7 +78,7 @@ new Elysia()
 ```
 
 - `parseTokens`, `matchToken` and `NamedToken` also come from `basalt-server/tokens`, which imports no Elysia: a server on an older Elysia takes them there.
-- `bearer`: `name:token` pairs, tokens 32 characters or more, names unique. Deny by default in `onRequest` (never `onTransform` or `derive`), before routing: an unknown path answers 401 with `WWW-Authenticate: Bearer` and a problem document. `caller` is the token's name.
+- `bearer`: `name:token` pairs, tokens 32 characters or more, names unique. Deny by default in `onRequest` (never `onTransform` or `derive`), before routing: an unknown path answers 401 with `WWW-Authenticate: Bearer` and a problem document. `caller` is the token's name, in context only after validation: to name every accepted request on a span or log line, a 422 too, pass `onCaller({ caller, request })`, called in `onRequest` (`trace.getActiveSpan()` there is `requestSpan`'s).
 - `requestSpan`: one server span `{METHOD} {route}` (status; Error from 500; no header, body, cookie or query); an inbound `traceparent` continues. `shouldTrace(request)` leaves a request out (a path prefix); `attributes(request)` adds your own values, never what the client sent.
 - Before writing a stream route (`sseResponse`, `sseSchema`, `createFeed`), read `src/elysia/STREAMS.md`.
 - `optionalJson`: `parse: optionalJson` on an optional body; empty is `{}`, non-JSON 400.

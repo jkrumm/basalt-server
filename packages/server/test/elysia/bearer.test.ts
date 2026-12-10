@@ -101,6 +101,39 @@ test('a public path answers without a token, and only that exact path', async ()
   expect((await call('/health?x=1', { as: null })).status).toBe(200)
 })
 
+test('onCaller names the caller of a request refused before the handler', async () => {
+  const named: string[] = []
+  const app = new Elysia()
+    .use(
+      bearer({
+        tokens: parseTokens(`ci:${first}`),
+        publicPaths: ['/health'],
+        onCaller: ({ caller, request }) => named.push(`${caller} ${new URL(request.url).pathname}`),
+      }),
+    )
+    .get('/health', () => 'ok')
+    .post('/private', { body: t.Object({ n: t.Number() }) }, () => 'open')
+  const post = (path: string, body: string, token = first) =>
+    app.handle(
+      new Request(`http://localhost${path}`, {
+        method: 'POST',
+        body,
+        headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
+      }),
+    )
+  expect((await post('/private', '{}')).status).toBe(422)
+  expect((await post('/private', '{')).status).toBe(400)
+  expect((await post('/nothing', '{}')).status).toBe(404)
+  expect(named).toEqual(['ci /private', 'ci /private', 'ci /nothing'])
+
+  expect((await post('/private', '{}', 'z'.repeat(32))).status).toBe(401)
+  const probe = new Request('http://localhost/health', {
+    headers: { authorization: `Bearer ${first}` },
+  })
+  expect((await app.handle(probe)).status).toBe(200)
+  expect(named).toHaveLength(3)
+})
+
 // The guard is in onRequest. In onTransform an unknown path answers 404, a broken body 400 and a returned
 // refusal runs the handler (docs/spikes/s1.md); in onBeforeHandle a bad body answers 422 before 401.
 test('the guard runs before routing and parsing: a stranger learns nothing of the routes', async () => {

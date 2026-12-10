@@ -15,7 +15,7 @@ import {
   TracerProvider,
   type ReadableSpan,
 } from '@opentelemetry/sdk-trace'
-import { Elysia, status } from 'elysia'
+import { Elysia, status, t } from 'elysia'
 import { bearer, parseTokens, requestSpan, sseResponse } from '../../src/elysia/index.ts'
 import { until } from '../../src/test-kit/index.ts'
 
@@ -319,6 +319,32 @@ test('a request shouldTrace refuses gets no span, and attributes is not asked ab
   }
   expect(servers().map((span) => span.name)).toEqual(['GET /open'])
   expect(asked).toEqual(['/open'])
+})
+
+test('the active span in bearer’s onCaller is the request’s, a 422 included', async () => {
+  const app = new Elysia()
+    .use(requestSpan({ tracer }))
+    .use(
+      bearer({
+        tokens: parseTokens(`ci:${token}`),
+        publicPaths: [],
+        onCaller: ({ caller }) => trace.getActiveSpan()?.setAttribute('app.caller', caller),
+      }),
+    )
+    .post('/a', { body: t.Object({ n: t.Number() }) }, () => 'a')
+  const response = await app.handle(
+    new Request('http://localhost/a', {
+      method: 'POST',
+      body: '{}',
+      headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
+    }),
+  )
+  expect(response.status).toBe(422)
+  await until(() => servers().length === 1, 'the span')
+  expect(servers()[0]?.attributes).toMatchObject({
+    'app.caller': 'ci',
+    'http.response.status_code': 422,
+  })
 })
 
 test('a span carries what attributes returns, read once, and keeps its own method', async () => {
