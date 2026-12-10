@@ -13,7 +13,7 @@ named: the OpenAPI schema needs no `mapJsonSchema`, and the `try` ban is a local
 | `oxlint-tsgolint` | 7.0.2009, likewise |
 
 The root and `apps/reference` both lint with oxlint 1.96.0, the oxlint that `@effect/tsgo` 0.74.4 takes. That set is the
-first of `effect-tools.json`; the 0.74.1 set stays supported until the next major.
+only set of `effect-tools.json`.
 
 ## Marks
 

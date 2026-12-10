@@ -836,10 +836,10 @@ describe('effect', () => {
     })
     expect(await findings(mixed)).toEqual([
       expect.stringContaining(
-        'effect-tools: @effect/tsgo 0.74.4, oxlint 1.95.0, oxlint-tsgolint 7.0.2009 is not a supported set: @effect/tsgo 0.74.4, oxlint 1.96.0, oxlint-tsgolint 7.0.2009; @effect/tsgo 0.74.1, oxlint 1.95.0',
+        'effect-tools: @effect/tsgo 0.74.4, oxlint 1.95.0, oxlint-tsgolint 7.0.2009 is not a supported set: @effect/tsgo 0.74.4, oxlint 1.96.0, oxlint-tsgolint 7.0.2009',
       ),
     ])
-    const previous = await effectServer({
+    const dropped = await effectServer({
       manifest: {
         devDependencies: {
           '@effect/tsgo': '0.74.1',
@@ -848,7 +848,7 @@ describe('effect', () => {
         },
       },
     })
-    expect(await findings(previous)).toEqual([])
+    expect(await findings(dropped)).toEqual([expect.stringContaining('is not a supported set')])
     const loose = await effectServer({
       manifest: { devDependencies: { ...trio, oxlint: '^1.96.0' } },
     })

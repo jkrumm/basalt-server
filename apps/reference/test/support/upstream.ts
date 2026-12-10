@@ -3,7 +3,7 @@
  * stages (rate limit, retries, breaker) on a `TestClock` with no socket open. `settle` moves the clock while the
  * program runs, because a retry sleeps on it.
  */
-import { tracingLayer } from 'basalt-server/effect'
+import { tracingLayer } from 'basalt-server/effect/tracing'
 import { recordingFetch } from 'basalt-server/test'
 import { testRuntime } from 'basalt-server/test/effect'
 import * as Clock from 'effect/Clock'

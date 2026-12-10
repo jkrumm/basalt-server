@@ -3,7 +3,8 @@
  * then the workers. A runtime built from it releases them in reverse: the retention schedule, the job workers
  * (waiting for running handlers), then the pool. Effect spans go to the OpenTelemetry provider the process started.
  */
-import { tracingLayer, type Transactions } from 'basalt-server/effect'
+import type { Transactions } from 'basalt-server/effect'
+import { tracingLayer } from 'basalt-server/effect/tracing'
 import { databaseLayer } from './db.ts'
 import type * as Duration from 'effect/Duration'
 import * as Layer from 'effect/Layer'

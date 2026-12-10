@@ -65,6 +65,29 @@ describe('packTest', () => {
   )
 })
 
+describe('packTest of basalt-server/effect alone', () => {
+  test(
+    'is red when the subpath loads a peer that effect and elysia do not bring',
+    async () => {
+      const dir = join(root, 'effect-peer')
+      const manifest = {
+        name: 'basalt-server',
+        version: '0.0.0',
+        type: 'module',
+        exports: { './effect': './src/effect.ts' },
+        files: ['src'],
+      }
+      await Bun.write(join(dir, 'package.json'), JSON.stringify(manifest))
+      // The first consumer installs every Effect peer, so only the second one can miss this import.
+      await Bun.write(join(dir, 'src/effect.ts'), "import 'drizzle-orm'\n")
+      const why = await failure(dir)
+      expect(why).toContain('basalt-server/effect: ')
+      expect(why).toContain("'drizzle-orm'")
+    },
+    TIMEOUT_MS,
+  )
+})
+
 describe('packTest of the lint preset', () => {
   const packages = resolve(import.meta.dir, '../packages')
 

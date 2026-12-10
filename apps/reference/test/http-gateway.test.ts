@@ -1,5 +1,5 @@
 /** The gateway against a local stub over HTTP: what it sends, the statuses it reads, and its resilience. */
-import { tracingLayer } from 'basalt-server/effect'
+import { tracingLayer } from 'basalt-server/effect/tracing'
 import { recordingTelemetry } from 'basalt-server/test'
 import { expect, test } from 'bun:test'
 import * as Effect from 'effect/Effect'

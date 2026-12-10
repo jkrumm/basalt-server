@@ -1,0 +1,4 @@
+project: basalt-server
+kind: Changed
+body: '`tracingLayer` moves to `basalt-server/effect/tracing`, so `basalt-server/effect` needs only `effect` and `elysia`: change the import, or drop `@effect/opentelemetry` if you never used the layer.'
+time: 2026-12-10T20:00:00+01:00

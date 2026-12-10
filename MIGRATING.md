@@ -3,6 +3,16 @@
 One section per release a server has to act on, newest first. A server that runs without the packages starts at
 "Adopting 1.0".
 
+## basalt-server 2.0.0: tracingLayer moves
+
+`basalt-server/effect` now needs `effect` and `elysia` only.
+
+- A server that uses `tracingLayer` changes the import: `import { tracingLayer } from 'basalt-server/effect/tracing'`. It
+  keeps `@effect/opentelemetry`.
+- A server that never used `tracingLayer` changes no code and no longer needs `@effect/opentelemetry`.
+- A server on the Effect lint takes `@effect/tsgo`, `oxlint` and `oxlint-tsgolint` as the set of `effect-tools.json`: the
+  older set (tsgo 0.74.1 with oxlint 1.95.0) is dropped, and doctor's `effect-tools` names a server still on it.
+
 ## Effect services: the release after basalt-server 1.12.0
 
 A server whose service code is hand-written I/O (its own `fetch` with retries, a pool, a transaction helper, a `ManagedRuntime` it builds and disposes itself) moves in step 11 of "Adopting 1.0" below, one commit per part. A server that has no Effect needs nothing. Doctor's rules `effect-preset`, `effect-layout` and `effect-tools`, and its `pin` check of the Effect family (`effect`, `@effect/*`, `drizzle-orm`), run only on a server that declares `effect`.
@@ -270,9 +280,9 @@ This file describes the newest source, which can be ahead of the release you ins
     server whose pin differs.
 
 11. **Effect services.** One commit per part, `make check` green after each; `src/effect/EFFECT.md` of the package has the API.
-    1. **Pins.** `effect`, `@effect/opentelemetry`, `@effect/sql-pg` and `drizzle-orm` exactly as `basalt-server/versions.json` names them, every `@effect/*` package at the version of `effect`; `@effect/tsgo`, `oxlint` and `oxlint-tsgolint` as one set of `effect-tools.json` in the package. Doctor's `pin` and `effect-tools` name a mismatch.
+    1. **Pins.** `effect`, `@effect/opentelemetry` (for `basalt-server/effect/tracing`), `@effect/sql-pg` and `drizzle-orm` (for `basalt-server/effect/db`) exactly as `basalt-server/versions.json` names them, every `@effect/*` package at the version of `effect`; `@effect/tsgo`, `oxlint` and `oxlint-tsgolint` as one set of `effect-tools.json` in the package. Doctor's `pin` and `effect-tools` name a mismatch.
     2. **Layout.** `src/http` is Elysia, `src/services` Effect, `src/core` neither; only `src/index.ts` reads `process.env`. Another layout goes into `package.json` as `"basaltServer": { "layout": { "services": ["src/db"], "core": "src/domain" } }` (keys `edge`, `services`, `core`).
-    3. **The runtime.** Replace the `ManagedRuntime` the entry file builds and its dispose step with `bootRuntime(lifecycle, layer)`, after the drain steps that must run first (event streams, the listener), and add `tracingLayer` to the layer so Effect spans nest under `requestSpan`.
+    3. **The runtime.** Replace the `ManagedRuntime` the entry file builds and its dispose step with `bootRuntime(lifecycle, layer)`, after the drain steps that must run first (event streams, the listener), and add `tracingLayer` of `basalt-server/effect/tracing` to the layer so Effect spans nest under `requestSpan`.
     4. **The edge.** Replace the local runner with `runner(runtime)` and the local error mapping with `createErrorProblem<AppError>({ Tag: document })`: a tagged error without a document does not compile.
     5. **The database.** `databaseLayer` and `migrateOnStart` from `basalt-server/effect/db` for the pool, Drizzle's Effect driver, `Transactions` and the migration lock; `withLibpqDefaults` from `basalt-server/effect/libpq` where `DATABASE_URL` leaves out what `PGHOST`, `PGPORT` and `PGUSER` name.
     6. **Calls to other services.** `HttpClientLive({ key })` replaces a hand-written `fetch` with retries; services use `ResilientHttpClient`. An agent, LLM or Hermes call gets no `Effect.timeout`. An upstream whose 5xx answers are expected takes `toleratedStatus` (its span is no error), a client whose errors name a URL with a credential takes `sanitizeError`, and a streamed body takes `idleTimeout`: `src/effect/EFFECT.md`, "Client spans".
