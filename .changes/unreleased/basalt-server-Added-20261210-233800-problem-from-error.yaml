@@ -1,0 +1,4 @@
+project: basalt-server
+kind: Added
+body: '`problemFromError(error, report)` from `basalt-server/elysia` is the `onError` of a server without Effect: it answers a validation, an unknown route and a server error as the problem documents `createErrorProblem` answers, and a server error goes to `report` with nothing of it in the body.'
+time: 2026-12-10T23:38:00+01:00

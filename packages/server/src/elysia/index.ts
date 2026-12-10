@@ -7,7 +7,13 @@ export { matchToken, MIN_TOKEN_LENGTH, parseTokens, type NamedToken } from '../t
 export { optionalJson } from './body.ts'
 export { checkContract, openApiDocument, type ContractOptions } from './contract.ts'
 export { createFeed, FEED_BACKLOG, type Feed, type FeedSubscription } from './feed.ts'
-export { PROBLEM_TYPE, Problem, problemResponse, type ProblemDocument } from './problem.ts'
+export {
+  PROBLEM_TYPE,
+  Problem,
+  problemFromError,
+  problemResponse,
+  type ProblemDocument,
+} from './problem.ts'
 export { requestSpan, type RequestSpanOptions } from './request-span.ts'
 export {
   encodeFrame,
