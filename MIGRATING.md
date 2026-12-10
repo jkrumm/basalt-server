@@ -29,9 +29,9 @@ fixes of part 3.
 - **(a) `basalt-server` to its newest release first** (`npm view basalt-server version`; read the sections above for each
   release between yours and it). Its peer is the pinned Elysia: until the pins match, doctor's `pin` allow keeps the check green.
 - **(b) The move, one commit.**
-   1. Pin `elysia` and `@elysia/openapi` to `node_modules/basalt-server/versions.json`, exactly, in `dependencies`. Pin
-      `@elysia/openapi` on a server with no OpenAPI document too: `basalt-server/elysia` imports it, and without it `tsc` fails
-      (TS2307 in `elysia/contract.ts`). Elysia 2 takes `typebox`, `exact-mirror` and `openapi-types` as peers, with minimum
+   1. Pin `elysia` and `@elysia/openapi` to `node_modules/basalt-server/versions.json`, exactly, in `dependencies`. A
+      server with no OpenAPI document leaves `@elysia/openapi` out: only `openApiDocument` and `checkContract` load it.
+      Elysia 2 takes `typebox`, `exact-mirror` and `openapi-types` as peers, with minimum
       ranges only: pin the versions `bun install` names, exactly (the pilot: typebox 1.4.7, exact-mirror 1.2.8, openapi-types 12.1.3).
    2. Delete the `pin` allow from `basaltServer.doctor.allow` (and the `doctor` and `basaltServer` objects, once empty): an
       allow that suppresses nothing is a finding, and the pin finding is gone with step 1.

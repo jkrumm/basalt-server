@@ -1,0 +1,4 @@
+project: basalt-server
+kind: Fixed
+body: '`basalt-server/elysia` bundles in a server that does not install the optional peer `@elysia/openapi`: drop `--external @elysia/openapi` from its build.'
+time: 2026-12-10T03:43:53.81001+01:00
