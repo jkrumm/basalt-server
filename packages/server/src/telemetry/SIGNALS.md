@@ -19,6 +19,8 @@ await withSpan('invoice.render', { attributes: { 'invoice.format': 'pdf' } }, as
 
 `basalt.event_loop.lag` is the latest a 1 s timer fired since the previous collection, so one stall shows however long the interval is. `jobLayer` (`basalt-server/effect`) emits the two `basalt.job.*` instruments, once a run; a runner of your own uses the same names. Attribute values are fixed strings, never an id.
 
+`runProcess` (`basalt-server/process`) runs in a span `process.run` with `process.executable.name` (the program's file name), `process.exit.code` (absent when a signal ended it) and `basalt.process.timed_out`. Its status is error on a timeout or anything but exit 0. No argument goes into it.
+
 - These are the OpenTelemetry API (`trace`, `metrics`, `logs`, `context`, `propagation`); a log is `logs.getLogger(name).emit({ body })`. Without an endpoint they do nothing.
 - **Create a meter (`metrics.getMeter(name).createCounter(...)`) after `startTelemetry`**, never at module top level (imports run first): an instrument made earlier stays silent for good.
 - An observable gauge exports only the attribute sets observed in its current callback; stop observing a set to end its series. An omitted series is not a zero: observe zero explicitly when a consumer needs it. No other instrument ends a series: a counter, histogram, up-down counter, observable (up-down) counter or `createGauge` repeats each attribute set until the process ends, so report a count that has to disappear or drop as an observable gauge.

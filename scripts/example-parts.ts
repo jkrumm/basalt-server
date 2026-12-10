@@ -18,6 +18,7 @@ export const DOC = join(APP, 'docs/example.md')
 /** What the app is not asked to show, and why. A new entry needs a reason a reader can check. */
 export const NOT_SHOWN: Readonly<Record<string, string>> = {
   '.': 'a placeholder with no export',
+  './process': 'the reference app runs no child process; the package test runs the real runner',
   './test/node': 'the test kit of a server on Node; the reference app runs on Bun',
 }
 
