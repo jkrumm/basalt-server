@@ -1,12 +1,23 @@
 # A server's own span, metric or log
 
 ```ts
-import { SpanStatusCode, trace } from 'basalt-server/telemetry'
+import { withSpan } from 'basalt-server/telemetry'
 
-await trace.getTracer('example-server').startActiveSpan('invoice.render', async (span) => {
-  try { await render() } catch (e) { span.setStatus({ code: SpanStatusCode.ERROR }); throw e } finally { span.end() }
+await withSpan('invoice.render', { attributes: { 'invoice.format': 'pdf' } }, async (span) => {
+  span.setAttribute('invoice.pages', await render())
 })
 ```
+
+- `withSpan(name, { attributes?, kind? }, fn)` resolves what `fn` returns. The span is a child of the active one and is active inside `fn`; it ends when `fn` settles. A throw is recorded as an exception, sets `error.type` to the error's name (`_OTHER` for a value that is no `Error`) and the status to error without a message, and is rethrown. Effect code uses `Effect.withSpan`.
+
+| Metric | Instrument | Unit | Attributes | Emitted by |
+|-|-|-|-|-|
+| `process.uptime` | observable gauge | s | | `startTelemetry` |
+| `basalt.event_loop.lag` | observable gauge | ms | | `startTelemetry`; `eventLoopLag: false` turns it off |
+| `basalt.job.runs` | counter | | `job`, `outcome` (`ok` or `error`) | a job runner |
+| `basalt.job.duration` | histogram | ms | `job` | a job runner |
+
+`basalt.event_loop.lag` is the latest a 1 s timer fired since the previous collection, so one stall shows however long the interval is. A job runner emits the two `basalt.job.*` names as written. Attribute values are fixed strings, never an id.
 
 - These are the OpenTelemetry API (`trace`, `metrics`, `logs`, `context`, `propagation`); a log is `logs.getLogger(name).emit({ body })`. Without an endpoint they do nothing.
 - **Create a meter (`metrics.getMeter(name).createCounter(...)`) after `startTelemetry`**, never at module top level (imports run first): an instrument made earlier stays silent for good.

@@ -22,12 +22,14 @@ import {
 } from '@opentelemetry/sdk-metrics'
 import { BatchSpanProcessor, TracerProvider, type SpanProcessor } from '@opentelemetry/sdk-trace'
 export type { ReadableSpan, SpanProcessor } from '@opentelemetry/sdk-trace'
+import { observeEventLoopLag } from './event-loop.ts'
 import { reportExports } from './export-report.ts'
 export { parseOtlpHeaders } from './headers.ts'
 export { createOtlpSender, type OtlpSendResult, type OtlpSenderOptions } from './sender.ts'
 import { telemetryResource, type ResourceOptions } from './resource.ts'
 import { idGenerator } from './root-span.ts'
 export { startRootSpan, type RootSpanOptions } from './root-span.ts'
+export { withSpan, type WithSpanOptions } from './span.ts'
 import { deltaObservableGauges } from './temporality.ts'
 
 // What a server records its own signals with: the API alone, which does nothing until a provider is registered.
@@ -71,6 +73,8 @@ export type TelemetryOptions = ResourceOptions & {
   readonly metricIntervalMs?: number | undefined
   /** The attribute keys each instrument keeps, by instrument name: any other attribute of it is dropped before export. */
   readonly metricLabels?: Readonly<Record<string, readonly string[]>> | undefined
+  /** `false` leaves out the `basalt.event_loop.lag` gauge and its timer. Default on. */
+  readonly eventLoopLag?: boolean | undefined
   /** Called in order before the trace exporter. Does not affect logs or metrics. */
   readonly spanProcessors?: readonly SpanProcessor[] | undefined
   /** Called in order on each log record before the log exporter. Does not affect spans or metrics. */
@@ -135,8 +139,8 @@ export function startTelemetry(options: TelemetryOptions): Telemetry {
       }),
     ],
   })
-  meterProvider
-    .getMeter('basalt-server')
+  const meter = meterProvider.getMeter('basalt-server')
+  meter
     .createObservableGauge('process.uptime', { unit: 's' })
     .addCallback((gauge) => gauge.observe(process.uptime()))
 
@@ -145,6 +149,7 @@ export function startTelemetry(options: TelemetryOptions): Telemetry {
   trace.setGlobalTracerProvider(tracerProvider)
   logs.setGlobalLoggerProvider(loggerProvider)
   metrics.setGlobalMeterProvider(meterProvider)
+  const stopEventLoopLag = options.eventLoopLag === false ? undefined : observeEventLoopLag(meter)
 
   const close = async () => {
     const providers = [tracerProvider, loggerProvider, meterProvider]
@@ -159,6 +164,8 @@ export function startTelemetry(options: TelemetryOptions): Telemetry {
     }, SHUTDOWN_BOUND_MS)
     await Promise.race([flushed, bound.promise])
     clearTimeout(timer)
+    // After the flush, so the last export still carries the gauge.
+    stopEventLoopLag?.()
     for (const api of [trace, logs, metrics, propagation, context]) api.disable()
   }
   let closing: Promise<void> | undefined

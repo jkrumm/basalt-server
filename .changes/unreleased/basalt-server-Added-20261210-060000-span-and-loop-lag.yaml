@@ -1,0 +1,4 @@
+project: basalt-server
+kind: Added
+body: '`basalt-server/telemetry` has `withSpan(name, options, fn)` for code without Effect, and `startTelemetry` reports the gauge `basalt.event_loop.lag` (ms, the latest a 1 s timer fired since the previous collection) unless `eventLoopLag: false`. `src/telemetry/SIGNALS.md` names it and the metrics a job runner emits.'
+time: 2026-12-10T06:00:00+01:00

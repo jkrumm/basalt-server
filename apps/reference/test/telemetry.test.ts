@@ -1,6 +1,7 @@
 /** The app's telemetry against a stub OTLP receiver. */
 import { expect, test } from 'bun:test'
-import { createOtlpSender } from 'basalt-server/telemetry'
+import { recordingTelemetry } from 'basalt-server/test'
+import { createOtlpSender, withSpan } from 'basalt-server/telemetry'
 import { parseEnv } from '../src/core/env.ts'
 import { startAppTelemetry } from '../src/telemetry.ts'
 
@@ -153,6 +154,16 @@ test('relays a browser body with the exporter headers and none of the client, wi
     release.resolve()
     await collector.stop(true)
   }
+})
+
+test('work outside Effect runs in a span of its own', async () => {
+  const recording = recordingTelemetry()
+  try {
+    expect(await withSpan('notes.export', { attributes: { format: 'json' } }, () => 3)).toBe(3)
+  } finally {
+    recording.stop()
+  }
+  expect(recording.spans).toMatchObject([{ name: 'notes.export', attributes: { format: 'json' } }])
 })
 
 test('sends the uptime gauge with the resource attributes', async () => {
