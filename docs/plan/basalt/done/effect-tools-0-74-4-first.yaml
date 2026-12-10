@@ -2,6 +2,8 @@ title: 'effect-tools.json: @effect/tsgo 0.74.4 with oxlint 1.96.0 becomes the fi
 kind: chore
 gates:
   - date: 2026-12-10T14:30:00Z
+issue: 6563
+outcome: done
 facts:
   why: Issue 6067 added the set @effect/tsgo 0.74.4, oxlint 1.96.0, oxlint-tsgolint 7.0.2009 (basalt-config's toolPins) as the second set of effect-tools.json. 0.74.4 was published 2026-12-03T14:19Z and bunfig.toml holds every non-first-party version for seven days, so it installs from 2026-12-10 14:20 UTC; until then the template check (basalt-server init takes the first set) and the reference app cannot install it.
   what: packages/server/effect-tools.json (order), apps/reference/package.json (@effect/tsgo 0.74.4, oxlint 1.96.0), bun.lock, docs/spikes/effect.md (the pin table and its last sentence), and one changie fragment under .changes/unreleased/.
