@@ -2,6 +2,7 @@
 import { z } from 'zod'
 import { withLibpqDefaults } from 'basalt-server/effect/libpq'
 import { parseTokens, type NamedToken } from 'basalt-server/tokens'
+import { parseEnv as parseVariables } from 'basalt-server/env'
 import { parseOtlpHeaders } from 'basalt-server/telemetry'
 
 export type Env = {
@@ -87,15 +88,7 @@ const schema = variables
 
 /** Throws one line that names every wrong variable and never quotes a value. */
 export function parseEnv(source: Readonly<Record<string, string | undefined>>): Env {
-  // A variable set to nothing counts as unset, so its default applies.
-  const set = Object.fromEntries(Object.entries(source).filter(([, value]) => value !== ''))
-  const parsed = schema.safeParse(set)
-  if (!parsed.success) {
-    throw new Error(
-      parsed.error.issues.map((issue) => `${issue.path.join('.')}: ${issue.message}`).join('; '),
-    )
-  }
-  const env = parsed.data
+  const env = parseVariables(schema, source)
   return {
     port: env.PORT,
     host: env.HOST,

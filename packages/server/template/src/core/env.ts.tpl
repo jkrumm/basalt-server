@@ -1,4 +1,5 @@
 /** The process's configuration, parsed once at boot from the environment object `main.ts` passes in. */
+import { parseEnv as parseVariables } from 'basalt-server/env'
 import { parseOtlpHeaders } from 'basalt-server/telemetry'
 import { parseTokens, type NamedToken } from 'basalt-server/tokens'
 import { z } from 'zod'
@@ -49,15 +50,7 @@ const schema = z.object({
 
 /** Throws one line that names every wrong variable and never quotes a value. */
 export function parseEnv(source: Readonly<Record<string, string | undefined>>): Env {
-  // A variable set to nothing counts as unset, so its default applies.
-  const set = Object.fromEntries(Object.entries(source).filter(([, value]) => value !== ''))
-  const result = schema.safeParse(set)
-  if (!result.success) {
-    throw new Error(
-      result.error.issues.map((issue) => `${issue.path.join('.')}: ${issue.message}`).join('; '),
-    )
-  }
-  const env = result.data
+  const env = parseVariables(schema, source)
   return {
     port: env.PORT,
     host: env.HOST,

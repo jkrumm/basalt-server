@@ -4,7 +4,7 @@ For a server author. Read the installed `node_modules/basalt-server/AGENTS.md`, 
 
 ## A new server
 
-`bunx basalt-server init <dir> --name <name>` writes the smallest full server into a new or empty directory (it refuses one that holds anything) and installs nothing: then `bun install` and `make check`. The copy's `AGENTS.md` says what to replace first.
+`bunx basalt-server init <dir> --name <name>` writes the smallest full server into a new or empty directory and installs nothing: then `bun install` and `make check`. The copy's `AGENTS.md` says what to replace first.
 
 ## Telemetry
 
@@ -16,7 +16,7 @@ await telemetry.shutdown() // the drain's last step; never rejects
 ```
 
 - Call it once, right after parsing the environment; a refused option throws one line naming the key. `namespace` is the product; `appEnv` is `APP_ENV` (`'prod'` or `'dev'`, not `NODE_ENV`) and prod requires `gitSha`; `endpoint` is the OTLP base URL without `/v1/...`; unset or empty builds nothing and checks nothing, so a prod image with `gitSha: 'local'` still starts.
-- `headers: parseOtlpHeaders(process.env.OTEL_EXPORTER_OTLP_HEADERS)`: `name=value` pairs separated by commas, split at the first `=`, values percent-decoded, blank pairs skipped; a malformed entry throws `entry N: ...` without quoting a value. Do not parse the variable by hand.
+- `headers: parseOtlpHeaders(process.env.OTEL_EXPORTER_OTLP_HEADERS)`: `name=value` pairs separated by commas, split at the first `=`, values percent-decoded, blank pairs skipped; a malformed entry throws `entry N: ...` without quoting a value.
 - `metricLabels: { 'a.count': ['build'] }` keeps only the listed attribute keys of that instrument on export: a stray label cannot reach a series. Spans and logs are not filtered: scrub them with `spanProcessors` and `logRecordProcessors` (`src/telemetry/SIGNALS.md`).
 - The SDK versions are this package's own: add no `@opentelemetry/sdk-*` or exporter beside it.
 - Before sending records that are already encoded (relaying a browser's OTLP body, replaying stored rows), read `src/telemetry/SENDER.md`: `createOtlpSender` owns the send, so write no `fetch` to the collector.
@@ -42,11 +42,11 @@ An edge folder with another name (`routes`, `api`) needs this beside `extends`; 
 - A Node process (a Playwright suite) imports `freePort` and `startTestCluster` from `basalt-server/test/node`; `basalt-server/test` needs Bun. `cluster.stopSync()` is for `process.on('exit', …)`.
 - Needs PostgreSQL 16+: `PG_BIN_DIR`, else `initdb` on `PATH`, else Homebrew's or `/usr/lib/postgresql`'s newest. Missing, the run fails; never skip it.
 - `await freePort()` gives a port from 10000 to 32767, outside what `listen(0)` hands out. `await until(check, label, timeoutMs = 5000)` returns the first truthy value. `recordingFetch((request) => new Response())` returns `{ fetch, calls }`: inject `fetch`, never assign `globalThis.fetch`.
-- A process smoke: `startServerProcess({ entry, env, cwd?, preload?, healthPath? })` runs the entry on a free port (as `PORT`, or `portVariable`), resolves once `healthPath` (default `/health`) answers 2xx and gives `base`, `health()` (the same path), `output()`, `stop()` (SIGTERM, then `{ code, stdout, stderr }`) and `kill()` for `afterAll`; `runServerProcess` runs a boot that must fail to its end. `env` is the whole environment. Give the test a timeout above `timeoutMs` (30 s).
+- A process smoke: `startServerProcess({ entry, env, cwd?, preload?, healthPath? })` runs the entry on a free port (as `PORT`, or `portVariable`), resolves once `healthPath` (default `/health`) answers 2xx and gives `base`, `health()`, `output()`, `stop()` (SIGTERM, then `{ code, stdout, stderr }`) and `kill()` for `afterAll`; `runServerProcess` runs a boot that must fail to its end. `env` is the whole environment. Give the test a timeout above `timeoutMs` (30 s).
 
 ## Coverage
 
-Before setting a `bunfig.toml` coverage gate, read `src/test-kit/COVERAGE.md`: keys, floors, a miss.
+Before setting a `bunfig.toml` coverage gate, read `src/test-kit/COVERAGE.md`.
 
 ## Lifecycle
 
@@ -59,13 +59,14 @@ lifecycle.onDrain('listener', () => drainListener(server))
 app.get('/health', () => lifecycle.health.response())
 ```
 
+- Your `parseEnv` calls `parseEnv(schema, source)` of `basalt-server/env` (any Standard Schema): empty is unset, one line names each wrong variable. Keep values out of schema messages.
 - Before a boot step, a drain step, `/health` or a shutdown, read `src/lifecycle/DRAIN.md`: signals, exit codes, timeouts and the listener.
 
 - Before serving a WebSocket, read `src/lifecycle/WEBSOCKETS.md`: the native handler, the socket drain, close code 4002.
 
 ## Elysia
 
-`elysia` and `@elysia/openapi` are optional peers at the exact versions in `basalt-server/versions.json`: one copy of Elysia a server. A server that imports only `lifecycle`, `telemetry` or `test` installs neither.
+`elysia` and `@elysia/openapi` are optional peers, exact in `basalt-server/versions.json`: one copy a server.
 
 ```ts
 import { bearer, checkContract, requestSpan, sseResponse, sseSchema } from 'basalt-server/elysia'

@@ -1,0 +1,4 @@
+project: basalt-server
+kind: Added
+body: '`basalt-server/env`: `parseEnv(schema, source)` parses an environment with any Standard Schema (zod 4 is one), reads an empty variable as unset and throws one line that names every wrong variable without printing the input.'
+time: 2026-12-10T22:25:14.057323+01:00
