@@ -4,7 +4,7 @@
  * `checkContract` from a plain `bun test` and from one command that passes `write: true`.
  *
  * The generator is `@elysia/openapi`'s, loaded when the check runs: a server that never calls it needs no copy, at
- * runtime or in its typecheck.
+ * runtime, in its typecheck or in its bundle.
  */
 import type { AnyElysia } from 'elysia'
 import { PROBLEM_TYPE } from './problem.ts'
@@ -41,16 +41,28 @@ function withContentTypes(operation: Operation, types: Readonly<Record<string, s
   }
 }
 
+/**
+ * The peer is optional and a server compiles and bundles this file. The literal stays, so a bundler takes the plugin
+ * where it is installed; the `try` keeps a bundle without it from failing to resolve.
+ */
+async function loadGenerator() {
+  try {
+    // Without the plugin the import must not be a type error either. Not `ts-expect-error`, which fails where the
+    // plugin is installed.
+    // oxlint-disable-next-line typescript/ban-ts-comment
+    // @ts-ignore
+    return await import('@elysia/openapi')
+  } catch (cause) {
+    throw new Error('the OpenAPI document needs @elysia/openapi: install it', { cause })
+  }
+}
+
 /** The document of `app`; the same bytes on every build. */
 export async function openApiDocument(
   app: AnyElysia,
   options: Pick<ContractOptions, 'title' | 'version' | 'contentTypes' | 'auth'>,
 ) {
-  // The peer is optional and a server compiles this file: without the plugin the import must not be an error there.
-  // Not `ts-expect-error`, which fails where the plugin is installed. The literal stays, so a bundler still follows it.
-  // oxlint-disable-next-line typescript/ban-ts-comment
-  // @ts-ignore
-  const { toOpenAPISchema } = await import('@elysia/openapi')
+  const { toOpenAPISchema } = await loadGenerator()
   const { paths, components } = toOpenAPISchema(app)
   const types = { Problem: PROBLEM_TYPE, ...options.contentTypes }
   for (const path of Object.values(paths)) {

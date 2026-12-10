@@ -249,10 +249,10 @@ async function productionInstallLacksTools(
 }
 
 /**
- * A server with no OpenAPI document typechecks `basalt-server/elysia` without `@elysia/openapi`, an optional peer:
- * the package ships TypeScript source, so the consumer's compiler reads every import in it.
+ * A server with no OpenAPI document typechecks and bundles `basalt-server/elysia` without `@elysia/openapi`, an
+ * optional peer: the package ships TypeScript source, so the consumer's compiler and bundler read every import in it.
  */
-async function elysiaTypechecks(consumer: string): Promise<void> {
+async function elysiaWithoutOpenApi(consumer: string): Promise<void> {
   if (await Bun.file(join(consumer, 'node_modules/@elysia/openapi/package.json')).exists()) {
     throw new Error('the consumer holds @elysia/openapi: its typecheck would prove nothing')
   }
@@ -269,6 +269,13 @@ async function elysiaTypechecks(consumer: string): Promise<void> {
     }),
   )
   await run(['bun', '--no-install', 'node_modules/typescript/bin/tsc', '-p', '.'], consumer)
+  // Minified too: a bundler that folds constants follows more specifiers.
+  for (const flags of [[], ['--minify']]) {
+    await run(
+      ['bun', 'build', 'typecheck.ts', '--target=bun', '--outdir=bundle', ...flags],
+      consumer,
+    )
+  }
 }
 
 /** The optional peers of the Effect parts: `effect`, every `@effect/*` package and the Drizzle driver. */
@@ -340,7 +347,7 @@ if (failed.length > 0) {
     }
     if (absent.length > 0) throw new Error(`the tarball lacks a bin target: ${absent.join(', ')}`)
     if (PRESET in tarballs) {
-      if (imports.includes(`${PRESET}/elysia`)) await elysiaTypechecks(consumer)
+      if (imports.includes(`${PRESET}/elysia`)) await elysiaWithoutOpenApi(consumer)
       if (
         packed.some(({ manifest }) => manifest.name === PRESET && binTargets(manifest).length > 0)
       ) {
