@@ -264,14 +264,65 @@ async function basePins(packageDirs: string[]): Promise<Record<string, string>> 
     const manifest = await readManifest(join(dir, 'package.json'))
     if (manifest['name'] !== BASE) continue
     const pins = manifest['toolPins']
-    if (!isRecord(pins)) return {}
-    return Object.fromEntries(
-      Object.entries(pins).filter(
-        (entry): entry is [string, string] => typeof entry[1] === 'string',
-      ),
-    )
+    return isRecord(pins) ? stringEntries(pins) : {}
   }
   return {}
+}
+
+/** The package whose `effect-tools.json` names the Effect lint sets. */
+const SERVER = 'basalt-server'
+/** `@effect/tsgo` runs only named versions of these, so beside it neither moves alone. */
+const EFFECT_LINT = ['oxlint', 'oxlint-tsgolint']
+
+/** The Effect lint set of the packed server that holds the base's pins; none when no set does. */
+async function effectSet(
+  packageDirs: string[],
+  pins: Record<string, string>,
+): Promise<Record<string, string> | undefined> {
+  for (const dir of packageDirs) {
+    const manifest = await readManifest(join(dir, 'package.json'))
+    const path = join(dir, 'effect-tools.json')
+    if (manifest['name'] !== SERVER || !existsSync(path)) continue
+    const sets = (await readManifest(path))['sets']
+    if (!Array.isArray(sets)) throw new Error(`${path} has no sets`)
+    const found = sets.filter(isRecord).find((set) => EFFECT_LINT.every((t) => set[t] === pins[t]))
+    return found && stringEntries(found)
+  }
+  return undefined
+}
+
+function stringEntries(record: Manifest): Record<string, string> {
+  return Object.fromEntries(
+    Object.entries(record).filter(
+      (entry): entry is [string, string] => typeof entry[1] === 'string',
+    ),
+  )
+}
+
+/**
+ * What a manifest is moved to. One with the Effect lint that lags on its tools moves as a whole
+ * set, so its pin compare passes and its `@effect/tsgo` accepts the oxlint; with no set for the
+ * base's pins, or a `catalog:` entry among them, it keeps its own.
+ */
+function wantedPins(
+  manifest: Manifest,
+  pins: Record<string, string>,
+  set: Record<string, string> | undefined,
+): Record<string, string> {
+  if (!declares(manifest, ['@effect/tsgo'])) return pins
+  const asked = ['dependencies', 'devDependencies'].flatMap((section) => {
+    const entries = manifest[section]
+    return isRecord(entries) ? Object.entries(stringEntries(entries)) : []
+  })
+  // A `catalog:` entry is never rewritten, so nothing beside it moves either.
+  const catalog = asked.some(
+    ([tool, spec]) =>
+      ['@effect/tsgo', ...EFFECT_LINT].includes(tool) && spec.startsWith('catalog:'),
+  )
+  const lags = asked.some(([tool, spec]) => EFFECT_LINT.includes(tool) && spec !== pins[tool])
+  if (!catalog && !lags) return pins
+  if (!catalog && set) return { ...pins, ...set }
+  return Object.fromEntries(Object.entries(pins).filter(([tool]) => !EFFECT_LINT.includes(tool)))
 }
 
 /**
@@ -297,6 +348,7 @@ async function useTarballs(
   pkg: string,
   packed: Packed[],
   pins: Record<string, string>,
+  set: Record<string, string> | undefined,
 ): Promise<string[]> {
   const rootPath = join(base, 'package.json')
   const pkgPath = join(resolve(worktree, pkg), 'package.json')
@@ -305,7 +357,8 @@ async function useTarballs(
   }
   const root = await readManifest(rootPath)
   const target = pkgPath === rootPath ? root : await readManifest(pkgPath)
-  for (const manifest of new Set([root, target])) alignToolPins(manifest, pins)
+  for (const manifest of new Set([root, target]))
+    alignToolPins(manifest, wantedPins(manifest, pins, set))
   const overrides = isRecord(root['overrides']) ? { ...root['overrides'] } : {}
   for (const { manifest, tarball } of packed) {
     declare(target, manifest.name, `file:${tarball}`)
@@ -327,12 +380,13 @@ async function gate(
   target: string,
   packed: Packed[],
   pins: Record<string, string>,
+  set: Record<string, string> | undefined,
   options: RunOptions,
 ): Promise<number> {
   const base = installRoot(worktree, pkg)
   const names = packed.map(({ manifest }) => manifest.name)
   if (resolve(worktree, pkg) === worktree) await refuseUnreached(worktree, names)
-  const manifests = await useTarballs(worktree, base, pkg, packed, pins)
+  const manifests = await useTarballs(worktree, base, pkg, packed, pins, set)
   const installed = await run(['bun', 'install'], base, options)
   if (installed !== 0) throw new Error(`bun install exited ${installed}`)
   // The edit must not turn the server's own format check red: sort the keys the way it does.
@@ -347,6 +401,29 @@ async function gate(
     if (formatted !== 0) throw new Error(`oxfmt on the edited manifests exited ${formatted}`)
   }
   return run(['make', target], worktree, options)
+}
+
+/**
+ * Refuses a target that runs nothing, such as a `.PHONY` name without a recipe: `make` exits 0 on
+ * it, which reads as a green gate. A dry run lists what would run; the shell that does nothing keeps
+ * it from running the recipe lines that call `$(MAKE)`, which `-n` alone does not skip. A target
+ * `make` cannot read is left to the real run, which reports it. `$(shell)` returns nothing in this
+ * dry run, so a recipe made only of what it returns is refused too.
+ */
+async function refuseEmptyTarget(worktree: string, target: string): Promise<void> {
+  const child = Bun.spawn(['make', '-n', 'SHELL=/usr/bin/true', target], {
+    cwd: worktree,
+    env: childEnv(),
+    stdin: 'ignore',
+    stdout: 'pipe',
+    stderr: 'ignore',
+  })
+  const [stdout, code] = await Promise.all([new Response(child.stdout).text(), child.exited])
+  // What is left without make's own messages is the recipe.
+  const recipe = stdout.split('\n').filter((line) => line !== '' && !/^make(\[\d+\])?: /.test(line))
+  if (code === 0 && recipe.length === 0) {
+    throw new Error(`make ${target} runs nothing here: pass a TARGET that has a recipe`)
+  }
 }
 
 /** Removes the worktree and the temporary directory; false when something of it is left. */
@@ -382,11 +459,13 @@ async function check(
     log(`consumer check: ${name} at ${tip.ref} ${tip.sha.slice(0, 9)}, in ${worktree}`)
     const added = await git(repo, 'worktree', 'add', '--detach', worktree, tip.sha)
     if (added.code !== 0) throw new Error(`git worktree add failed: ${added.output}`)
+    await refuseEmptyTarget(worktree, target)
     const versions = await pinnedVersions(worktree, pkg)
     const packed = await Array.fromAsync(packPackages(packageDirs, scratch, versions))
     signal.throwIfAborted()
     const pins = await basePins(packageDirs)
-    code = await gate(worktree, pkg, target, packed, pins, options)
+    const set = await effectSet(packageDirs, pins)
+    code = await gate(worktree, pkg, target, packed, pins, set, options)
     if (code !== 0) reason = `make ${target} exited ${code}`
   } catch (error) {
     reason = error instanceof Error ? error.message : String(error)
