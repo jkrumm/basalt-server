@@ -19,7 +19,7 @@ const TEMPLATE = join(PACKAGE, 'template')
  * Pins no package of this repo carries. `make check` holds each equal to the repo's own (`test/init.test.ts`), so a
  * move of the repo's pin is a move of the template's.
  */
-export const FIXED_PINS = { bun: '1.4.5', '@types/bun': '1.4.4', zod: '4.6.7' } as const
+export const FIXED_PINS = { bun: '1.4.5', '@types/bun': '1.4.5', zod: '4.6.7' } as const
 
 type Pins = Record<string, string>
 
