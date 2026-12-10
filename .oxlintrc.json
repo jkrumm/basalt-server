@@ -9,5 +9,15 @@
     "docs/spikes/**",
     "packages/server/test/oxlint/fixtures/**",
     "packages/server/src/test-kit/node.mjs"
-  ]
+  ],
+  "overrides": [
+    {
+      "files": ["**/test/**", "**/*.test.ts", "**/*.test.tsx"],
+      "rules": {
+        "typescript/await-thenable": "off",
+        "basalt-server/await-matcher": "error"
+      }
+    }
+  ],
+  "jsPlugins": ["./packages/server/src/lint/test-rules.mjs"]
 }
