@@ -53,7 +53,7 @@ each package's publisher is replaced.
 ## A new package name
 
 npm sets a trusted publisher only on a package that exists. Once per package, a person with the npm account runs, on
-a machine with a browser and npm 11.15 or later:
+a machine with a browser, in a terminal, and npm 11.15 or later:
 
 ```sh
 bash scripts/npm-bootstrap.sh <package>
