@@ -8,12 +8,12 @@ named: the OpenAPI schema needs no `mapJsonSchema`, and the `try` ban is a local
 |-|-|
 | `effect`, `@effect/opentelemetry`, `@effect/sql-pg` | 4.2.0 |
 | `drizzle-orm`, `drizzle-kit` | 1.0.0-rc.6 |
-| `@effect/tsgo` | 0.74.1 |
-| `oxlint` | 1.95.0, a version `@effect/tsgo` 0.74.1's README lists |
+| `@effect/tsgo` | 0.74.4 |
+| `oxlint` | 1.96.0, the root's version and the one `@effect/tsgo` 0.74.4 takes |
 | `oxlint-tsgolint` | 7.0.2009, likewise |
 
-The root lints with oxlint 1.96.0, which `@effect/tsgo` supports from 0.74.3. That release clears the seven-day wait on
-2026-12-10, so `apps/reference` pins its own oxlint until the standard moves both.
+The root and `apps/reference` both lint with oxlint 1.96.0, the oxlint that `@effect/tsgo` 0.74.4 takes. That set is the
+first of `effect-tools.json`; the 0.74.1 set stays supported until the next major.
 
 ## Marks
 

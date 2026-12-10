@@ -1,13 +1,13 @@
 {
   "sets": [
     {
-      "@effect/tsgo": "0.74.1",
-      "oxlint": "1.95.0",
+      "@effect/tsgo": "0.74.4",
+      "oxlint": "1.96.0",
       "oxlint-tsgolint": "7.0.2009"
     },
     {
-      "@effect/tsgo": "0.74.4",
-      "oxlint": "1.96.0",
+      "@effect/tsgo": "0.74.1",
+      "oxlint": "1.95.0",
       "oxlint-tsgolint": "7.0.2009"
     }
   ]
