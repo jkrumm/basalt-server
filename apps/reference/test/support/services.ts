@@ -2,7 +2,7 @@
  * The services on fakes, in a runtime with a TestClock set to `START` and a logger that keeps the lines: what the
  * use case, delivery and route tests run their programs on.
  */
-import { tracingLayer } from 'basalt-server/effect'
+import { tracingLayer } from 'basalt-server/effect/tracing'
 import { createFeed } from 'basalt-server/elysia'
 import { testRuntime } from 'basalt-server/test/effect'
 import * as Layer from 'effect/Layer'

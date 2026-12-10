@@ -287,6 +287,56 @@ function effectPins(pins: Record<string, string>): Record<string, string> {
   )
 }
 
+/** Imports every specifier from `consumer`'s own node_modules; throws naming each one that fails, with why. */
+async function importAll(consumer: string, specifiers: string[]): Promise<void> {
+  await Bun.write(
+    join(consumer, 'import-all.ts'),
+    `const failed: string[] = []
+for (const specifier of ${JSON.stringify(specifiers)}) {
+  try {
+    await import(specifier)
+  } catch (error) {
+    failed.push(\`\${specifier}: \${error instanceof Error ? error.message : String(error)}\`)
+  }
+}
+if (failed.length > 0) {
+  console.error(failed.join('\\n'))
+  process.exit(1)
+}
+`,
+  )
+  // --no-install: Bun must not fetch from npm what the tarballs fail to provide.
+  await run(['bun', '--no-install', 'import-all.ts'], consumer)
+}
+
+/**
+ * A server that takes `basalt-server/effect` alone installs `effect` and `elysia` and no other optional peer, so
+ * nothing the subpath loads may need one: the other Effect peers belong to the subpaths that name them.
+ */
+async function effectAlone(
+  consumer: string,
+  tarballs: Record<string, string>,
+  pins: Record<string, string>,
+): Promise<void> {
+  await Bun.write(
+    join(consumer, 'package.json'),
+    JSON.stringify({
+      private: true,
+      dependencies: { effect: pins.effect, elysia: pins.elysia, ...tarballs },
+      overrides: tarballs,
+    }),
+  )
+  // Hoisted: every installed package is at the top of node_modules, where the check below looks.
+  await run(['bun', 'install', '--linker', 'hoisted'], consumer)
+  for (const peer of Object.keys(effectPins(pins))) {
+    if (peer === 'effect') continue
+    if (await Bun.file(join(consumer, 'node_modules', peer, 'package.json')).exists()) {
+      throw new Error(`the effect-only consumer holds ${peer}: its import would prove nothing`)
+    }
+  }
+  await importAll(consumer, [`${PRESET}/effect`])
+}
+
 /** Returns the specifiers it imported; throws with every one that failed. */
 export async function packTest(packageDirs: string[]): Promise<string[]> {
   const scratch = await mkdtemp(join(tmpdir(), 'pack-test-'))
@@ -319,24 +369,10 @@ export async function packTest(packageDirs: string[]): Promise<string[]> {
       }),
     )
     await run(['bun', 'install'], consumer)
-    await Bun.write(
-      join(consumer, 'import-all.ts'),
-      `const failed: string[] = []
-for (const specifier of ${JSON.stringify(imports)}) {
-  try {
-    await import(specifier)
-  } catch (error) {
-    failed.push(\`\${specifier}: \${error instanceof Error ? error.message : String(error)}\`)
-  }
-}
-if (failed.length > 0) {
-  console.error(failed.join('\\n'))
-  process.exit(1)
-}
-`,
-    )
-    // --no-install: Bun must not fetch from npm what the tarballs fail to provide.
-    await run(['bun', '--no-install', 'import-all.ts'], consumer)
+    await importAll(consumer, imports)
+    if (imports.includes(`${PRESET}/effect`)) {
+      await effectAlone(join(scratch, 'effect-consumer'), tarballs, pins)
+    }
     const absent: string[] = []
     for (const { manifest } of packed) {
       for (const target of binTargets(manifest)) {

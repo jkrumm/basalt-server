@@ -134,7 +134,7 @@ runtime is released, and one fiber cannot overlap itself.
 | `src/http/` | the bearer guard, the request span and the token parser come from `basalt-server/elysia` | spike S1 |
 | `basalt-server/lifecycle` `drainListener` | the listener's drain step | software-factory `apps/server/src/shutdown.ts` |
 | `createFeed<Note>()` in `src/index.ts` | new notes, told to the open streams | `basalt-server/elysia` (written here first) |
-| `src/telemetry.ts` | this app's call of `basalt-server/telemetry`; Effect's spans join its provider through `tracingLayer` | the package |
+| `src/telemetry.ts` | this app's call of `basalt-server/telemetry`; Effect's spans join its provider through `tracingLayer` of `basalt-server/effect/tracing` | the package |
 | `.oxlintrc.json` | the backend preset | the package |
 | `oxlint.effect.json`, `tsconfig.json` | the Effect lint, which extends `basalt-server/oxlint-effect.json`, and the allow-list of unstable modules | the package, written here |
 | `test/migrations.test.ts` | the drift test | free-planning-poker `apps/api/src/db/migrations.test.ts` |

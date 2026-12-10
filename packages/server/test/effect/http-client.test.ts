@@ -10,9 +10,9 @@ import * as Stream from 'effect/Stream'
 import {
   HttpClientLive,
   ResilientHttpClient,
-  tracingLayer,
   type HttpClientOptions,
 } from '../../src/effect/index.ts'
+import { tracingLayer } from '../../src/effect/tracing.ts'
 import { freePort, recordingTelemetry, until } from '../../src/test-kit/index.ts'
 
 const NO_RETRIES = {

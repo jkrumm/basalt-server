@@ -26,6 +26,7 @@
     "./effect": "./src/effect/index.ts",
     "./effect/db": "./src/effect/db.ts",
     "./effect/libpq": "./src/effect/libpq.ts",
+    "./effect/tracing": "./src/effect/tracing.ts",
     "./elysia": "./src/elysia/index.ts",
     "./lifecycle": "./src/lifecycle/index.ts",
     "./oxlint-effect.json": "./oxlint-effect.json",

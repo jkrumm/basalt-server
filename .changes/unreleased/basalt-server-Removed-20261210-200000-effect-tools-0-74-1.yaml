@@ -1,0 +1,4 @@
+project: basalt-server
+kind: Removed
+body: 'The older set of effect-tools.json (@effect/tsgo 0.74.1 with oxlint 1.95.0): take @effect/tsgo 0.74.4 with oxlint 1.96.0.'
+time: 2026-12-10T20:00:00+01:00
