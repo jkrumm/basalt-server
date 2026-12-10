@@ -5,6 +5,7 @@
  * `basalt-server/effect/db`, which also needs `@effect/sql-pg` and `drizzle-orm`. The fakes are `basalt-server/test/effect`.
  */
 export { HttpClientLive, ResilientHttpClient, type HttpClientOptions } from './http-client.ts'
+export { jobLayer, type JobOptions } from './job.ts'
 export { createErrorProblem, type TaggedProblems } from './problem.ts'
 export { ClientGone, runner, type Run } from './run.ts'
 export { bootRuntime, type BootRuntimeOptions } from './runtime.ts'

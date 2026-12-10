@@ -1,0 +1,4 @@
+project: basalt-server
+kind: Added
+body: '`jobLayer({ name, schedule, run, report, immediate })` from `basalt-server/effect` runs a background job on a `Schedule`: each run is a root span `job.<name>` counted in `basalt.job.runs` and timed in `basalt.job.duration`, a failure goes to `report` once and the loop goes on, and a drain waits for the run under way. `src/effect/EFFECT.md` has the rules.'
+time: 2026-12-10T23:27:00+01:00

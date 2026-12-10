@@ -15,12 +15,12 @@ const telemetry = startTelemetry({ serviceName, namespace, appEnv, gitSha, hostN
 await telemetry.shutdown() // the drain's last step; never rejects
 ```
 
-- Call it once, right after parsing the environment; a refused option throws one line naming the key. `namespace` is the product; `appEnv` is `APP_ENV` (`'prod'` or `'dev'`, not `NODE_ENV`) and prod requires `gitSha`; `endpoint` is the OTLP base URL without `/v1/...`; unset or empty builds nothing and checks nothing, so a prod image with `gitSha: 'local'` still starts. The `gitSha` rule applies once an endpoint is set.
+- Call it once, right after parsing the environment; a refused option throws one line naming the key. `namespace` is the product; `appEnv` is `APP_ENV` (`'prod'` or `'dev'`, not `NODE_ENV`) and prod requires `gitSha`; `endpoint` is the OTLP base URL without `/v1/...`; unset or empty builds nothing and checks nothing, so a prod image with `gitSha: 'local'` still starts.
 - `headers: parseOtlpHeaders(process.env.OTEL_EXPORTER_OTLP_HEADERS)`: `name=value` pairs separated by commas, split at the first `=`, values percent-decoded, blank pairs skipped; a malformed entry throws `entry N: ...` without quoting a value. Do not parse the variable by hand.
 - `metricLabels: { 'a.count': ['build'] }` keeps only the listed attribute keys of that instrument on export: a stray label cannot reach a series. Spans and logs are not filtered: scrub them with `spanProcessors` and `logRecordProcessors` (`src/telemetry/SIGNALS.md`).
 - The SDK versions are this package's own: add no `@opentelemetry/sdk-*` or exporter beside it.
 - Before sending records that are already encoded (relaying a browser's OTLP body, replaying stored rows), read `src/telemetry/SENDER.md`: `createOtlpSender` owns the send, so write no `fetch` to the collector.
-- Before starting a root span on your own trace id (a job id) or asserting on spans, logs or metrics in a test, read `src/telemetry/TRACES.md`: `startRootSpan` and `recordingTelemetry` own both.
+- Before starting a root span on your own trace id (a job id) or asserting on spans, logs or metrics in a test, read `src/telemetry/TRACES.md`.
 
 - Before adding a span, metric or log of its own, read `src/telemetry/SIGNALS.md`: `withSpan`, the package's metric names, meter timing, series that end.
 
@@ -41,7 +41,7 @@ An edge folder with another name (`routes`, `api`) needs this beside `extends`; 
 - `await startTestDatabase()` in `beforeAll` (60_000 ms): `database.url` is your `DATABASE_URL`, migrate it; `await database.stop()` in `afterAll`. One private cluster per `bun test` run, shared by its `--parallel` workers; a database and a non-superuser role per call. `startTestCluster()` gives your own cluster with a superuser URL, for settings and restarts; `halt()` and `resume()` stop and start it on its port, data kept.
 - A Node process (a Playwright suite) imports `freePort` and `startTestCluster` from `basalt-server/test/node`; `basalt-server/test` needs Bun. `cluster.stopSync()` is for `process.on('exit', …)`.
 - Needs PostgreSQL 16+: `PG_BIN_DIR`, else `initdb` on `PATH`, else Homebrew's or `/usr/lib/postgresql`'s newest. Missing, the run fails; never skip it.
-- `await freePort()` gives a port from 10000 to 32767, outside what `listen(0)` hands out. `await until(check, label, timeoutMs = 5000)` returns the first truthy value. `manualClock(start)` has `now()` and `advance(ms)`. `recordingFetch((request) => new Response())` returns `{ fetch, calls }`: inject `fetch`, never assign `globalThis.fetch`.
+- `await freePort()` gives a port from 10000 to 32767, outside what `listen(0)` hands out. `await until(check, label, timeoutMs = 5000)` returns the first truthy value. `recordingFetch((request) => new Response())` returns `{ fetch, calls }`: inject `fetch`, never assign `globalThis.fetch`.
 - A process smoke: `startServerProcess({ entry, env, cwd?, preload?, healthPath? })` runs the entry on a free port (as `PORT`, or `portVariable`), resolves once `healthPath` (default `/health`) answers 2xx and gives `base`, `health()` (the same path), `output()`, `stop()` (SIGTERM, then `{ code, stdout, stderr }`) and `kill()` for `afterAll`; `runServerProcess` runs a boot that must fail to its end. `env` is the whole environment. Give the test a timeout above `timeoutMs` (30 s).
 
 ## Coverage
@@ -88,7 +88,7 @@ A handler slower than Bun's 10 s idle timeout: `app.listen({ port, idleTimeout: 
 
 ## Effect
 
-Effect owns every I/O of a server and Elysia is the edge. Before writing or moving service code, a layer, a route's runner or an `HttpClient`, read `src/effect/EFFECT.md`.
+Effect owns every I/O of a server and Elysia is the edge. Before writing or moving service code, a layer, a job (`jobLayer`), a route's runner or an `HttpClient`, read `src/effect/EFFECT.md`.
 
 - Agent, LLM and Hermes runs never get `Effect.timeout`: only an idle watchdog stops them.
 
