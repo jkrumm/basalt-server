@@ -85,6 +85,7 @@ bar the two in `test/stream.test.ts` that measure Bun's own idle timer.
 |-|-|-|
 | `startTelemetry` | `src/telemetry.ts` | `test/telemetry.test.ts` |
 | `parseOtlpHeaders` | `src/core/env.ts` | `test/env.test.ts` |
+| `withSpan` | `test/telemetry.test.ts` | `test/telemetry.test.ts` |
 | `createOtlpSender` | `src/http/relay.ts` | `test/relay.test.ts` |
 | `startRootSpan`, `trace`, `SpanKind`, `SpanStatusCode`, `metrics`, `logs`, `SeverityNumber` | `src/services/delivery.ts` | `test/delivery.test.ts` |
 | `context`, `propagation`, `ROOT_CONTEXT` | `test/faults.test.ts` | `test/faults.test.ts` |

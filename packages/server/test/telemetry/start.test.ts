@@ -1,6 +1,8 @@
 import { afterEach, expect, spyOn, test } from 'bun:test'
 import { fileURLToPath } from 'node:url'
+import { recordingTelemetry } from '../../src/test-kit/telemetry.ts'
 import { until } from '../../src/test-kit/until.ts'
+import { observeEventLoopLag } from '../../src/telemetry/event-loop.ts'
 import {
   context,
   logs,
@@ -244,6 +246,48 @@ test('an observable gauge exports only the series observed in the current collec
   expect(bodies[2]).toContain('queue.total')
   expect(bodies[2]).toContain('queue.latency')
   expect(bodies[3]).not.toContain('queue.waiting')
+})
+
+test('the event-loop lag gauge reports a stall once', async () => {
+  const recording = recordingTelemetry()
+  const stop = observeEventLoopLag(metrics.getMeter('basalt-server'))
+  const lag = async () =>
+    (await recording.metrics()).find((point) => point.name === 'basalt.event_loop.lag')?.value
+  try {
+    // The sample is due after 1 s: blocked for 1.3 s, it fires at least 300 ms late.
+    const until = performance.now() + 1300
+    while (performance.now() < until);
+    await Bun.sleep(10)
+    expect(await lag()).toBeGreaterThanOrEqual(200)
+    expect(await lag()).toBeLessThan(200)
+  } finally {
+    stop()
+    recording.stop()
+  }
+})
+
+test.each([true, false])('eventLoopLag: %p decides the gauge and its timer', async (on) => {
+  const bodies: string[] = []
+  const server = Bun.serve({
+    port: 0,
+    hostname: '127.0.0.1',
+    async fetch(request) {
+      bodies.push(await request.text())
+      return new Response()
+    },
+  })
+  servers.push(server)
+  using set = spyOn(globalThis, 'setInterval')
+  using cleared = spyOn(globalThis, 'clearInterval')
+  const started = start({ endpoint: server.url.href, eventLoopLag: on })
+  // The export interval is a minute, so a timer of 1 s is the sampler's.
+  const samplers = set.mock.calls.flatMap(([, ms], call) =>
+    ms === 1000 ? [set.mock.results[call]?.value] : [],
+  )
+  await started.shutdown()
+  expect(samplers).toHaveLength(on ? 1 : 0)
+  for (const timer of samplers) expect(cleared).toHaveBeenCalledWith(timer)
+  expect(bodies.join().includes('basalt.event_loop.lag')).toBe(on)
 })
 
 test('a refused export writes one line a signal to stderr and quotes nothing', async () => {
