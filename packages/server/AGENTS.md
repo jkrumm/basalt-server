@@ -1,10 +1,10 @@
 # basalt-server
 
-For a server author. Read the installed `node_modules/basalt-server/AGENTS.md`, not a checkout's, which may be ahead.
+Read the installed `node_modules/basalt-server/AGENTS.md`, not a checkout's, which may be ahead.
 
 ## A new server
 
-`bunx basalt-server init <dir> --name <name>` writes the smallest full server into a new or empty directory and installs nothing: then `bun install` and `make check`. The copy's `AGENTS.md` says what to replace first.
+`bunx basalt-server init <dir> --name <name>` writes the smallest full server into an empty directory: then `bun install` and `make check`. The copy's `AGENTS.md` says what to replace first.
 
 ## Telemetry
 
@@ -18,7 +18,7 @@ await telemetry.shutdown() // the drain's last step; never rejects
 - Call it once, right after parsing the environment; a refused option throws one line naming the key. `namespace` is the product; `appEnv` is `APP_ENV` (`'prod'` or `'dev'`, not `NODE_ENV`) and prod requires `gitSha`; `endpoint` is the OTLP base URL without `/v1/...`; unset or empty builds nothing and checks nothing, so a prod image with `gitSha: 'local'` still starts.
 - `headers: parseOtlpHeaders(process.env.OTEL_EXPORTER_OTLP_HEADERS)`: `name=value` pairs separated by commas, split at the first `=`, values percent-decoded, blank pairs skipped; a malformed entry throws `entry N: ...` without quoting a value.
 - `metricLabels: { 'a.count': ['build'] }` keeps only the listed attribute keys of that instrument on export: a stray label cannot reach a series. Spans and logs are not filtered: scrub them with `spanProcessors` and `logRecordProcessors` (`src/telemetry/SIGNALS.md`).
-- The SDK versions are this package's own: add no `@opentelemetry/sdk-*` or exporter beside it.
+- Add no `@opentelemetry/sdk-*` or exporter: the package pins its own.
 - Before sending records that are already encoded (relaying a browser's OTLP body, replaying stored rows), read `src/telemetry/SENDER.md`: `createOtlpSender` owns the send, so write no `fetch` to the collector.
 - Before starting a root span on your own trace id (a job id) or asserting on spans, logs or metrics in a test, read `src/telemetry/TRACES.md`.
 - Before adding a span, metric or log of its own, read `src/telemetry/SIGNALS.md`: `withSpan`, the package's metric names, meter timing, series that end.
@@ -38,14 +38,16 @@ An edge folder with another name (`routes`, `api`) needs this beside `extends`; 
 `import { freePort, manualClock, recordingFetch, recordingTelemetry, runServerProcess, startServerProcess, startTestDatabase, until } from 'basalt-server/test'`
 
 - `await startTestDatabase()` in `beforeAll` (60_000 ms): `database.url` is your `DATABASE_URL`, migrate it; `await database.stop()` in `afterAll`. One private cluster per `bun test` run, shared by its `--parallel` workers; a database and a non-superuser role per call. `startTestCluster()` gives your own cluster with a superuser URL, for settings and restarts; `halt()` and `resume()` stop and start it on its port, data kept.
-- A Node process (a Playwright suite) imports `freePort` and `startTestCluster` from `basalt-server/test/node`; `basalt-server/test` needs Bun. `cluster.stopSync()` is for `process.on('exit', …)`.
+- A Node process (Playwright) imports `freePort` and `startTestCluster` from `basalt-server/test/node`; `basalt-server/test` needs Bun. `cluster.stopSync()` is for `process.on('exit', …)`.
 - Needs PostgreSQL 16+: `PG_BIN_DIR`, else `initdb` on `PATH`, else Homebrew's or `/usr/lib/postgresql`'s newest. Missing, the run fails; never skip it.
-- `await freePort()` gives a port from 10000 to 32767, outside what `listen(0)` hands out. `await until(check, label, timeoutMs = 5000)` returns the first truthy value. `recordingFetch((request) => new Response())` returns `{ fetch, calls }`: inject `fetch`, never assign `globalThis.fetch`.
+- `await freePort()` gives a free port. `await until(check, label, timeoutMs = 5000)` returns the first truthy value. `recordingFetch((request) => new Response())` returns `{ fetch, calls }`: inject `fetch`, never assign `globalThis.fetch`.
 - A process smoke: `startServerProcess({ entry, env, cwd?, preload?, healthPath? })` runs the entry on a free port (as `PORT`, or `portVariable`), resolves once `healthPath` (default `/health`) answers 2xx and gives `base`, `health()`, `output()`, `stop()` (SIGTERM, then `{ code, stdout, stderr }`) and `kill()` for `afterAll`; `runServerProcess` runs a boot that must fail to its end. `env` is the whole environment. Give the test a timeout above `timeoutMs` (30 s).
 
-## Coverage
-
 Before setting a `bunfig.toml` coverage gate, read `src/test-kit/COVERAGE.md`.
+
+## Child processes
+
+Run git or a CLI with `runProcess(argv, { timeoutMs })` of `basalt-server/process`; `timeoutMs` is a hang guard, not an agent's budget.
 
 ## Lifecycle
 
@@ -77,7 +79,7 @@ new Elysia()
 ```
 
 - `parseTokens`, `matchToken` and `NamedToken` also come from `basalt-server/tokens`, which imports no Elysia, for a server on an older one.
-- `bearer`: `name:token` pairs, tokens 32 characters or more, names unique. Deny by default in `onRequest` (never `onTransform` or `derive`), before routing: an unknown path answers 401 with `WWW-Authenticate: Bearer` and a problem document. `caller` (the token's name) is in context only after validation: to name every accepted request on a span or log line, a 422 too, pass `onCaller({ caller, request })`, called in `onRequest` (`trace.getActiveSpan()` there is `requestSpan`'s).
+- `bearer`: `name:token` pairs, tokens 32 characters or more, names unique. Deny by default in `onRequest` (never `onTransform` or `derive`), before routing: an unknown path is a 401 with `WWW-Authenticate: Bearer` and a problem document. `caller` (the token's name) is in context only after validation: to name every accepted request on a span or log line, a 422 too, pass `onCaller({ caller, request })`, called in `onRequest` (`trace.getActiveSpan()` there is `requestSpan`'s).
 - `requestSpan`: one server span `{METHOD} {route}` (status; Error from 500; no header, body, cookie or query); an inbound `traceparent` continues. `shouldTrace(request)` leaves a request out (a path prefix); `attributes(request)` adds your values, never the client's.
 - Before writing a stream route (`sseResponse`, `sseSchema`, `createFeed`), read `src/elysia/STREAMS.md`.
 - Without Effect, answer errors with `.onError(({ error }) => problemFromError(error, report))`; with it, `createErrorProblem`.

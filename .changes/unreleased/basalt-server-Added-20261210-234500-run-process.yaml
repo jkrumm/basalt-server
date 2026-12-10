@@ -1,0 +1,4 @@
+project: basalt-server
+kind: Added
+body: '`runProcess(argv, { timeoutMs })` from `basalt-server/process` runs a helper program with no shell: past the timeout or an output cap it sends SIGTERM, then SIGKILL after a grace, and a non-zero exit resolves with the result. Each run is a `process.run` span that holds no argument. Bun only.'
+time: 2026-12-10T23:45:00+01:00
