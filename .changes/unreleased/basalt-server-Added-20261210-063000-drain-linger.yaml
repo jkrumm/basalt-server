@@ -1,0 +1,4 @@
+project: basalt-server
+kind: Added
+body: '`createLifecycle` takes `lingerMs` (default 0): after SIGTERM or SIGINT the health body answers 503 and the listener keeps accepting for that long before the first drain step. Behind a proxy with a health check, set it above the check interval.'
+time: 2026-12-10T06:30:00+01:00

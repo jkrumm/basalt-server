@@ -14,6 +14,11 @@ export type LifecycleOptions = {
   /** `GIT_SHA` as the environment holds it */
   readonly version: string | undefined
   readonly deadlineMs?: number
+  /**
+   * How long after SIGTERM or SIGINT the first drain step waits, so the listener still accepts while health answers
+   * 503: behind a proxy with a health check, more than its check interval. Part of the deadline; default 0.
+   */
+  readonly lingerMs?: number
   /** a drain step that takes at least this long is named with its time; default 500, 0 names every step */
   readonly slowStepMs?: number
   /** where the signal and crash handlers go; default `process` */
@@ -61,6 +66,7 @@ const realTimers: NonNullable<LifecycleOptions['timers']> = {
 export function createLifecycle(options: LifecycleOptions): Lifecycle {
   const {
     deadlineMs = DRAIN_DEADLINE_MS,
+    lingerMs = 0,
     slowStepMs = SLOW_STEP_MS,
     process: events = process,
     exit = process.exit.bind(process),
@@ -68,6 +74,11 @@ export function createLifecycle(options: LifecycleOptions): Lifecycle {
     timers = realTimers,
     console: out = console,
   } = options
+  // A linger the deadline cuts would end every signal with 1 and run no step.
+  if (!(lingerMs >= 0 && lingerMs < deadlineMs))
+    throw new RangeError(
+      `lingerMs must be from 0 to below ${deadlineMs} (deadlineMs), got ${lingerMs}`,
+    )
   const health = createHealth(options.version)
   const steps: Step[] = []
   const finalSteps: Step[] = []
@@ -86,7 +97,7 @@ export function createLifecycle(options: LifecycleOptions): Lifecycle {
     exit(code)
   }
 
-  const drain = async (cause: string, exitCode?: number) => {
+  const drain = async (cause: string, exitCode?: number, linger = 0) => {
     if (draining) return
     draining = true
     health.drain()
@@ -98,6 +109,12 @@ export function createLifecycle(options: LifecycleOptions): Lifecycle {
       out.error(`drain: stuck in step "${current}" after ${deadlineMs} ms`)
       end(1)
     })
+    if (linger > 0) {
+      out.log(`drain: lingering ${linger} ms before the first step`)
+      await new Promise<void>((resolve) => {
+        timers.after(linger, resolve)
+      })
+    }
     // Each queue is read as it grows. The exit does not wait for a boot step in flight.
     for (const step of drainSteps()) {
       if (ended) return
@@ -132,7 +149,7 @@ export function createLifecycle(options: LifecycleOptions): Lifecycle {
   }
 
   for (const signal of ['SIGTERM', 'SIGINT'] as const) {
-    events.on(signal, () => void drain(signal))
+    events.on(signal, () => void drain(signal, undefined, lingerMs))
   }
   // A crash drains like a signal and ends 1, for the supervisor to restart the process.
   for (const crash of ['uncaughtException', 'unhandledRejection'] as const) {
@@ -147,7 +164,7 @@ export function createLifecycle(options: LifecycleOptions): Lifecycle {
 
   return {
     health,
-    stop: drain,
+    stop: (reason, exitCode) => drain(reason, exitCode),
     async boot(name, run) {
       if (draining) return new Promise<never>(() => {})
       try {
