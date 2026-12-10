@@ -85,6 +85,12 @@ bar the two in `test/stream.test.ts` that measure Bun's own idle timer.
 | `DRAIN_CLOSE_CODE`, `SOCKETS_BOUND_MS` | `test/socket.test.ts` | `test/socket.test.ts` |
 | `DRAIN_DEADLINE_MS` | `test/faults.server.test.ts` | `test/faults.server.test.ts`, `test/smoke.server.test.ts` |
 
+### `basalt-server/env`
+
+| Part | File | Test |
+|-|-|-|
+| `parseEnv` | `src/core/env.ts` | `test/env.test.ts` |
+
 ### `basalt-server/telemetry`
 
 | Part | File | Test |

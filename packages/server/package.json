@@ -28,6 +28,7 @@
     "./effect/libpq": "./src/effect/libpq.ts",
     "./effect/tracing": "./src/effect/tracing.ts",
     "./elysia": "./src/elysia/index.ts",
+    "./env": "./src/env.ts",
     "./lifecycle": "./src/lifecycle/index.ts",
     "./oxlint-effect.json": "./oxlint-effect.json",
     "./oxlint.json": "./oxlint.json",
