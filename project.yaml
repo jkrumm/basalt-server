@@ -31,8 +31,3 @@ hygiene:
         version: '12.40',
         reason: 'docs/spikes/s7.md: items 2 and 3 are re-run on 12.40 before the bump; not measured on any 12.40 release',
       }
-    - {
-        name: oxlint,
-        version: '1.96',
-        reason: 'apps/reference only: effect-tools set 2 needs @effect/tsgo 0.74.4 (plan row docs/plan/basalt/effect-tools-0-74-4-first.yaml)',
-      }
