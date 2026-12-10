@@ -1,33 +1,16 @@
 /**
  * The answer to a thrown error, in one place: a tagged error of the services, a validation, an unknown route and a
- * defect all become an RFC 9457 problem document (`problemResponse`). `elysia` is the edge's, so this file is the edge's too.
+ * defect all become an RFC 9457 problem document. What needs no Effect is `problemFromError` of the edge; this adds the tags,
+ * the client that left and the database that is away.
  */
 import * as Predicate from 'effect/Predicate'
-import { ValidationError } from 'elysia'
-import { problemResponse, type ProblemDocument } from '../elysia/problem.ts'
+import { problemFromError, problemResponse, type ProblemDocument } from '../elysia/problem.ts'
 import { isDatabaseUnavailable } from './outage.ts'
 import { ClientGone } from './run.ts'
 
 /** One document per tag of `Tagged`: a tag with no document does not compile. */
 export type TaggedProblems<Tagged extends { readonly _tag: string }> = {
   readonly [Tag in Tagged['_tag']]: ProblemDocument
-}
-
-function statusOf(error: unknown): number {
-  if (typeof error !== 'object' || error === null || !('status' in error)) return 500
-  return typeof error.status === 'number' ? error.status : 500
-}
-
-/** What a client error is called, and what it says. A validation names the part that failed. */
-function clientError(error: unknown, status: number) {
-  if (error instanceof ValidationError) {
-    const detail = `The request ${error.type ?? 'input'} does not match its schema.`
-    return { type: 'validation', title: 'Unprocessable Content', detail }
-  }
-  if (status === 404) {
-    return { type: 'not_found', title: 'Not Found', detail: 'No route serves this request.' }
-  }
-  return { type: 'bad_request', title: 'Bad Request', detail: 'The request could not be read.' }
 }
 
 /**
@@ -57,16 +40,6 @@ export function createErrorProblem<Tagged extends { readonly _tag: string }>(
         { 'retry-after': '1' },
       )
     }
-    const status = statusOf(error)
-    if (status >= 500) {
-      report(error)
-      return problemResponse({
-        status: 500,
-        type: 'internal_server_error',
-        title: 'Internal Server Error',
-        detail: 'The server could not complete the request.',
-      })
-    }
-    return problemResponse({ status, ...clientError(error, status) })
+    return problemFromError(error, report)
   }
 }

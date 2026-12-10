@@ -64,6 +64,7 @@ bar the two in `test/stream.test.ts` that measure Bun's own idle timer.
 | `Problem` | `src/http/problem.ts` | `test/app.test.ts` |
 | `PROBLEM_TYPE` | `test/relay.test.ts` | `test/relay.test.ts`, `test/faults.server.test.ts` |
 | `problemResponse` | `src/http/notes.ts` | `test/socket.test.ts` |
+| `problemFromError` | `test/problem.test.ts` | `test/problem.test.ts` |
 | `optionalJson` | `src/http/notes.ts` | `test/summary-routes.test.ts` |
 | `openApiDocument` | `src/http/openapi.ts` | `test/smoke.server.test.ts` |
 | `checkContract` | `test/contract.test.ts` | `test/contract.test.ts` |

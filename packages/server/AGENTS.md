@@ -21,12 +21,11 @@ await telemetry.shutdown() // the drain's last step; never rejects
 - The SDK versions are this package's own: add no `@opentelemetry/sdk-*` or exporter beside it.
 - Before sending records that are already encoded (relaying a browser's OTLP body, replaying stored rows), read `src/telemetry/SENDER.md`: `createOtlpSender` owns the send, so write no `fetch` to the collector.
 - Before starting a root span on your own trace id (a job id) or asserting on spans, logs or metrics in a test, read `src/telemetry/TRACES.md`.
-
 - Before adding a span, metric or log of its own, read `src/telemetry/SIGNALS.md`: `withSpan`, the package's metric names, meter timing, series that end.
 
 ## Lint
 
-Before writing or changing a `.oxlintrc.json`, a lint rule or the preset, read `src/lint/LINT.md`: the extends line, the run, the rules on top of `basalt-config`.
+Before writing or changing a `.oxlintrc.json`, a lint rule or the preset, read `src/lint/LINT.md`.
 
 An edge folder with another name (`routes`, `api`) needs this beside `extends`; it restates the telemetry ban, because an override replaces the rule's whole list:
 
@@ -61,7 +60,6 @@ app.get('/health', () => lifecycle.health.response())
 
 - Your `parseEnv` calls `parseEnv(schema, source)` of `basalt-server/env` (any Standard Schema): empty is unset, one line names each wrong variable. Keep values out of schema messages.
 - Before a boot step, a drain step, `/health` or a shutdown, read `src/lifecycle/DRAIN.md`: signals, exit codes, timeouts and the listener.
-
 - Before serving a WebSocket, read `src/lifecycle/WEBSOCKETS.md`: the native handler, the socket drain, close code 4002.
 
 ## Elysia
@@ -78,10 +76,11 @@ new Elysia()
   .use(bearer({ tokens, publicPaths: ['/health'] })) // before the routes
 ```
 
-- `parseTokens`, `matchToken` and `NamedToken` also come from `basalt-server/tokens`, which imports no Elysia: a server on an older Elysia takes them there.
-- `bearer`: `name:token` pairs, tokens 32 characters or more, names unique. Deny by default in `onRequest` (never `onTransform` or `derive`), before routing: an unknown path answers 401 with `WWW-Authenticate: Bearer` and a problem document. `caller` is the token's name, in context only after validation: to name every accepted request on a span or log line, a 422 too, pass `onCaller({ caller, request })`, called in `onRequest` (`trace.getActiveSpan()` there is `requestSpan`'s).
-- `requestSpan`: one server span `{METHOD} {route}` (status; Error from 500; no header, body, cookie or query); an inbound `traceparent` continues. `shouldTrace(request)` leaves a request out (a path prefix); `attributes(request)` adds your own values, never what the client sent.
+- `parseTokens`, `matchToken` and `NamedToken` also come from `basalt-server/tokens`, which imports no Elysia, for a server on an older one.
+- `bearer`: `name:token` pairs, tokens 32 characters or more, names unique. Deny by default in `onRequest` (never `onTransform` or `derive`), before routing: an unknown path answers 401 with `WWW-Authenticate: Bearer` and a problem document. `caller` (the token's name) is in context only after validation: to name every accepted request on a span or log line, a 422 too, pass `onCaller({ caller, request })`, called in `onRequest` (`trace.getActiveSpan()` there is `requestSpan`'s).
+- `requestSpan`: one server span `{METHOD} {route}` (status; Error from 500; no header, body, cookie or query); an inbound `traceparent` continues. `shouldTrace(request)` leaves a request out (a path prefix); `attributes(request)` adds your values, never the client's.
 - Before writing a stream route (`sseResponse`, `sseSchema`, `createFeed`), read `src/elysia/STREAMS.md`.
+- Without Effect, answer errors with `.onError(({ error }) => problemFromError(error, report))`; with it, `createErrorProblem`.
 - `optionalJson`: `parse: optionalJson` on an optional body; empty is `{}`, non-JSON 400.
 - `checkContract({ app, file, title, version, auth, write })` (`auth: 'none'` for a server with no bearer guard: the document then has no `security` or `securitySchemes`; default `'bearer'`) returns what is wrong (`[]` is clean): a byte difference with the committed OpenAPI file, a route with no 2xx schema, an error answer that is no `Problem`. Call it from a test; `write: true` rewrites the file.
 
