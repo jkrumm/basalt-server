@@ -20,13 +20,14 @@ export type SseFrame = {
 export type SseOptions = {
   /** the request's signal: the stream ends when it aborts */
   readonly signal: AbortSignal
-  /** a comment line after this long without a frame; default 15 s, 0 turns it off */
+  /** a comment line after this long without a frame; default 5 s, 0 turns it off */
   readonly heartbeatMs?: number
   /** sent once, first: the reconnect delay a client takes, in ms */
   readonly retryMs?: number
 }
 
-export const SSE_HEARTBEAT_MS = 15_000
+/** Half of Bun's 10 s idle timeout, so a stream with one lost beat is still not quiet long enough to be closed. */
+export const SSE_HEARTBEAT_MS = 5_000
 
 const HEADERS = {
   'content-type': 'text/event-stream',

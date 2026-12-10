@@ -126,9 +126,9 @@ test('closing the feed ends open streams, and later ones at once', async () => {
 })
 
 // Bun's timer is coarse, so this takes a few seconds; without the route's `server.timeout` the
-// connection is cut.
+// connection is cut. No heartbeat, so nothing but the route keeps it open.
 test('a quiet stream outlives the idle timeout of the listener', async () => {
-  const { create, listen } = await setup()
+  const { create, listen } = await setup({ heartbeatMs: 0 })
   const { stream } = await open(listen(1))
   await stream.next()
   await Bun.sleep(5000)
@@ -156,8 +156,8 @@ test('the first frame is the bytes encodeFrame writes, and a quiet stream sends 
   expect(text.decode((await reader.read()).value)).toBe(encodeFrame({ event: 'ready', data: {} }))
   expect(text.decode((await reader.read()).value)).toBe(': heartbeat\n\n')
   await reader.cancel()
-  // What a proxy cuts an idle connection at is minutes; the default beat is well inside it.
-  expect(SSE_HEARTBEAT_MS).toBeLessThan(60_000)
+  // Bun closes a connection that is quiet for 10 s, so the default beat has to come sooner.
+  expect(SSE_HEARTBEAT_MS).toBeLessThan(10_000)
 })
 
 test('a listener that falls a whole backlog behind is ended, not held in memory', async () => {

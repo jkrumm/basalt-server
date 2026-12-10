@@ -1,0 +1,4 @@
+project: basalt-server
+kind: Fixed
+body: 'The default SSE heartbeat is 5 s instead of 15 s (`SSE_HEARTBEAT_MS`): Bun closes a connection that is quiet for 10 s, so the old beat came too late on a stream route without `server.timeout(request, 0)`. A route that passes `heartbeatMs` keeps its value.'
+time: 2026-12-10T04:47:50.412961+01:00
