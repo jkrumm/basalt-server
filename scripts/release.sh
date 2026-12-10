@@ -107,6 +107,10 @@ if [ -z "$name" ]; then
 fi
 
 cd "$(dirname "$0")/.."
+# release-notes.ts runs the changie that package.json pins from node_modules: a fresh worktree has none until it is installed.
+if [ ! -f node_modules/changie/npm/changie.js ]; then
+  bun install --frozen-lockfile >&2
+fi
 git fetch --quiet --tags origin master
 sha=$(git rev-parse origin/master)
 json=$(bun scripts/release-plan.ts "$name" --sha "$sha" --json)
