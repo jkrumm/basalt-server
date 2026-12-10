@@ -299,6 +299,109 @@ describe('consumer check', () => {
     TIMEOUT_MS,
   )
 
+  test.each([
+    ['moves to', 'the set of the base pins', '1.96.0', '1.95.0', ['0.74.4', '1.96.0', '7.0.2009']],
+    ['keeps', 'with no set for them', '1.97.0', '1.95.0', ['0.74.1', '1.95.0', '7.0.2008']],
+    ['keeps', 'beside a catalog entry', '1.96.0', 'catalog:', ['0.74.1', 'catalog:', '7.0.2008']],
+  ])(
+    'in a manifest with @effect/tsgo that lags, %s %s',
+    async (_verb, which, oxlint, asked, [tsgo, apiOxlint, apiTsgolint]) => {
+      const fixture = `effect-${which.replaceAll(' ', '-')}`
+      const base = join(root, fixture, 'basalt-config')
+      const toolPins = { oxlint, 'oxlint-tsgolint': '7.0.2009' }
+      await Bun.write(
+        join(base, 'package.json'),
+        JSON.stringify({ name: 'basalt-config', version: '1.9.0', toolPins }),
+      )
+      const packed = join(root, fixture, 'basalt-server')
+      await Bun.write(
+        join(packed, 'package.json'),
+        JSON.stringify({ name: 'basalt-server', version: '1.9.0' }),
+      )
+      const set = { '@effect/tsgo': '0.74.4', oxlint: '1.96.0', 'oxlint-tsgolint': '7.0.2009' }
+      await Bun.write(join(packed, 'effect-tools.json'), JSON.stringify({ sets: [set] }))
+      const lagging = { oxlint: '1.95.0', 'oxlint-tsgolint': '7.0.2008' }
+      const tools = ['@effect/tsgo', 'oxlint', 'oxlint-tsgolint']
+      const { name } = await server(fixture, {
+        'package.json': JSON.stringify({
+          private: true,
+          workspaces: ['apps/*'],
+          catalog: { oxlint: '1.95.0' },
+          devDependencies: lagging,
+          // The tools resolve offline, whatever version a manifest asks for.
+          overrides: Object.fromEntries(tools.map((tool) => [tool, `file:./tools/${tool}`])),
+        }),
+        ...Object.fromEntries(
+          tools.map((tool) => [
+            `tools/${tool}/package.json`,
+            JSON.stringify({ name: tool, version: '0.0.0' }),
+          ]),
+        ),
+        'apps/api/package.json': JSON.stringify({
+          name: 'api',
+          devDependencies: { '@effect/tsgo': '0.74.1', ...lagging, oxlint: asked },
+        }),
+        // The root has no Effect lint: its oxlint always moves to the base's pin.
+        Makefile: `check:
+\t@grep -q '"oxlint": "${oxlint}"' package.json
+\t@grep -q '"@effect/tsgo": "${tsgo}"' apps/api/package.json
+\t@grep -q '"oxlint": "${apiOxlint}"' apps/api/package.json
+\t@grep -q '"oxlint-tsgolint": "${apiTsgolint}"' apps/api/package.json
+`,
+      })
+
+      const { code, lines } = await consumerCheck([name, 'apps/api'], {
+        packageDirs: [base, packed],
+      })
+
+      expect(lines.at(-1)).toBe('consumer check: pass; scratch worktree removed')
+      expect(code).toBe(0)
+    },
+    TIMEOUT_MS,
+  )
+
+  test(
+    'refuses a target that runs nothing, before the install',
+    async () => {
+      const { name } = await server('no-recipe', {
+        // An install would fail, so reaching it shows in the verdict.
+        'package.json': JSON.stringify({ dependencies: { gone: 'file:./gone' } }),
+        Makefile: '.PHONY: check types\ncheck:\n\t@true\n',
+      })
+
+      const { code, lines } = await consumerCheck([name, '', 'types'])
+
+      expect(code).toBe(1)
+      expect(lines.at(-1)).toBe(
+        'consumer check: fail (make types runs nothing here: pass a TARGET that has a recipe); scratch worktree removed',
+      )
+    },
+    TIMEOUT_MS,
+  )
+
+  test(
+    'runs a target whose recipes are all in its prerequisites, each of them once',
+    async () => {
+      const marker = join(root, 'aggregate.marker')
+      const { name } = await server('aggregate', {
+        Makefile: `.PHONY: all part
+all: part
+part:
+\t@$(MAKE) --no-print-directory leaf; echo part >> "${marker}"
+leaf:
+\t@echo leaf >> "${marker}"
+`,
+      })
+
+      const { code, lines } = await consumerCheck([name, '', 'all'])
+
+      expect(lines.at(-1)).toBe('consumer check: pass; scratch worktree removed')
+      expect(code).toBe(0)
+      expect(await Bun.file(marker).text()).toBe('leaf\npart\n')
+    },
+    TIMEOUT_MS,
+  )
+
   test(
     'takes the branch origin/HEAD names over a local master',
     async () => {

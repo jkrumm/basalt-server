@@ -35,15 +35,14 @@ Before changing anything under `packages/server/template/` or `src/init/`, read 
 ## Consumer check
 
 Run `make consumer-check` before a release, and on a change to a preset, a tool pin or an export. `REPO` is a directory
-name under `$HOME/SourceRoot`; `PKG` is the directory of the `package.json` that gets the dependencies (default the root,
-a workspace server passes its package directory). A `PKG` with its own `bun.lock` is installed there, and a run at a
-root without workspaces whose install cannot reach such a package is refused. `TARGET` (default `check`) is the server's make target to run:
-where `check` also builds apps or browsers the packages never reach, name the target that covers `PKG`, because a full
-gate costs minutes and over 1 GiB. It runs in a scratch worktree of the commit `origin/HEAD` names as last fetched (else
-the local `master` or `main`), so the server's checkout is neither read nor changed. A server lagging a basalt-config tool pin is aligned to the tree's in the scratch copy. A red result is a finding about the
-packages or the server. Each package is packed at the exact version the server pins it to (a range keeps its own), which
-is what a consumer's peer check compares.
-It is a dev-host command: no part of `make check` or CI, and a gate that needs a secret or a service needs a host that has it.
+name under `$HOME/SourceRoot`; `PKG` is the directory of the `package.json` that gets the dependencies (default the root).
+A `PKG` with its own `bun.lock` is installed there; a root run that cannot reach such a package is refused. `TARGET`
+(default `check`) is the server's make target; one that runs nothing is refused. Where `check` also builds apps or
+browsers the packages never reach, name the target that covers `PKG`: a full gate costs minutes and over 1 GiB.
+It runs in a scratch worktree of the commit `origin/HEAD` names as last fetched (else the local `master` or `main`).
+There a server lagging a basalt-config tool pin is aligned to the tree's (beside `@effect/tsgo` as a whole
+`effect-tools.json` set), and each package is packed at the exact version the server pins it to (a range keeps its own). A red
+result is a finding about the packages or the server. It is no part of `make check` or CI.
 
 ## Layout
 
