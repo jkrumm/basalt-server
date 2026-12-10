@@ -6,6 +6,7 @@ import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { main } from './coverage-floor.ts'
 
 // Each case starts a Bun process, which takes seconds on a loaded host.
 const TIMEOUT_MS = 30_000
@@ -99,6 +100,7 @@ coverageThreshold = { lines = ${floor}, functions = ${floor} }
       const { code, output } = await run(0.1)
       expect(output).toContain('src/half.ts')
       expect(code).toBe(0)
+      expect(await main([fixture])).toBe('coverage floor: no file under it')
     },
     TIMEOUT_MS,
   )
@@ -110,7 +112,20 @@ coverageThreshold = { lines = ${floor}, functions = ${floor} }
       const { code, output } = await run(0.6)
       expect(output).toContain('1 pass')
       expect(code).not.toBe(0)
+      // The red run names the file, not the one above it.
+      const named = await main([fixture])
+      expect(named).toContain('src/half.ts: lines 33.33% (floor 60.00%)')
+      expect(named).not.toContain('src/full.ts')
     },
     TIMEOUT_MS,
   )
+})
+
+describe('the test target', () => {
+  // A red run names the files under the floor, and the exit code stays bun's.
+  test("runs the floor report after bun test and returns bun's exit code", async () => {
+    const makefile = await Bun.file(join(import.meta.dir, '..', 'Makefile')).text()
+    expect(makefile).toContain('rm -f coverage/lcov.info')
+    expect(makefile).toContain('bun scripts/coverage-floor.ts; exit $$rc')
+  })
 })

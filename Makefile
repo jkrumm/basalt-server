@@ -57,7 +57,8 @@ node-kit: ## Rewrite the bundle basalt-server/test/node from its TypeScript sour
 # In a step container the host's uid has no passwd entry, and the test kit's initdb needs one (scripts/step-image/Dockerfile).
 test: ## bun test with coverage, the files in 2 workers
 	@if ! getent passwd $$(id -u) >/dev/null 2>&1 && [ -w /etc/passwd ]; then echo "step:x:$$(id -u):$$(id -g)::$${HOME:-/tmp}:/bin/sh" >> /etc/passwd; fi
-	@bun test --parallel=$(TEST_WORKERS) --timeout=$(TEST_TIMEOUT_MS) $(call JUNIT,unit)
+	@rm -f coverage/lcov.info
+	@bun test --parallel=$(TEST_WORKERS) --timeout=$(TEST_TIMEOUT_MS) $(call JUNIT,unit) || { rc=$$?; bun scripts/coverage-floor.ts; exit $$rc; }
 
 pack-test: ## Pack both packages, install the tarballs outside the workspace, import every export
 	@bun scripts/pack-test.ts
