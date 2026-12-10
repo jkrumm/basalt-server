@@ -1,0 +1,4 @@
+project: basalt-server
+kind: Added
+body: 'The lint preset has `basalt-server/await-matcher` for test files: an `expect(…).rejects` or `.resolves` assertion nobody awaits or returns is an error, which `no-floating-promises` misses because bun types the matcher as `void`. A server that has one fails its lint after the update: add the `await`.'
+time: 2026-12-10T03:00:00+01:00

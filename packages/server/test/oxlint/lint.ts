@@ -13,6 +13,7 @@ export const EXPECTED = [
   'src/app/use-case.ts eslint(no-restricted-imports)',
   'src/app/use-case.ts eslint(no-restricted-imports)',
   'src/http/traced.ts eslint(no-restricted-imports)',
+  ...Array<string>(5).fill('test/matchers.ts basalt-server(await-matcher)'),
   'test/mocked.ts eslint(no-restricted-properties)',
   'test/serve.ts basalt-server(serve-port-zero)',
   'test/telemetry.ts eslint(no-restricted-imports)',

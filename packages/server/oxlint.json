@@ -69,9 +69,11 @@
     {
       "files": ["**/test/**", "**/*.test.ts", "**/*.test.tsx"],
       "rules": {
+        "typescript/await-thenable": "off",
+        "basalt-server/await-matcher": "error",
         "basalt-server/serve-port-zero": "error"
       }
     }
   ],
-  "jsPlugins": ["./src/lint/serve-port-zero.mjs"]
+  "jsPlugins": ["./src/lint/test-rules.mjs"]
 }

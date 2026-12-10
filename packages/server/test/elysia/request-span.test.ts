@@ -291,7 +291,7 @@ test.each([
   ['rejects', () => () => Promise.reject(new Error('async-secret'))],
 ])('a fetch handler that %s ends its span with status Error and rethrows', async (_name, inner) => {
   const app = new Elysia().use(requestSpan({ tracer })).wrap(inner)
-  expect(
+  await expect(
     Promise.resolve().then(() => app.handle(new Request('http://localhost/a'))),
   ).rejects.toThrow('secret')
   await until(() => servers().length === 1, 'the span')
