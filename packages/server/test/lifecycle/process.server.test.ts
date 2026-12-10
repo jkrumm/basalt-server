@@ -44,3 +44,25 @@ test.each([
   expect([code, stderr]).toEqual([exit, errors])
   expect(stdout).toContain('database closed')
 })
+
+test('an idle server with a linger accepts and answers 503 after SIGTERM, then exits 0', async () => {
+  const script = `
+    import { createLifecycle, drainListener } from ${JSON.stringify(MODULE)}
+    const lifecycle = createLifecycle({ version: 'abc', lingerMs: 1000 })
+    const server = Bun.serve({ port: 0, hostname: '127.0.0.1', fetch: () => lifecycle.health.response() })
+    lifecycle.onDrain('listener', () => drainListener(server))
+    console.log(server.url.href)
+  `
+  const child = Bun.spawn([process.execPath, '-e', script], { env: {}, stdout: 'pipe' })
+  const reader = child.stdout.getReader()
+  const url = new TextDecoder().decode((await reader.read()).value).trim()
+  const signalled = performance.now()
+  child.kill('SIGTERM')
+  // The line the drain starts with: the signal has arrived, and health has turned.
+  await reader.read()
+  await Bun.sleep(500)
+  const response = await fetch(url, { headers: { connection: 'close' } })
+  expect(response.status).toBe(503)
+  expect(await child.exited).toBe(0)
+  expect(performance.now() - signalled).toBeGreaterThanOrEqual(1000)
+})

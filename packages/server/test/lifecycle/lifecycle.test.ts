@@ -3,6 +3,7 @@ import { expect, test } from 'bun:test'
 import {
   createLifecycle,
   DRAIN_DEADLINE_MS,
+  type Lifecycle,
   type LifecycleOptions,
 } from '../../src/lifecycle/index.ts'
 
@@ -292,4 +293,57 @@ test('a boot step that fails during a drain leaves the exit to the drain, as 1',
   await settle()
   expect(exits).toEqual([1])
   expect(errors).toEqual(['boot failed at "migration": cut off'])
+})
+
+test.each(['SIGTERM', 'SIGINT'] as const)(
+  '%s with a linger answers 503 and runs no step until it is over',
+  async (signal) => {
+    const waits: { ms: number; fire(): void }[] = []
+    const { lifecycle, emit, lines, exited } = setup({
+      lingerMs: 7000,
+      timers: {
+        after(ms, task) {
+          waits.push({ ms, fire: task })
+          return () => {}
+        },
+      },
+    })
+    const ran: string[] = []
+    lifecycle.onDrain('listener', () => ran.push('listener'))
+    emit(signal)
+    await settle()
+    expect(lifecycle.health.response().status).toBe(503)
+    expect(waits.map((wait) => wait.ms)).toEqual([DRAIN_DEADLINE_MS, 7000])
+    expect(ran).toEqual([])
+    waits[1]?.fire()
+    expect(await exited).toBe(0)
+    expect(ran).toEqual(['listener'])
+    expect(lines).toEqual([
+      `${signal}: draining`,
+      'drain: lingering 7000 ms before the first step',
+      'drained in 0 ms',
+    ])
+  },
+)
+
+test.each([
+  ['stop()', (lifecycle: Lifecycle) => void lifecycle.stop('restart'), 0],
+  [
+    'a failed boot',
+    (lifecycle: Lifecycle) =>
+      void lifecycle.boot('migrate', () => {
+        throw new Error('broken')
+      }),
+    1,
+  ],
+  ['a crash', (_: Lifecycle, emit: (event: Event) => void) => emit('uncaughtException'), 1],
+] as const)('%s does not linger', async (_, act, code) => {
+  const { lifecycle, emit, lines, exited } = setup({ lingerMs: 7000 })
+  act(lifecycle, emit)
+  expect(await exited).toBe(code)
+  expect(lines.filter((line) => line.includes('lingering'))).toEqual([])
+})
+
+test.each([-1, Number.NaN, DRAIN_DEADLINE_MS])('a linger of %p ms is refused', (lingerMs) => {
+  expect(() => setup({ lingerMs })).toThrow('lingerMs must be from 0 to below 20000')
 })
