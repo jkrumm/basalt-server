@@ -34,13 +34,16 @@ function setup(options: Partial<LifecycleOptions> & { realTimers?: boolean } = {
       exits.push(code)
       exited.resolve(code)
     },
-    clock: { now: () => (now += 5) },
+    clock: { now: () => now },
     console: { log: (line) => lines.push(line), error: (line) => errors.push(line) },
     ...(realTimers ? {} : { timers }),
     ...overrides,
   })
   const emit = (event: Event, cause?: unknown) => handlers.get(event)?.(cause)
-  return { lifecycle, emit, lines, errors, exits, timer, exited: exited.promise }
+  const advance = (ms: number) => {
+    now += ms
+  }
+  return { lifecycle, emit, advance, lines, errors, exits, timer, exited: exited.promise }
 }
 
 /** Lets every pending microtask run. */
@@ -49,7 +52,7 @@ const settle = () => Bun.sleep(0)
 test.each(['SIGTERM', 'SIGINT'] as const)(
   '%s runs the steps in order, once, and exits 0',
   async (signal) => {
-    const { lifecycle, emit, lines, errors, exits, timer, exited } = setup()
+    const { lifecycle, emit, advance, lines, errors, exits, timer, exited } = setup()
     const ran: string[] = []
     const first = Promise.withResolvers<void>()
     lifecycle.onDrain('listener', async () => {
@@ -60,6 +63,7 @@ test.each(['SIGTERM', 'SIGINT'] as const)(
     emit(signal)
     await settle()
     expect(ran).toEqual(['listener draining'])
+    advance(5)
     first.resolve()
     expect(await exited).toBe(0)
     expect(ran).toEqual(['listener draining', 'database'])
@@ -69,6 +73,45 @@ test.each(['SIGTERM', 'SIGINT'] as const)(
     expect(errors).toEqual([])
   },
 )
+
+test.each([
+  [
+    'a step of 600.4 ms is named with its rounded time',
+    undefined,
+    600.4,
+    ['drain: step "jobs" took 600 ms'],
+  ],
+  ['a step of exactly 500 ms is named', undefined, 500, ['drain: step "jobs" took 500 ms']],
+  ['a step of 100 ms is not named', undefined, 100, []],
+  ['slowStepMs: 0 names a step that took no time', 0, 0, ['drain: step "jobs" took 0 ms']],
+] as const)('%s', async (_, slowStepMs, ms, named) => {
+  const { lifecycle, emit, advance, lines, exited } = setup(
+    slowStepMs === undefined ? {} : { slowStepMs },
+  )
+  const seen: string[][] = []
+  lifecycle.onDrain('jobs', () => advance(ms))
+  lifecycle.onDrain('database', () => {
+    seen.push([...lines])
+  })
+  emit('SIGTERM')
+  await exited
+  // The slow step is named before the next one starts.
+  expect(seen).toEqual([['SIGTERM: draining', ...named]])
+  const next = slowStepMs === 0 ? ['drain: step "database" took 0 ms'] : []
+  expect(lines).toEqual(['SIGTERM: draining', ...named, ...next, `drained in ${Math.round(ms)} ms`])
+})
+
+test('a slow step that fails prints only its failure line', async () => {
+  const { lifecycle, emit, advance, lines, errors, exited } = setup({ slowStepMs: 0 })
+  lifecycle.onDrain('jobs', () => {
+    advance(600)
+    throw new Error('boom')
+  })
+  emit('SIGTERM')
+  expect(await exited).toBe(1)
+  expect(lines).toEqual(['SIGTERM: draining', 'drained in 600 ms'])
+  expect(errors).toEqual(['drain: step "jobs" failed: boom'])
+})
 
 test('a second signal during the drain does nothing', async () => {
   const { lifecycle, emit, exits } = setup()

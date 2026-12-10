@@ -1,0 +1,4 @@
+project: basalt-server
+kind: Added
+body: 'The drain of `createLifecycle` names every step that takes 500 ms or more: `drain: step "<name>" took <N> ms`. `slowStepMs` sets the threshold, 0 names every step.'
+time: 2026-12-10T04:48:25.634226+01:00

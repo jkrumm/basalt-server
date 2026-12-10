@@ -8,10 +8,14 @@ import { createHealth, type Health } from './health.ts'
 /** How long a drain may take; the supervisor's grace has to be longer. */
 export const DRAIN_DEADLINE_MS = 20_000
 
+const SLOW_STEP_MS = 500
+
 export type LifecycleOptions = {
   /** `GIT_SHA` as the environment holds it */
   readonly version: string | undefined
   readonly deadlineMs?: number
+  /** a drain step that takes at least this long is named with its time; default 500, 0 names every step */
+  readonly slowStepMs?: number
   /** where the signal and crash handlers go; default `process` */
   readonly process?: {
     on(
@@ -57,6 +61,7 @@ const realTimers: NonNullable<LifecycleOptions['timers']> = {
 export function createLifecycle(options: LifecycleOptions): Lifecycle {
   const {
     deadlineMs = DRAIN_DEADLINE_MS,
+    slowStepMs = SLOW_STEP_MS,
     process: events = process,
     exit = process.exit.bind(process),
     clock = performance,
@@ -98,6 +103,7 @@ export function createLifecycle(options: LifecycleOptions): Lifecycle {
       if (ended) return
       current = step.name
       let cancelStep: (() => void) | undefined
+      const stepBegan = clock.now()
       try {
         const work = step.run()
         if (step.timeoutMs === undefined) await work
@@ -110,6 +116,8 @@ export function createLifecycle(options: LifecycleOptions): Lifecycle {
             }),
           ])
         }
+        const took = clock.now() - stepBegan
+        if (took >= slowStepMs) out.log(`drain: step "${step.name}" took ${Math.round(took)} ms`)
       } catch (error) {
         stepFailed = true
         out.error(`drain: step "${step.name}" failed: ${errorLine(error)}`)
