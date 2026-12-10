@@ -53,7 +53,10 @@ async function loadGenerator() {
     // @ts-ignore
     return await import('@elysia/openapi')
   } catch (cause) {
-    throw new Error('the OpenAPI document needs @elysia/openapi: install it', { cause })
+    throw new Error(
+      'the OpenAPI document needs @elysia/openapi and it did not load: is it installed?',
+      { cause },
+    )
   }
 }
 

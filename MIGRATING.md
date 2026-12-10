@@ -265,8 +265,8 @@ This file describes the newest source, which can be ahead of the release you ins
    A floor judges one run. With split test tiers, a file only one tier calls reads low in the others: give each tier a
    floor (a config file per tier with its own `[test]` block, `bun --config=bunfig.server.toml test`), or write each
    tier's `lcov.info` to its own `--coverage-dir` and have your gate merge them and check the floor (Bun does neither).
-10. **`versions.json` and the Elysia pin.** Pin `elysia` and `@elysia/openapi` to the versions in
-    `basalt-server/versions.json`, in `dependencies`, as exact versions. One copy of Elysia a server; doctor fails a
+10. **`versions.json` and the Elysia pin.** Pin `elysia`, and `@elysia/openapi` on a server with an OpenAPI document, to the
+    versions in `basalt-server/versions.json`, in `dependencies`, as exact versions. One copy of Elysia a server; doctor fails a
     server whose pin differs.
 
 11. **Effect services.** One commit per part, `make check` green after each; `src/effect/EFFECT.md` of the package has the API.
