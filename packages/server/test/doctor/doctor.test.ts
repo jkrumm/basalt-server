@@ -836,7 +836,7 @@ describe('effect', () => {
     })
     expect(await findings(mixed)).toEqual([
       expect.stringContaining(
-        'effect-tools: @effect/tsgo 0.74.4, oxlint 1.95.0, oxlint-tsgolint 7.0.2009 is not a supported set: @effect/tsgo 0.74.1, oxlint 1.95.0',
+        'effect-tools: @effect/tsgo 0.74.4, oxlint 1.95.0, oxlint-tsgolint 7.0.2009 is not a supported set: @effect/tsgo 0.74.4, oxlint 1.96.0, oxlint-tsgolint 7.0.2009; @effect/tsgo 0.74.1, oxlint 1.95.0',
       ),
     ])
     const previous = await effectServer({

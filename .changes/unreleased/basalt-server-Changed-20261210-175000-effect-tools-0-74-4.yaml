@@ -1,0 +1,4 @@
+project: basalt-server
+kind: Changed
+body: 'The first set of effect-tools.json is @effect/tsgo 0.74.4 with oxlint 1.96.0: a generated server and the reference app use it. The 0.74.1 set stays supported until the next major.'
+time: 2026-12-10T17:50:00.000000+01:00
