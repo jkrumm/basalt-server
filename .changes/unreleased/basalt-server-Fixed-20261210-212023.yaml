@@ -1,0 +1,4 @@
+project: basalt-server
+kind: Fixed
+body: freePort now takes a port below the ones the OS hands to listen(0), so a smoke test can no longer take another test's server on its port for the one it started.
+time: 2026-12-10T21:20:23.459845+01:00

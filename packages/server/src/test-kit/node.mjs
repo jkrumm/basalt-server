@@ -8,15 +8,32 @@ import { delimiter, join } from "node:path";
 // src/test-kit/port.ts
 import { once } from "node:events";
 import { createServer } from "node:net";
-async function freePort() {
-  const server = createServer().listen(0, "127.0.0.1");
-  await once(server, "listening");
-  const address = server.address();
+var FIRST = 1e4;
+var END = 32768;
+var cursor = Math.floor(Math.random() * (END - FIRST));
+var following = () => FIRST + cursor++ % (END - FIRST);
+async function bindable(port) {
+  const server = createServer();
+  try {
+    server.listen(port, "127.0.0.1");
+    await once(server, "listening");
+  } catch {
+    return false;
+  }
   server.close();
   await once(server, "close");
-  if (address === null || typeof address === "string")
-    throw new Error("the OS gave no TCP address");
-  return address.port;
+  return true;
+}
+async function firstFree(candidate) {
+  for (let tries = 0;tries < 100; tries++) {
+    const port = candidate();
+    if (await bindable(port))
+      return port;
+  }
+  throw new Error("no free TCP port on 127.0.0.1 in 100 tries");
+}
+function freePort() {
+  return firstFree(following);
 }
 
 // src/test-kit/cluster.ts
