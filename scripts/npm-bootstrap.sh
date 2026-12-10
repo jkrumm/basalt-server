@@ -3,7 +3,7 @@
 # exists. This creates the name with an empty 0.0.0 placeholder and lets publish.yml of this repo publish it
 # without a token. The login lives in a throwaway npmrc and is logged out at the end.
 #
-# Run it on a machine with a browser, signed in to the npm account that owns the package (2FA on).
+# Run it in a terminal on a machine with a browser, signed in to the npm account that owns the package (2FA on).
 # The release has to follow within two days, or npm drops the unused publisher (docs/release.md).
 #
 # usage: scripts/npm-bootstrap.sh <basalt-config|basalt-server>
@@ -18,12 +18,18 @@ case "$name" in
     ;;
 esac
 
+# The web login shows its 2FA step only with a TTY: without one, publish dies with EOTP after a good login.
+if [ ! -t 0 ] || [ ! -t 1 ]; then
+  echo "npm-bootstrap: needs a terminal on stdin and stdout, run it in your own shell (not through a pipe, redirect or the '!' prefix)" >&2
+  exit 1
+fi
+
 # `npm trust` exists from npm 11.15.
 node -e '
   const [major, minor] = process.argv[1].split(".").map(Number)
   process.exit(major > 11 || (major === 11 && minor >= 15) ? 0 : 1)
 ' "$(npm --version)" || {
-  echo "npm-bootstrap: npm 11.15 or later is needed, this is $(npm --version)" >&2
+  echo "npm-bootstrap: npm 11.15 or later is needed, this is $(npm --version). Run it from outside a repo whose .nvmrc pins an older Node, or under a newer Node (fnm use <version>)." >&2
   exit 1
 }
 
