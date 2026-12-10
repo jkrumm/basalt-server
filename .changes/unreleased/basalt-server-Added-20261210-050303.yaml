@@ -1,0 +1,4 @@
+project: basalt-server
+kind: Added
+body: '`bearer` takes `onCaller({ caller, request })`, called as the guard accepts a request, before validation: a request refused with 400, 404 or 422 is named too.'
+time: 2026-12-10T05:03:03.52847+01:00
