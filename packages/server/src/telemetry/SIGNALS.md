@@ -14,10 +14,10 @@ await withSpan('invoice.render', { attributes: { 'invoice.format': 'pdf' } }, as
 |-|-|-|-|-|
 | `process.uptime` | observable gauge | s | | `startTelemetry` |
 | `basalt.event_loop.lag` | observable gauge | ms | | `startTelemetry`; `eventLoopLag: false` turns it off |
-| `basalt.job.runs` | counter | | `job`, `outcome` (`ok` or `error`) | a job runner |
-| `basalt.job.duration` | histogram | ms | `job` | a job runner |
+| `basalt.job.runs` | counter | | `job`, `outcome` (`ok` or `error`) | `jobLayer` |
+| `basalt.job.duration` | histogram | ms | `job` | `jobLayer` |
 
-`basalt.event_loop.lag` is the latest a 1 s timer fired since the previous collection, so one stall shows however long the interval is. A job runner emits the two `basalt.job.*` names as written. Attribute values are fixed strings, never an id.
+`basalt.event_loop.lag` is the latest a 1 s timer fired since the previous collection, so one stall shows however long the interval is. `jobLayer` (`basalt-server/effect`) emits the two `basalt.job.*` instruments, once a run; a runner of your own uses the same names. Attribute values are fixed strings, never an id.
 
 - These are the OpenTelemetry API (`trace`, `metrics`, `logs`, `context`, `propagation`); a log is `logs.getLogger(name).emit({ body })`. Without an endpoint they do nothing.
 - **Create a meter (`metrics.getMeter(name).createCounter(...)`) after `startTelemetry`**, never at module top level (imports run first): an instrument made earlier stays silent for good.

@@ -18,6 +18,7 @@ Only `src/index.ts` reads `process.env`. A server with other folders names them 
 |-|-|
 | `basalt-server/effect` `bootRuntime(lifecycle, layer)` | builds the one `ManagedRuntime` as a boot step and disposes it as a drain step (it prints `effect runtime: disposed in N ms`). Register the event streams and the listener first: steps run in registration order. `{ last: true }` disposes it after every ordinary step instead, for a layer that holds the pool the other steps still write to; the `last` steps run in registration order too, so a telemetry flush registered with `{ last: true }` before the call runs before the dispose: register it after `bootRuntime` to keep the spans of the dispose. A drain during the build is no boot failure. |
 | `runner(runtime)` | `(program, request) => Promise`: the request's abort signal interrupts the program; a failure is thrown as the error itself; an interrupt is `ClientGone` |
+| `jobLayer(options)` | a background job: one fiber that follows a `Schedule`; "Jobs" below |
 | `createErrorProblem<AppError>(documents)` | the app's `onError`: a document per tag of your tagged errors (a missing tag does not compile), validation, unknown route, defect and `ClientGone` (499) as problem documents. A server error's body says nothing of the error; `report` gets it. A database that is away (`isDatabaseUnavailable`, below) answers 503 `database_unavailable` with `Retry-After: 1` and is not reported. |
 | `basalt-server/effect/tracing` `tracingLayer` (needs `@effect/opentelemetry`) | Effect spans into the provider `startTelemetry` registered, nested under `requestSpan` |
 | `HttpClientLive({ key })`, `ResilientHttpClient` | rate limit, transient retries under `retryAfterAtMost`, circuit breaker last; no redirect is followed. Options: `retries`, `retryAfterAtMost` (5xx and 408 only: a 429 waits its `Retry-After` in the limiter, so put `Effect.timeout` on the call), `rate`, `breaker`; and three that are off by default and described under "Client spans". |
@@ -49,6 +50,17 @@ Effect's `HttpClient` marks every 4xx and 5xx response a failed client span (`er
 | `toleratedStatus(status)` | a 4xx or 5xx it accepts keeps `http.response.status_code`, gets `basalt.http.status.tolerated: true`, no `error.type` and no error exit. Retries and the breaker are unchanged: a tolerated 503 is still retried and still counts as a failed attempt. |
 | `sanitizeError(error)` | the exception event and status message of a failed span come from the `Error` it returns; the caller gets the original. A throw records `request failed`. It covers the errors of the span (a connection error names the full URL, query included), not `url.full`: that follows `UrlParams.CurrentRedactedNames`. |
 | `idleTimeout` | a response body with no byte for this long is aborted (the reader fails with a `TimeoutError`); each chunk re-arms it, and it runs only while a read waits, so a slow consumer never trips it. Time to headers is not covered, and it is never a total time. The span stays open until the body ends and gets `basalt.http.body.outcome`: `complete`, `cancelled` (the reader stopped), `error` or `abandoned` (the watchdog fired). A 4xx or 5xx ends at its headers. |
+
+## Jobs
+
+`jobLayer({ name, schedule, run, report, immediate })` is a layer that forks one fiber into its own scope; it needs what `run`, `schedule` and `report` need. Write no loop of your own.
+
+- `schedule` is any `Schedule` (`Schedule.cron`, `spaced`, `fixed`). `immediate: true` runs once at start and then follows it; `false` waits for its first step.
+- Each run is a root span `job.<name>`, a trace of its own: provide `tracingLayer` to the layer to export it. `run` has a scope of its own.
+- A failure or defect goes once to `report(cause)`, inside the run's span; the loop goes on. Nothing is retried or logged by the runner: use `Effect.retry` in `run`. A schedule that fails is reported too, and ends the loop.
+- A run is uninterruptible: a drain waits for the one under way, and none starts after it. A time limit inside `run` still works.
+- Each run counts `basalt.job.runs` and records `basalt.job.duration` (`src/telemetry/SIGNALS.md`).
+- It keeps nothing across a restart: work that must survive one goes through a queue.
 
 ## Time limits
 

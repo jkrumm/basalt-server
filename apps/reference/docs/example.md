@@ -35,6 +35,7 @@ bar the two in `test/stream.test.ts` that measure Bun's own idle timer.
 | `ClientGone` | `test/faults.test.ts` | `test/faults.test.ts` |
 | `createErrorProblem` | `src/http/problem.ts` | `test/summary-routes.test.ts`, `test/faults.server.test.ts` |
 | `bootRuntime` | `src/index.ts` | `test/smoke.server.test.ts` |
+| `jobLayer` | `src/services/retention.ts` | `test/retention.test.ts` |
 | `Transactions` | `src/services/notes.ts` | `test/postgres-notes.server.test.ts` |
 
 ### `basalt-server/effect/tracing`
