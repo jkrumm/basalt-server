@@ -194,6 +194,75 @@ test('a dispose waits for the run under way, keeps its services, and starts none
   expect(order).toEqual(['run started', 'run finished', 'pool released'])
 })
 
+test('interruptible: a drain ends the run under way, with no report and no run counted', async () => {
+  telemetry = recordingTelemetry()
+  const order: string[] = []
+  const { told, report } = sink()
+  const clock = await testRuntime(
+    jobLayer({
+      name: 'waiting',
+      schedule: everyMinute,
+      run: Effect.addFinalizer(() => Effect.sync(() => order.push('run released'))).pipe(
+        Effect.andThen(Effect.never),
+      ),
+      report,
+      immediate: true,
+      interruptible: true,
+    }),
+    { start: START },
+  )
+  await clock.advance(0)
+  await clock.runtime.dispose()
+  expect(order).toEqual(['run released'])
+  expect(told).toEqual([])
+  const points = await telemetry.metrics()
+  expect(points.filter((point) => point.name.startsWith('basalt.job.'))).toEqual([])
+})
+
+test('interruptible: an interrupt of the run’s own is still reported and counted', async () => {
+  telemetry = recordingTelemetry()
+  const causes: Cause.Cause<unknown>[] = []
+  const clock = await testRuntime(
+    jobLayer({
+      name: 'self',
+      schedule: everyMinute,
+      run: Effect.interrupt,
+      report: (cause) => Effect.sync(() => causes.push(cause)),
+      immediate: true,
+      interruptible: true,
+    }),
+    { start: START },
+  )
+  await clock.advance(0)
+  expect(causes).toHaveLength(1)
+  await clock.runtime.dispose()
+  const points = await telemetry.metrics()
+  expect(points.find((point) => point.name === 'basalt.job.runs')?.attributes).toEqual({
+    job: 'self',
+    outcome: 'error',
+  })
+})
+
+test('interruptible: a finalizer that dies while the drain ends the run is reported', async () => {
+  const causes: Cause.Cause<unknown>[] = []
+  const clock = await testRuntime(
+    jobLayer({
+      name: 'leaky',
+      schedule: everyMinute,
+      run: Effect.addFinalizer(() => Effect.die(new Error('release failed'))).pipe(
+        Effect.andThen(Effect.never),
+      ),
+      report: (cause) => Effect.sync(() => causes.push(cause)),
+      immediate: true,
+      interruptible: true,
+    }),
+    { start: START },
+  )
+  await clock.advance(0)
+  await clock.runtime.dispose()
+  expect(causes.map((cause) => (Cause.squash(cause) as Error).message)).toEqual(['release failed'])
+})
+
 test('a dispose between runs does not wait for the next one', async () => {
   let runs = 0
   const clock = await testRuntime(

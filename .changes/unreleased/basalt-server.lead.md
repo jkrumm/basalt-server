@@ -1,3 +1,1 @@
-# The telemetry packages are yours to declare
-
-`basalt-server` depends on `@opentelemetry/api` only: the OpenTelemetry SDK, its exporters and `typebox` are optional peers, so a project that imports only `basalt-server/effect/tracing` no longer installs a second telemetry stack. A server declares them itself after the upgrade; `MIGRATING.md` has the one command.
+A job that only waits can now be ended by a drain, `doctor` reads your entry file from `package.json`, and `runProcess` says by its class that a program never started.
