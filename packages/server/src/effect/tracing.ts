@@ -32,7 +32,8 @@ export const loggingLayer = OtelLogger.layer({ mergeWithExisting: true }).pipe(
 )
 
 /**
- * Effect spans on a tracer provider the caller owns. No global is read or written: a span's parent is the Effect span
+ * Effect spans on a tracer provider the caller owns. No global tracer provider and no span of the ambient context is
+ * read, and nothing is left in either: a span's parent is the Effect span
  * around it or the one passed in (`OtelTracer.withSpanContext`, `underActiveSpan`), never the ambient context's, and
  * the dispose leaves the provider open for its owner to shut down.
  */
