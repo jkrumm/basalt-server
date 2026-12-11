@@ -16,7 +16,7 @@ itself, and
 | Subpath | What |
 |-|-|
 | `basalt-server/process` | `runProcess`: a helper program run from an argv with no shell, bounded in time and output, in a span (Bun only) |
-| `basalt-server/sqlite` | `openSqlite`: a `bun:sqlite` database with WAL, a busy timeout and foreign keys (Bun only) |
+| `basalt-server/sqlite` | `openSqlite`: a `bun:sqlite` database with WAL, a busy timeout and foreign keys; `{ readonly: true }` opens an existing file read-only (Bun only) |
 | `basalt-server/env` | `parseEnv`: the environment through any Standard Schema, one line that names every wrong variable |
 | `basalt-server/telemetry` | `startTelemetry`: traces, metrics and logs over OTLP, `parseOtlpHeaders` for `OTEL_EXPORTER_OTLP_HEADERS`, `createOtlpSender` for a body already encoded (a browser's, a replay), and the OpenTelemetry API a server records its own signals with |
 | `basalt-server/lifecycle` | `createLifecycle`: boot steps, signals, the drain with a deadline, `drainListener`, `drainSockets` for WebSocket servers and the health body |

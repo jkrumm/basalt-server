@@ -1,0 +1,4 @@
+project: basalt-server
+kind: Added
+body: '`openSqlite` takes `readonly: true`, which opens an existing file read-only: it is never created, its journal mode is left alone and the busy timeout still applies.'
+time: 2026-12-11T14:00:00.000000+01:00

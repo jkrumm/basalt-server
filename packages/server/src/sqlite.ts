@@ -12,6 +12,11 @@ export type OpenSqliteOptions = {
    * which cascades into the rows that reference it, and the pragma cannot change inside the migrator's transaction.
    */
   readonly foreignKeys?: boolean
+  /**
+   * `true` opens an existing file read-only (default `false`): it is never created, its journal mode is left as it is,
+   * and foreign keys stay unset. The busy timeout still applies.
+   */
+  readonly readonly?: boolean
 }
 
 /**
@@ -32,13 +37,17 @@ function switchToWal(database: Database, timeoutMs: number): void {
   }
 }
 
-/** Opens `path`, creating the file, with WAL, a busy timeout and foreign keys; `:memory:` stays out of WAL. */
+/**
+ * Opens `path`, creating the file, with WAL, a busy timeout and foreign keys; `:memory:` stays out of WAL. With
+ * `readonly` it opens an existing file and changes nothing in it.
+ */
 export function openSqlite(path: string, options: OpenSqliteOptions = {}): Database {
-  const { busyTimeoutMs = 10_000, foreignKeys = true } = options
-  const database = new Database(path, { create: true })
+  const { busyTimeoutMs = 10_000, foreignKeys = true, readonly = false } = options
+  const database = new Database(path, readonly ? { readonly: true } : { create: true })
   try {
     // First: every statement after it, the switch to WAL included, waits for another process's lock.
     database.run(`PRAGMA busy_timeout = ${busyTimeoutMs}`)
+    if (readonly) return database
     if (path !== ':memory:') switchToWal(database, busyTimeoutMs)
     if (foreignKeys) database.run('PRAGMA foreign_keys = ON')
   } catch (error) {
