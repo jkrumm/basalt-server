@@ -3,6 +3,28 @@
 One section per release a server has to act on, newest first. A server that runs without the packages starts at
 "Adopting 1.0".
 
+## basalt-server 3.0.0: the telemetry packages are yours to declare
+
+`basalt-server` now depends on `@opentelemetry/api` only. The OpenTelemetry SDK, its exporters and `typebox` are optional
+peers, exact in `basalt-server/versions.json`: a project declares what the entries it imports load, and installs no more.
+
+| Entry | Declare beside `basalt-server` |
+|-|-|
+| `basalt-server/telemetry`, `basalt-server/test` | every `@opentelemetry/*` package of `versions.json` |
+| `basalt-server/elysia` | `elysia` and `typebox` (a server on Elysia 2 declares both already) |
+| `basalt-server/effect/tracing` | `effect`, `@effect/opentelemetry`, `@opentelemetry/sdk-logs`, `@opentelemetry/resources`; add `@opentelemetry/api` where your code imports it |
+| `effect`, `process`, `lifecycle`, `env`, `sqlite`, `tokens`, `test/*` | nothing new |
+
+- A server (it calls `startTelemetry`) runs this after the upgrade, then `make check`. It changes no code:
+
+  ```sh
+  bun add --exact $(jq -r 'to_entries[] | select(.key | startswith("@opentelemetry/")) | "\(.key)@\(.value)"' node_modules/basalt-server/versions.json)
+  ```
+
+- A caller with its own SDK that imports `basalt-server/effect/tracing` only keeps its own versions of the two
+  `@opentelemetry/*` peers; Bun warns where one differs from the pin.
+- Doctor's `pin` now covers these packages and `typebox`: another version, or a range, is a finding.
+
 ## basalt-server 2.0.0: tracingLayer moves
 
 `basalt-server/effect` now needs `effect` and `elysia` only.
@@ -226,7 +248,14 @@ This file describes the newest source, which can be ahead of the release you ins
    ```
 
    Both are published by the owner's own pipeline, so the release-age hold need not delay their adoption. Then run
-   `bun add basalt-server basalt-config --exact`. Also declare the four tools
+   `bun add basalt-server basalt-config --exact`, and the OpenTelemetry packages at the pinned versions
+   (`typebox` comes with Elysia, step 10):
+
+   ```sh
+   bun add --exact $(jq -r 'to_entries[] | select(.key | startswith("@opentelemetry/")) | "\(.key)@\(.value)"' node_modules/basalt-server/versions.json)
+   ```
+
+   Also declare the four tools
    `basalt-config` names (oxlint, oxfmt, oxlint-tsgolint, typescript) in `devDependencies` at its versions, and run its
    pin compare in `make check` (`bun node_modules/basalt-config/src/pins.ts`). A dead-code gate fails an installed
    package that nothing imports yet (`basalt-server` is first imported in step 3): there, commit steps 1 to 4 together.
@@ -280,7 +309,7 @@ This file describes the newest source, which can be ahead of the release you ins
     server whose pin differs.
 
 11. **Effect services.** One commit per part, `make check` green after each; `src/effect/EFFECT.md` of the package has the API.
-    1. **Pins.** `effect`, `@effect/opentelemetry` (for `basalt-server/effect/tracing`), `@effect/sql-pg` and `drizzle-orm` (for `basalt-server/effect/db`) exactly as `basalt-server/versions.json` names them, every `@effect/*` package at the version of `effect`; `@effect/tsgo`, `oxlint` and `oxlint-tsgolint` as one set of `effect-tools.json` in the package. Doctor's `pin` and `effect-tools` name a mismatch.
+    1. **Pins.** `effect`, `@effect/opentelemetry` (for `basalt-server/effect/tracing`, beside `@opentelemetry/sdk-logs` and `@opentelemetry/resources`), `@effect/sql-pg` and `drizzle-orm` (for `basalt-server/effect/db`) exactly as `basalt-server/versions.json` names them, every `@effect/*` package at the version of `effect`; `@effect/tsgo`, `oxlint` and `oxlint-tsgolint` as one set of `effect-tools.json` in the package. Doctor's `pin` and `effect-tools` name a mismatch.
     2. **Layout.** `src/http` is Elysia, `src/services` Effect, `src/core` neither; only `src/index.ts` reads `process.env`. Another layout goes into `package.json` as `"basaltServer": { "layout": { "services": ["src/db"], "core": "src/domain" } }` (keys `edge`, `services`, `core`).
     3. **The runtime.** Replace the `ManagedRuntime` the entry file builds and its dispose step with `bootRuntime(lifecycle, layer)`, after the drain steps that must run first (event streams, the listener), and add `tracingLayer` of `basalt-server/effect/tracing` to the layer so Effect spans nest under `requestSpan`.
     4. **The edge.** Replace the local runner with `runner(runtime)` and the local error mapping with `createErrorProblem<AppError>({ Tag: document })`: a tagged error without a document does not compile.

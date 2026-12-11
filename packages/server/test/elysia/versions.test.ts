@@ -22,9 +22,19 @@ test('versions.json is a flat object of exact versions', async () => {
     '@effect/opentelemetry',
     '@effect/sql-pg',
     '@elysia/openapi',
+    '@opentelemetry/context-async-hooks',
+    '@opentelemetry/core',
+    '@opentelemetry/exporter-logs-otlp-proto',
+    '@opentelemetry/exporter-metrics-otlp-proto',
+    '@opentelemetry/exporter-trace-otlp-proto',
+    '@opentelemetry/resources',
+    '@opentelemetry/sdk-logs',
+    '@opentelemetry/sdk-metrics',
+    '@opentelemetry/sdk-trace',
     'drizzle-orm',
     'effect',
     'elysia',
+    'typebox',
   ])
   for (const version of Object.values(versions)) expect(String(version)).toMatch(EXACT)
 })

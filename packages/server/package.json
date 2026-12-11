@@ -50,7 +50,12 @@
     "provenance": true
   },
   "dependencies": {
-    "@opentelemetry/api": "1.10.0",
+    "@opentelemetry/api": "1.10.0"
+  },
+  "devDependencies": {
+    "@effect/opentelemetry": "4.2.0",
+    "@effect/sql-pg": "4.2.0",
+    "@elysia/openapi": "2.0.0-rc.1",
     "@opentelemetry/context-async-hooks": "3.1.2",
     "@opentelemetry/core": "3.1.2",
     "@opentelemetry/exporter-logs-otlp-proto": "0.302.0",
@@ -60,27 +65,32 @@
     "@opentelemetry/sdk-logs": "3.1.2",
     "@opentelemetry/sdk-metrics": "3.1.2",
     "@opentelemetry/sdk-trace": "3.1.2",
-    "typebox": "1.4.7"
-  },
-  "devDependencies": {
-    "@effect/opentelemetry": "4.2.0",
-    "@effect/sql-pg": "4.2.0",
-    "@elysia/openapi": "2.0.0-rc.1",
     "basalt-config": "1.1.1",
     "drizzle-orm": "1.0.0-rc.6",
     "effect": "4.2.0",
     "elysia": "2.0.0-rc.5",
     "exact-mirror": "1.2.8",
-    "openapi-types": "12.1.3"
+    "openapi-types": "12.1.3",
+    "typebox": "1.4.7"
   },
   "peerDependencies": {
     "@effect/opentelemetry": "4.2.0",
     "@effect/sql-pg": "4.2.0",
     "@elysia/openapi": "2.0.0-rc.1",
+    "@opentelemetry/context-async-hooks": "3.1.2",
+    "@opentelemetry/core": "3.1.2",
+    "@opentelemetry/exporter-logs-otlp-proto": "0.302.0",
+    "@opentelemetry/exporter-metrics-otlp-proto": "0.302.0",
+    "@opentelemetry/exporter-trace-otlp-proto": "0.302.0",
+    "@opentelemetry/resources": "3.1.2",
+    "@opentelemetry/sdk-logs": "3.1.2",
+    "@opentelemetry/sdk-metrics": "3.1.2",
+    "@opentelemetry/sdk-trace": "3.1.2",
     "basalt-config": "^1.1.1",
     "drizzle-orm": "1.0.0-rc.6",
     "effect": "4.2.0",
-    "elysia": "2.0.0-rc.5"
+    "elysia": "2.0.0-rc.5",
+    "typebox": "1.4.7"
   },
   "peerDependenciesMeta": {
     "@effect/opentelemetry": {
@@ -92,6 +102,33 @@
     "@elysia/openapi": {
       "optional": true
     },
+    "@opentelemetry/context-async-hooks": {
+      "optional": true
+    },
+    "@opentelemetry/core": {
+      "optional": true
+    },
+    "@opentelemetry/exporter-logs-otlp-proto": {
+      "optional": true
+    },
+    "@opentelemetry/exporter-metrics-otlp-proto": {
+      "optional": true
+    },
+    "@opentelemetry/exporter-trace-otlp-proto": {
+      "optional": true
+    },
+    "@opentelemetry/resources": {
+      "optional": true
+    },
+    "@opentelemetry/sdk-logs": {
+      "optional": true
+    },
+    "@opentelemetry/sdk-metrics": {
+      "optional": true
+    },
+    "@opentelemetry/sdk-trace": {
+      "optional": true
+    },
     "drizzle-orm": {
       "optional": true
     },
@@ -99,6 +136,9 @@
       "optional": true
     },
     "elysia": {
+      "optional": true
+    },
+    "typebox": {
       "optional": true
     }
   }

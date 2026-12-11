@@ -1,0 +1,4 @@
+project: basalt-server
+kind: Changed
+body: 'The OpenTelemetry SDK, its exporters and `typebox` are optional peers, no longer dependencies: declare what the entries you import load, at the versions in `versions.json` (`MIGRATING.md`, 3.0.0).'
+time: 2026-12-11T14:10:00+00:00
