@@ -360,7 +360,16 @@ async function effectChecks({
   }
 }
 
-async function diagnose(dir: string, entry = ENTRY): Promise<Report> {
+/** The entry file `basaltServer.entry` of package.json names, else the default. */
+function declaredEntry(manifest: Record<string, unknown>): string {
+  const entry = record(manifest['basaltServer'])['entry']
+  if (entry === undefined) return ENTRY
+  if (typeof entry !== 'string' || entry === '')
+    throw new Misuse('basaltServer.entry in package.json is no file path')
+  return entry
+}
+
+async function diagnose(dir: string, entry?: string): Promise<Report> {
   const root = resolve(dir)
   const manifestPath = join(root, 'package.json')
   if (!(await Bun.file(manifestPath).exists())) throw new Misuse(`no package.json in ${root}`)
@@ -384,7 +393,7 @@ async function diagnose(dir: string, entry = ENTRY): Promise<Report> {
     return lines.findIndex((line, index) => index > start && line.includes(`"${name}"`)) + 1 || 1
   }
 
-  const entryPath = resolve(root, entry)
+  const entryPath = resolve(root, entry ?? declaredEntry(manifest))
   const files = await sources(root)
   for (const [path, content] of files) {
     const file = relative(root, path)
@@ -434,7 +443,9 @@ async function diagnose(dir: string, entry = ENTRY): Promise<Report> {
 
   const bootstrap = reachable(entryPath, files)
   const entryFile = relative(root, entryPath)
-  const missing = files.has(entryPath) ? '' : `entry file ${entryFile} not found: pass --entry`
+  const missing = files.has(entryPath)
+    ? ''
+    : `entry file ${entryFile} not found: set basaltServer.entry in package.json or pass --entry`
   if (
     missing ||
     !/import\s*(?:type\s*)?\{[^}]*\bstartTelemetry\b[^}]*\}\s*from\s*['"]basalt-server\/telemetry['"]/.test(

@@ -324,7 +324,7 @@ This file describes the newest source, which can be ahead of the release you ins
 
 A server at `apps/<name>` of a Bun workspace takes three changes the single-package steps do not show:
 
-- **Doctor** runs the server's own bin with its directory and entry: `apps/<name>/node_modules/.bin/basalt-server doctor apps/<name> --entry src/main.ts`. The bin lives in `apps/<name>/node_modules/.bin` and the root does not declare the package, so step 8 finds nothing at the root.
+- **Doctor** runs the server's own bin with its directory and entry: `apps/<name>/node_modules/.bin/basalt-server doctor apps/<name> --entry src/main.ts` (or `"basaltServer": { "entry": "src/main.ts" }` in that `package.json`, from the release that reads it). The bin lives in `apps/<name>/node_modules/.bin` and the root does not declare the package, so step 8 finds nothing at the root.
 - **No-console** exempts only the entry files `**/src/index.ts` and `**/src/main.ts`. An entry named otherwise gets its own override beside `extends` in the server's `.oxlintrc.json`: `{ "overrides": [{ "files": ["**/src/main.ts"], "rules": { "no-console": "off" } }] }`.
 - **Coverage**: Bun reads the `bunfig.toml` of the directory a suite runs in, not one above it. A gate that runs
   `bun run --cwd apps/<name> test` never reads a root floor: put step 9's keys, `coverage = true` included, in

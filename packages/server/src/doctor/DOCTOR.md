@@ -1,6 +1,8 @@
 # basalt-server doctor
 
-`basalt-server doctor [dir] [--entry <file>]` in the server's `make check` (`bunx --no-install basalt-server doctor .`): a read-only text scan, no network, skipping `node_modules`, `dist` and dot folders. In a workspace, run its own bin: `apps/<name>/node_modules/.bin/basalt-server doctor apps/<name> --entry src/main.ts`. Findings print `file:line: rule-id: message`, then a summary. Exit 0 clean, 1 findings, 2 misuse.
+`basalt-server doctor [dir] [--entry <file>]` in the server's `make check` (`bunx --no-install basalt-server doctor .`): a read-only text scan, no network, skipping `node_modules`, `dist` and dot folders. In a workspace, run its own bin: `apps/<name>/node_modules/.bin/basalt-server doctor apps/<name>`. Findings print `file:line: rule-id: message`, then a summary. Exit 0 clean, 1 findings, 2 misuse.
+
+The entry file is `src/index.ts`. A server with another names it in its `package.json`, relative to the checked directory: `{ "basaltServer": { "entry": "src/main.ts" } }`. `--entry` wins over it.
 
 Rule ids: `src/doctor/RULES.md`, read when doctor reports one.
 

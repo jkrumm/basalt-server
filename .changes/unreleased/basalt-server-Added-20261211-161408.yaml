@@ -1,0 +1,4 @@
+project: basalt-server
+kind: Added
+body: '`basalt-server doctor` reads the entry file from `basaltServer.entry` in `package.json`, so a server whose entry is not `src/index.ts` needs no `--entry`.'
+time: 2026-12-11T16:14:08.653661+01:00
