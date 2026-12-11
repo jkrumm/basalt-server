@@ -44,6 +44,9 @@ bar the two in `test/stream.test.ts` that measure Bun's own idle timer.
 | Part | File | Test |
 |-|-|-|
 | `tracingLayer` | `src/services/layer.ts` | `test/faults.test.ts` |
+| `loggingLayer` | `src/services/layer.ts` | `test/tracing.test.ts` |
+| `underActiveSpan` | `src/index.ts` | `test/tracing.test.ts` |
+| `providerTracingLayer` | `test/tracing.test.ts` | `test/tracing.test.ts` |
 
 ### `basalt-server/effect/db`, `/effect/libpq`
 

@@ -20,7 +20,7 @@ Only `src/index.ts` reads `process.env`. A server with other folders names them 
 | `runner(runtime)` | `(program, request) => Promise`: the request's abort signal interrupts the program; a failure is thrown as the error itself; an interrupt is `ClientGone` |
 | `jobLayer(options)` | a background job: one fiber that follows a `Schedule`; "Jobs" below |
 | `createErrorProblem<AppError>(documents)` | the app's `onError`: a document per tag of your tagged errors (a missing tag does not compile), validation, unknown route, defect and `ClientGone` (499) as problem documents. A server error's body says nothing of the error; `report` gets it. A database that is away (`isDatabaseUnavailable`, below) answers 503 `database_unavailable` with `Retry-After: 1` and is not reported. |
-| `basalt-server/effect/tracing` `tracingLayer` (needs `@effect/opentelemetry`) | Effect spans into the provider `startTelemetry` registered, nested under `requestSpan` |
+| `basalt-server/effect/tracing` (needs `@effect/opentelemetry`) | Effect's spans and logs through the OpenTelemetry bridge; "Tracing and logs" below |
 | `HttpClientLive({ key })`, `ResilientHttpClient` | rate limit, transient retries under `retryAfterAtMost`, circuit breaker last; no redirect is followed. Options: `retries`, `retryAfterAtMost` (5xx and 408 only: a 429 waits its `Retry-After` in the limiter, so put `Effect.timeout` on the call), `rate`, `breaker`; and three that are off by default and described under "Client spans". |
 | `Transactions` | `run(work)`: one ambient transaction; a database error is a defect (`createErrorProblem` answers an outage as a 503) |
 | `basalt-server/effect/db` | `databaseLayer({ url, max, applicationName, startupParameters })` (Drizzle's Effect driver and `Transactions` on one `@effect/sql-pg` pool), `Db`, `migrateOnStart({ url, migrationsFolder, migrationsSchema, applicationName, lockNamespace })` under an advisory lock; `isDatabaseUnavailable(error)`, which loads no Elysia, for a db layer that retries: a `SqlError` `ConnectionError` or `StatementTimeoutError`, or inside a SQL error Postgres's connection and shutdown codes, a cancelled statement (57014) and the socket and DNS codes, however Drizzle or a `Cause` wraps it |
@@ -28,6 +28,21 @@ Only `src/index.ts` reads `process.env`. A server with other folders names them 
 | `basalt-server/test/effect` | `memoryTransactions` and `onCommit` (a fake store's writes apply when the transaction commits), `testRuntime(layer, { start })` (a `TestClock`; `advance(ms)`) |
 
 A fake is a layer of the same service, written beside it: no module mocks. A test of a schedule advances the `TestClock`; it never sleeps.
+
+## Tracing and logs
+
+All from `basalt-server/effect/tracing`; add each where the server wants it.
+
+| Export | What |
+|-|-|
+| `tracingLayer` | Effect spans (`withSpan`, SQL, HTTP client) into the provider `startTelemetry` registered, nested under `requestSpan` |
+| `underActiveSpan(program)` | the span active at the call is the program's parent. Call it where the route starts the program, `run(underActiveSpan(program), request)`, or once around the runner; the parent then does not rest on the ambient context following Effect's fibers |
+| `loggingLayer` | `Effect.log` also leaves as a log record with the trace and span id; `logRecordProcessors` of `startTelemetry` redact it. The console keeps its lines |
+| `providerTracingLayer(provider)` | spans on a tracer provider the caller owns: no global is read or written, the dispose leaves it open. Pass the parent in (`OtelTracer.withSpanContext(program, step.spanContext())`) |
+
+- Build the runtime after `startTelemetry`: `loggingLayer` reads the global provider once.
+- A server with its own `Logger.layer([...])` provides it outside `loggingLayer` (later in the `pipe`): the other way round it replaces the bridge's logger.
+- Make `telemetry.shutdown()` a `{ last: true }` drain step: what the other steps and the runtime's dispose end is then still sent. With `bootRuntime(..., { last: true })` register it after that call.
 
 ## Lint
 

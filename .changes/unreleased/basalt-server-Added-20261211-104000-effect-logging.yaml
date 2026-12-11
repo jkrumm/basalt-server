@@ -1,0 +1,4 @@
+project: basalt-server
+kind: Added
+body: '`basalt-server/effect/tracing` adds `loggingLayer` (Effect logs as log records with the trace id), `providerTracingLayer` (spans on a tracer provider you own) and `underActiveSpan` (the request span as the program parent).'
+time: 2026-12-11T10:40:00+01:00

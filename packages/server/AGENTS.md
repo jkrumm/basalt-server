@@ -93,6 +93,7 @@ A handler slower than Bun's 10 s idle timeout: `app.listen({ port, idleTimeout: 
 
 Effect owns every I/O of a server and Elysia is the edge. Before writing or moving service code, a layer, a job (`jobLayer`), a route's runner or an `HttpClient`, read `src/effect/EFFECT.md`.
 
+- Effect spans and logs reach the collector only through the layers of `basalt-server/effect/tracing` (`tracingLayer`, `loggingLayer`, `providerTracingLayer`, `underActiveSpan`).
 - Agent, LLM and Hermes runs never get `Effect.timeout`: only an idle watchdog stops them.
 
 ## Doctor
