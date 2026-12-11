@@ -9,9 +9,13 @@ Part of the [`basalt-server`](https://github.com/jkrumm/basalt-server) repo, whe
 bun add basalt-server basalt-config --exact
 ```
 
+`telemetry` and `test` load the OpenTelemetry SDK, which a server declares too, at the versions in `versions.json`
+([MIGRATING.md](https://github.com/jkrumm/basalt-server/blob/master/MIGRATING.md) has the command).
+
 The package ships TypeScript source, for Bun; `basalt-server/test/node` is the one JavaScript bundle, for Node. It takes `basalt-config` as a peer, which the server declares and pins
-itself, and
-`elysia`, `@elysia/openapi`, `effect`, the `@effect/*` packages and `drizzle-orm` as optional peers at the versions in `versions.json`; a server that imports only `lifecycle`, `telemetry` or `test` installs none of them.
+itself.
+Everything else but `@opentelemetry/api` is an optional peer at the version in `versions.json` (`elysia`, `effect`, `drizzle-orm`,
+the OpenTelemetry SDK and exporters, `typebox`): a project installs what the entries it imports load, and no more.
 
 | Subpath | What |
 |-|-|
@@ -28,7 +32,7 @@ itself, and
 | `basalt-server/test/effect` | the fake transactions and a `TestClock` runtime for tests of Effect services |
 | `basalt-server/oxlint.json` | the backend lint preset, on top of the `basalt-config` base |
 | `basalt-server/oxlint-effect.json` | the Effect lint preset: the layout bans, no `try`, the global I/O bans in `src/services` |
-| `basalt-server/versions.json` | the one Elysia and `@elysia/openapi` release the package was tested with |
+| `basalt-server/versions.json` | the exact version of each optional peer the package was tested with |
 
 A new server starts from `bunx basalt-server init <dir> --name <name>`, which copies the smallest full server on the standard into an empty directory: then `bun install` and `make check`.
 

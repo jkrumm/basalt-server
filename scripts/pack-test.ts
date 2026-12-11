@@ -287,6 +287,77 @@ function effectPins(pins: Record<string, string>): Record<string, string> {
   )
 }
 
+/** The optional peers `telemetry`, `test` and `elysia` load: the OpenTelemetry SDK, its exporters and `typebox`. */
+function telemetryPins(pins: Record<string, string>): Record<string, string> {
+  return Object.fromEntries(
+    Object.entries(pins).filter(
+      ([name]) => name === 'typebox' || name.startsWith('@opentelemetry/'),
+    ),
+  )
+}
+
+/** The packages of a scope the consumer holds: hoisted at the top of node_modules, isolated in its `.bun` store. */
+async function installedFrom(
+  consumer: string,
+  linker: 'hoisted' | 'isolated',
+  scope: string,
+): Promise<string[]> {
+  const modules = join(consumer, 'node_modules')
+  if (linker === 'hoisted') {
+    const names = await readdir(join(modules, scope))
+    return names.map((name) => `${scope}/${name}`).toSorted()
+  }
+  // A store entry is `<scope>+<name>@<version>`, with a hash after it where peers differ.
+  const entries = await readdir(join(modules, '.bun'))
+  const names = entries
+    .filter((entry) => entry.startsWith(`${scope}+`))
+    .map((entry) => entry.slice(0, entry.indexOf('@', 1)).replace('+', '/'))
+  return [...new Set(names)].toSorted()
+}
+
+/**
+ * What a caller with its own OpenTelemetry SDK installs for `basalt-server/effect/tracing`: the entry's peers and what
+ * those depend on. No exporter, no metric SDK, no context manager and no `typebox` comes with the package.
+ */
+const TRACING_PEERS = [
+  'effect',
+  '@effect/opentelemetry',
+  '@opentelemetry/resources',
+  '@opentelemetry/sdk-logs',
+]
+const TRACING_OPENTELEMETRY = ['api', 'core', 'resources', 'sdk-logs', 'semantic-conventions'].map(
+  (name) => `@opentelemetry/${name}`,
+)
+
+async function tracingAlone(
+  consumer: string,
+  tarballs: Record<string, string>,
+  pins: Record<string, string>,
+  linker: 'hoisted' | 'isolated',
+): Promise<void> {
+  await Bun.write(
+    join(consumer, 'package.json'),
+    JSON.stringify({
+      private: true,
+      dependencies: {
+        ...Object.fromEntries(TRACING_PEERS.map((name) => [name, pins[name]])),
+        ...tarballs,
+      },
+      overrides: tarballs,
+    }),
+  )
+  await run(['bun', 'install', '--linker', linker], consumer)
+  const telemetry = await installedFrom(consumer, linker, '@opentelemetry')
+  if (telemetry.join() !== TRACING_OPENTELEMETRY.join()) {
+    throw new Error(`the tracing-only consumer (${linker}) holds ${telemetry.join(', ')}`)
+  }
+  const store = await readdir(join(consumer, 'node_modules', linker === 'hoisted' ? '' : '.bun'))
+  if (store.some((entry) => entry === 'typebox' || entry.startsWith('typebox@'))) {
+    throw new Error(`the tracing-only consumer (${linker}) holds typebox`)
+  }
+  await importAll(consumer, [`${PRESET}/effect/tracing`])
+}
+
 /** Imports every specifier from `consumer`'s own node_modules; throws naming each one that fails, with why. */
 async function importAll(consumer: string, specifiers: string[]): Promise<void> {
   await Bun.write(
@@ -311,7 +382,8 @@ if (failed.length > 0) {
 
 /**
  * A server that takes `basalt-server/effect` alone installs `effect` and `elysia` and no other optional peer, so
- * nothing the subpath loads may need one: the other Effect peers belong to the subpaths that name them.
+ * nothing the subpath loads may need one: the other Effect peers belong to the subpaths that name them. The same
+ * consumer imports the subpaths that need no optional peer at all.
  */
 async function effectAlone(
   consumer: string,
@@ -328,13 +400,19 @@ async function effectAlone(
   )
   // Hoisted: every installed package is at the top of node_modules, where the check below looks.
   await run(['bun', 'install', '--linker', 'hoisted'], consumer)
-  for (const peer of Object.keys(effectPins(pins))) {
-    if (peer === 'effect') continue
+  // `typebox` is a peer of `elysia` itself, so it is there.
+  for (const peer of Object.keys({ ...effectPins(pins), ...telemetryPins(pins) })) {
+    if (peer === 'effect' || peer === 'typebox') continue
     if (await Bun.file(join(consumer, 'node_modules', peer, 'package.json')).exists()) {
       throw new Error(`the effect-only consumer holds ${peer}: its import would prove nothing`)
     }
   }
-  await importAll(consumer, [`${PRESET}/effect`])
+  await importAll(
+    consumer,
+    ['effect', 'env', 'lifecycle', 'process', 'sqlite', 'tokens'].map(
+      (subpath) => `${PRESET}/${subpath}`,
+    ),
+  )
 }
 
 /** Returns the specifiers it imported; throws with every one that failed. */
@@ -363,7 +441,12 @@ export async function packTest(packageDirs: string[]): Promise<string[]> {
       // `overrides` makes a dependency between these packages resolve to the tarball, not npm.
       JSON.stringify({
         private: true,
-        dependencies: { elysia: pins.elysia, ...effectPins(pins), ...tarballs },
+        dependencies: {
+          elysia: pins.elysia,
+          ...effectPins(pins),
+          ...telemetryPins(pins),
+          ...tarballs,
+        },
         devDependencies: await rootPins(TYPE_TOOLS),
         overrides: tarballs,
       }),
@@ -372,6 +455,11 @@ export async function packTest(packageDirs: string[]): Promise<string[]> {
     await importAll(consumer, imports)
     if (imports.includes(`${PRESET}/effect`)) {
       await effectAlone(join(scratch, 'effect-consumer'), tarballs, pins)
+    }
+    if (imports.includes(`${PRESET}/effect/tracing`)) {
+      for (const linker of ['hoisted', 'isolated'] as const) {
+        await tracingAlone(join(scratch, `tracing-consumer-${linker}`), tarballs, pins, linker)
+      }
     }
     const absent: string[] = []
     for (const { manifest } of packed) {

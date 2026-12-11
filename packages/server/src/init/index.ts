@@ -44,7 +44,7 @@ async function readJson(path: string): Promise<unknown> {
 }
 
 /**
- * Every version the template names. The Elysia and Effect family come from `versions.json`, the lint tools from the
+ * Every version the template names. The optional peers come from `versions.json`, the lint tools from the
  * first set of `effect-tools.json` (the Effect lint needs one set that works together), the formatter and the compiler
  * from `basalt-config`'s `toolPins`, the rest from this package's own manifest.
  */
@@ -68,7 +68,6 @@ export async function templatePins(): Promise<Pins> {
     ...strings(versions),
     ...strings(Array.isArray(sets) ? sets[0] : undefined),
     '@opentelemetry/api': dependencies['@opentelemetry/api'] ?? '',
-    typebox: dependencies['typebox'] ?? '',
     'exact-mirror': devDependencies['exact-mirror'] ?? '',
     'openapi-types': devDependencies['openapi-types'] ?? '',
     'basalt-config': devDependencies['basalt-config'] ?? '',
