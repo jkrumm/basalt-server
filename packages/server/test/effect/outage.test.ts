@@ -75,12 +75,16 @@ test('what is no error is no outage', () => {
   }
 })
 
-/** The packages an entry's module graph loads, dependencies of dependencies too. */
+/**
+ * The packages an entry's module graph loads, dependencies of dependencies too, but for Effect's: it has no route to
+ * Elysia, and bundled it left this test's worker about 150 MiB larger for the rest of the run.
+ */
 async function graphOf(entry: string): Promise<readonly string[]> {
   const built = await Bun.build({
     entrypoints: [fileURLToPath(new URL(entry, import.meta.url))],
     target: 'bun',
     metafile: true,
+    external: ['effect', 'effect/*', '@effect/*'],
   })
   return Object.keys(built.metafile?.inputs ?? {})
 }

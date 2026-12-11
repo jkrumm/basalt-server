@@ -23,7 +23,7 @@ steps:
   # the type-aware lint spawns tsgolint, which a step host ran out of memory on ("Cannot allocate memory"); the mini passes it
   check: { make: check, remote: false }
 slots: { run: 5m } # 2026-12-01: the test step took 52 to 83 s with the test kit on a loaded host; 5m stops a hung run
-budgets: { peak: 640MiB } # a step's process tree, summed; 2026-12-01: `make check` 387 to 422 MiB, 602 with the test servers
+budgets: { peak: 640MiB } # a step's process tree, summed; 2026-12-11: `make check` 548 to 596 MiB, six runs with the tests on the mini (Makefile: SOLO_TESTS, LINT_LEAN)
 hygiene:
   holds:
     - {

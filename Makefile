@@ -18,13 +18,20 @@ TEST_WORKERS = 2
 TEST_TIMEOUT_MS = 30000
 
 # The Go type checkers behind the type-aware lint (tsgolint, effect-tsgo) hold a heap per thread: on 2026-12-10 the lint
-# step peaked at 755 to 1016 MiB and the lint test at about 500 MiB beside the workers. With one thread and a soft heap
-# limit the lint peaks at 530 to 645 MiB and takes about 4 s instead of 2. It changes no finding.
+# step peaked at 755 to 1016 MiB and the lint test at about 500 MiB beside the workers. One Go thread and a soft heap
+# limit take the heap down and the lint takes about 4 s instead of 2. It changes no finding.
 GO_LEAN = GOMAXPROCS=1 GOMEMLIMIT=300MiB
+# The lint step alone stood at 590 to 690 MiB on 2026-12-11. One oxlint thread and tsgolint's own binary in place of its
+# node shim (about 45 MiB) bring it to 550 to 595, with the same findings. The path is read by the shell, after the
+# install; the store holds the one platform's binary.
+LINT_LEAN = $(GO_LEAN) OXLINT_TSGOLINT_PATH="$$(echo $(CURDIR)/node_modules/.bun/@oxlint-tsgolint+*/node_modules/@oxlint-tsgolint/*/tsgolint)"
 
-# The test file that runs the Effect lint over the reference app. It runs alone, before the workers: tsgolint holds about
-# 400 MiB, and beside two workers the test step passed budgets.peak (715 MiB on 2026-12-10; apart, 520 and about 500).
-LINT_TEST = apps/reference/test/lint.test.ts
+# The test files whose child processes hold about 200 MiB: the type-aware lint (the Effect lint over the reference app,
+# both presets over their fixtures) and the ones that run a `bun test --parallel` of their own (the coverage gate, the
+# test kit's shared cluster). They run alone, before the workers; beside two workers the test step passed budgets.peak.
+SOLO_TESTS = apps/reference/test/lint.test.ts packages/server/test/oxlint/preset.test.ts \
+	packages/basalt-config/test/presets.test.ts scripts/coverage-gate.test.ts \
+	packages/server/test/test-kit/shared-cluster.server.test.ts
 
 # The test step runs in a factory test slot where there is one (project.yaml steps.test); in CI directly.
 slot = $(if $(shell command -v factory 2>/dev/null),factory slot run --name "basalt-server $(1)" --,)
@@ -37,7 +44,7 @@ check: ## The whole gate; CI runs it, then `make image`
 	@$(MAKE) --no-print-directory bun-version
 	@$(call step,frozen install,bun install --frozen-lockfile)
 	@$(call step,format (oxfmt --check),bunx --no-install oxfmt --check)
-	@$(call step,lint (oxlint),$(GO_LEAN) bunx --no-install oxlint --type-aware --deny-warnings)
+	@$(call step,lint (oxlint),$(LINT_LEAN) bunx --no-install oxlint --type-aware --deny-warnings --threads=1)
 	@$(call step,types (tsc),bunx --no-install tsc -p tsconfig.json --checkers 2)
 	@$(call step,types of the shipped source under ES2022,bunx --no-install tsc -p tsconfig.es2022.json)
 	@$(call step,types of the shipped source under the strict flags,bunx --no-install tsc -p tsconfig.strict.json)
@@ -64,11 +71,11 @@ node-kit: ## Rewrite the bundle basalt-server/test/node from its TypeScript sour
 	@bun scripts/node-kit.ts --write
 
 # In a step container the host's uid has no passwd entry, and the test kit's initdb needs one (scripts/step-image/Dockerfile).
-test: ## bun test with coverage: the Effect lint test alone, then the other files in 2 workers
+test: ## bun test with coverage: the memory-heavy files alone, then the others in 2 workers
 	@if ! getent passwd $$(id -u) >/dev/null 2>&1 && [ -w /etc/passwd ]; then echo "step:x:$$(id -u):$$(id -g)::$${HOME:-/tmp}:/bin/sh" >> /etc/passwd; fi
-	@$(GO_LEAN) bun test ./$(LINT_TEST) --timeout=$(TEST_TIMEOUT_MS) $(call JUNIT,lint)
+	@$(GO_LEAN) bun test $(SOLO_TESTS:%=./%) --timeout=$(TEST_TIMEOUT_MS) $(call JUNIT,solo)
 	@rm -f coverage/lcov.info
-	@$(GO_LEAN) bun test --parallel=$(TEST_WORKERS) --path-ignore-patterns '$(LINT_TEST)' --timeout=$(TEST_TIMEOUT_MS) $(call JUNIT,unit) || { rc=$$?; bun scripts/coverage-floor.ts; exit $$rc; }
+	@$(GO_LEAN) bun test --parallel=$(TEST_WORKERS) $(SOLO_TESTS:%=--path-ignore-patterns '%') --timeout=$(TEST_TIMEOUT_MS) $(call JUNIT,unit) || { rc=$$?; bun scripts/coverage-floor.ts; exit $$rc; }
 
 pack-test: ## Pack both packages, install the tarballs outside the workspace, import every export
 	@bun scripts/pack-test.ts
