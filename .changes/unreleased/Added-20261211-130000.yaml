@@ -1,0 +1,4 @@
+project: basalt-server
+kind: Added
+body: '`runProcess` takes `onStderrLine`, which is told each complete stderr line while the child runs; the result still holds stderr, and a throwing callback stops the child and rejects the call.'
+time: 2026-12-11T13:00:00.000000+01:00
