@@ -374,10 +374,30 @@ describe('bootstrap', () => {
     const dir = await server({ files: { 'src/main.ts': ENTRY } })
     await Bun.$`rm ${join(dir, 'src/index.ts')}`
     expect(await findings(dir)).toEqual([
-      'src/index.ts:1: bootstrap-lifecycle: entry file src/index.ts not found: pass --entry',
-      'src/index.ts:1: bootstrap-telemetry: entry file src/index.ts not found: pass --entry',
+      'src/index.ts:1: bootstrap-lifecycle: entry file src/index.ts not found: set basaltServer.entry in package.json or pass --entry',
+      'src/index.ts:1: bootstrap-telemetry: entry file src/index.ts not found: set basaltServer.entry in package.json or pass --entry',
     ])
     expect(await findings(dir, '--entry', 'src/main.ts')).toEqual([])
+  })
+
+  test('basaltServer.entry of package.json names the entry, and --entry wins over it', async () => {
+    const dir = await server({
+      manifest: { basaltServer: { entry: 'src/main.ts' } },
+      files: { 'src/main.ts': ENTRY },
+    })
+    await Bun.$`rm ${join(dir, 'src/index.ts')}`
+    expect(await findings(dir)).toEqual([])
+    expect(await findings(dir, '--entry', 'src/other.ts')).toContainEqual(
+      expect.stringContaining('entry file src/other.ts not found'),
+    )
+  })
+
+  test('a basaltServer.entry that is no path is a misuse', async () => {
+    const dir = await server({ manifest: { basaltServer: { entry: ['src/main.ts'] } } })
+    expect(await run(['doctor', dir])).toMatchObject({
+      code: 2,
+      stderr: ['basalt-server doctor: basaltServer.entry in package.json is no file path'],
+    })
   })
 })
 
