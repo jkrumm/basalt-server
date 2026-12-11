@@ -8,7 +8,7 @@ export type WithSpanOptions = Pick<SpanOptions, 'attributes' | 'kind'> & {
 
 /**
  * Runs `fn` inside a new span, a child of the active one, and ends it when `fn` settles. A throw is recorded on the
- * span and rethrown. The error status has no message: a message can hold a secret, and the recorded exception is
+ * span (unless `recordException` is false) and rethrown. The error status has no message: a message can hold a secret, and the recorded exception is
  * what a span processor scrubs.
  */
 export function withSpan<T>(
