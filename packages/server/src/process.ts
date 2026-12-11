@@ -23,6 +23,8 @@ export type RunProcessOptions = {
   readonly maxStdoutBytes?: number
   /** past it the child is stopped and stderr holds what fit; default 64 KiB */
   readonly maxStderrBytes?: number
+  /** told each complete stderr line as it arrives, while the child runs; the result still holds stderr. A throw stops the child, as a timeout does, and the call rejects with it */
+  readonly onStderrLine?: (line: string) => void
 }
 
 export type ProcessResult = {
@@ -40,10 +42,48 @@ export type ProcessResult = {
 /** How long the pipes are read after the child has exited: a grandchild may hold them open for as long as it lives. */
 const DRAIN_MS = 500
 
-/** Reads a pipe as it fills, keeps up to `maxBytes` of it and calls `over` once when more arrives. */
-function capture(stream: ReadableStream<Uint8Array>, maxBytes: number, over: () => void) {
+/** Cuts text into lines as it arrives and hands each complete one to `onLine`; a throw from it stops the child. */
+function lineSplitter(onLine: (line: string) => void, stop: () => void) {
+  let pending = ''
+  let failure: { readonly cause: unknown } | undefined
+  const deliver = (line: string) => {
+    if (failure) return
+    try {
+      onLine(line.endsWith('\r') ? line.slice(0, -1) : line)
+    } catch (cause) {
+      failure = { cause }
+      stop()
+    }
+  }
+  return {
+    failure: () => failure,
+    /** text as it arrives: each newline ends a line */
+    feed(text: string) {
+      if (failure) return
+      pending += text
+      for (let end = pending.indexOf('\n'); end !== -1; end = pending.indexOf('\n')) {
+        deliver(pending.slice(0, end))
+        pending = pending.slice(end + 1)
+      }
+    },
+    /** the stream ended: the text after its last newline is a line too */
+    end() {
+      if (pending !== '') deliver(pending)
+      pending = ''
+    },
+  }
+}
+
+/** Reads a pipe as it fills, keeps up to `maxBytes` of it and calls `over` once when more arrives. With `onLine`, each line of the kept text goes to it as it is read. */
+function capture(
+  stream: ReadableStream<Uint8Array>,
+  maxBytes: number,
+  over: () => void,
+  onLine?: (line: string) => void,
+) {
   const reader = stream.getReader()
   const decoder = new TextDecoder()
+  const lines = onLine === undefined ? undefined : lineSplitter(onLine, over)
   let text = ''
   let room = maxBytes
   let truncated = false
@@ -54,14 +94,25 @@ function capture(stream: ReadableStream<Uint8Array>, maxBytes: number, over: () 
       // Past the cap the pipe is still read, so a child that handles SIGTERM is not stuck on a full one.
       if (truncated) continue
       truncated = value.byteLength > room
-      text += decoder.decode(value.subarray(0, room), { stream: true })
+      const kept = decoder.decode(value.subarray(0, room), { stream: true })
+      text += kept
+      lines?.feed(kept)
       room -= value.byteLength
       if (truncated) over()
     }
     // A cut stream may end inside a character, which a flush would turn into a replacement character.
-    if (!truncated) text += decoder.decode()
+    if (!truncated) {
+      const rest = decoder.decode()
+      text += rest
+      lines?.feed(rest)
+      lines?.end()
+    }
   })()
-  return { ended, cancel: () => reader.cancel(), read: () => ({ text, truncated }) }
+  return {
+    ended,
+    cancel: () => reader.cancel(),
+    read: () => ({ text, truncated, failure: lines?.failure() }),
+  }
 }
 
 function start(argv: readonly string[], { cwd, env, stdin }: RunProcessOptions) {
@@ -103,7 +154,7 @@ async function run(argv: readonly string[], options: RunProcessOptions): Promise
   }
 
   const stdout = capture(child.stdout, maxStdoutBytes, stop)
-  const stderr = capture(child.stderr, maxStderrBytes, stop)
+  const stderr = capture(child.stderr, maxStderrBytes, stop, options.onStderrLine)
   const pipes = Promise.all([stdout.ended, stderr.ended])
   const deadline = setTimeout(() => {
     timedOut = true
@@ -129,6 +180,7 @@ async function run(argv: readonly string[], options: RunProcessOptions): Promise
 
   const out = stdout.read()
   const err = stderr.read()
+  if (err.failure !== undefined) throw err.failure.cause
   return {
     exitCode: child.exitCode,
     // Bun types a signal without a name as its number.

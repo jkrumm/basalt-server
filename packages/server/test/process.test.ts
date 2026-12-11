@@ -96,6 +96,46 @@ test('stops a child past the stdout cap and keeps what fit', async () => {
   })
 })
 
+test('hands each stderr line over while the child still runs', async () => {
+  let announce: (line: string) => void = () => {}
+  const firstLine = new Promise<string>((resolve) => {
+    announce = resolve
+  })
+  let settled = false
+  const running = script("console.error('one'); setTimeout(() => {}, 1000)", {
+    onStderrLine: (line) => announce(line),
+  }).finally(() => {
+    settled = true
+  })
+  expect(await firstLine).toBe('one')
+  expect(settled).toBe(false)
+  expect(await running).toMatchObject({ exitCode: 0, stderr: 'one\n' })
+})
+
+test('splits stderr into lines, a line longer than one read and a last line with no newline too', async () => {
+  const lines: string[] = []
+  await script("process.stderr.write('x'.repeat(70_000) + '\\none\\r\\nlast')", {
+    maxStderrBytes: 200_000,
+    onStderrLine: (line) => {
+      lines.push(line)
+    },
+  })
+  expect(lines).toEqual(['x'.repeat(70_000), 'one', 'last'])
+})
+
+test('a throwing onStderrLine stops the child and rejects with its error', async () => {
+  const failure = new Error('the callback failed')
+  const started = Date.now()
+  await expect(
+    script("console.error('one'); setInterval(() => {}, 1000)", {
+      onStderrLine: () => {
+        throw failure
+      },
+    }),
+  ).rejects.toBe(failure)
+  expect(Date.now() - started).toBeLessThan(10_000)
+})
+
 test('caps stderr at 64 KiB by default', async () => {
   const result = await script(`process.stderr.write('x'.repeat(100_000)); ${forever}`)
   expect(result.stderr).toHaveLength(64 * 1024)
