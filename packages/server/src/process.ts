@@ -125,6 +125,11 @@ function capture(
   }
 }
 
+/** The program could not be started: its name is not on PATH, or its path is missing or not executable. Its `cause` is Bun's error. */
+export class ProcessStartError extends Error {
+  override name = 'ProcessStartError'
+}
+
 function start(argv: readonly string[], { cwd, env, stdin }: RunProcessOptions) {
   const executable = argv[0] ?? ''
   try {
@@ -140,7 +145,7 @@ function start(argv: readonly string[], { cwd, env, stdin }: RunProcessOptions) 
     })
   } catch (cause) {
     // The message names the executable only; Bun's own error, the cause, holds its path and code and no argument.
-    throw new Error(`cannot start ${executable}`, { cause })
+    throw new ProcessStartError(`cannot start ${executable}`, { cause })
   }
 }
 
