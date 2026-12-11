@@ -3,7 +3,7 @@ import { realpathSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { basename } from 'node:path'
 
-import { runProcess, type RunProcessOptions } from '../src/process.ts'
+import { ProcessStartError, runProcess, type RunProcessOptions } from '../src/process.ts'
 import { SpanStatusCode } from '../src/telemetry/index.ts'
 import { recordingTelemetry, type RecordingTelemetry } from '../src/test-kit/telemetry.ts'
 
@@ -82,6 +82,22 @@ test.each([
   expect(pid).toBeGreaterThan(0)
   process.kill(pid, 'SIGKILL')
   expect(result).toMatchObject(expected)
+})
+
+test('tells a start failure from a throw of onStderrLine by its class, not its message', async () => {
+  const start = await runProcess(['no-such-program'], { timeoutMs: 1000 }).catch(
+    (cause: unknown) => cause,
+  )
+  expect(start).toBeInstanceOf(ProcessStartError)
+
+  const callbackFailure = new Error('the callback failed')
+  const thrown = await script("console.error('one'); setInterval(() => {}, 1000)", {
+    onStderrLine: () => {
+      throw callbackFailure
+    },
+  }).catch((cause: unknown) => cause)
+  expect(thrown).toBe(callbackFailure)
+  expect(thrown).not.toBeInstanceOf(ProcessStartError)
 })
 
 test('stops a child past the stdout cap and keeps what fit', async () => {
