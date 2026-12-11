@@ -1,4 +1,4 @@
 project: basalt-server
 kind: Added
-body: '`ProcessStartError` from `basalt-server/process` is what `runProcess` throws when the program cannot be started, so a caller tells it from a throw of `onStderrLine` by its class, not its message. The cause is still the Bun error.'
+body: '`ProcessStartError` from `basalt-server/process` is what `runProcess` throws when the program cannot be started, so a caller tells it from a throw of `onStderrLine` by its class, not its message. Its `cause` is the underlying error: the Bun error for a name, the file error for a path.'
 time: 2026-12-11T15:00:00+01:00
