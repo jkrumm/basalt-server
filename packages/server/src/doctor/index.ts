@@ -393,7 +393,9 @@ async function diagnose(dir: string, entry?: string): Promise<Report> {
     return lines.findIndex((line, index) => index > start && line.includes(`"${name}"`)) + 1 || 1
   }
 
-  const entryPath = resolve(root, entry ?? declaredEntry(manifest))
+  // Read before --entry wins over it, so a malformed one is refused on every run.
+  const declaredFile = declaredEntry(manifest)
+  const entryPath = resolve(root, entry ?? declaredFile)
   const files = await sources(root)
   for (const [path, content] of files) {
     const file = relative(root, path)
