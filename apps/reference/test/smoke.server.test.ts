@@ -49,7 +49,22 @@ const drainingAnswer = (server: ServerProcess) =>
   }, 'the drain to begin')
 
 test('boots, serves each route group and exits 0 on SIGTERM', async () => {
-  const server = await start({ DATABASE_URL: database.url, NOTE_RETENTION_DAYS: '30' })
+  let shipped = ''
+  const collector = Bun.serve({
+    port: 0,
+    hostname: '127.0.0.1',
+    async fetch(request) {
+      // Protobuf carries string bodies as they are.
+      const body = await request.text()
+      if (new URL(request.url).pathname === '/v1/logs') shipped += body
+      return new Response()
+    },
+  })
+  const server = await start({
+    DATABASE_URL: database.url,
+    NOTE_RETENTION_DAYS: '30',
+    OTEL_EXPORTER_OTLP_ENDPOINT: collector.url.href,
+  })
   const { base } = server
   const boot = server.output().stdout
   expect(boot).toContain(`listening on ${base} `)
@@ -96,6 +111,9 @@ test('boots, serves each route group and exits 0 on SIGTERM', async () => {
   // The runtime's release is a drain step of its own: the job workers, the schedule and the pool, in reverse.
   expect(exit.stdout).toMatch(/\neffect runtime: disposed in \d+ ms\n/)
   expect(exit.stdout).toContain('drained in')
+  // An Effect log line of the layer's build left as a log record too, beside the process's own line above.
+  expect(shipped).toContain('delivery is off')
+  await collector.stop(true)
 }, 60_000)
 
 test('a drain with an open stream ends the stream and exits 0', async () => {

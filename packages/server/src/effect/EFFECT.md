@@ -38,7 +38,7 @@ All from `basalt-server/effect/tracing`; add each where the server wants it.
 | `tracingLayer` | Effect spans (`withSpan`, SQL, HTTP client) into the provider `startTelemetry` registered, nested under `requestSpan` |
 | `underActiveSpan(program)` | the span active at the call is the program's parent. Call it where the route starts the program, `run(underActiveSpan(program), request)`, or once around the runner; the parent then does not rest on the ambient context following Effect's fibers |
 | `loggingLayer` | `Effect.log` also leaves as a log record with the trace and span id; `logRecordProcessors` of `startTelemetry` redact it. The console keeps its lines |
-| `providerTracingLayer(provider)` | spans on a tracer provider the caller owns: no global is read or written, the dispose leaves it open. Pass the parent in (`OtelTracer.withSpanContext(program, step.spanContext())`) |
+| `providerTracingLayer(provider)` | spans on a tracer provider the caller owns: no global tracer provider or ambient span is read and none is changed, the dispose leaves it open. Pass the parent in (`OtelTracer.withSpanContext(program, step.spanContext())`) |
 
 - Build the runtime after `startTelemetry`: `loggingLayer` reads the global provider once.
 - A server with its own `Logger.layer([...])` provides it outside `loggingLayer` (later in the `pipe`): the other way round it replaces the bridge's logger.
