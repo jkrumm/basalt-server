@@ -8,22 +8,25 @@ step = echo "==> $(1)"; $(2) || { echo "==> FAILED: $(1)"; exit 1; }
 # slot that sets the variable.
 JUNIT = $(if $(FACTORY_JUNIT_DIR),--reporter=junit --reporter-outfile=$(FACTORY_JUNIT_DIR)/$(1).xml)
 
-# The test files run in 2 worker processes, each file in a fresh global. The count is set by memory (project.yaml
+# The test files run in 1 worker process, each file in a fresh global. The count is set by memory (project.yaml
 # budgets.peak, 640MiB for a step's process tree): on 2026-12-08 the step peaked at 702 to 788 MiB with 4 workers, 616
-# to 643 with 3 and 472 to 519 with 2, where it takes about 57 s instead of 37. The test kit starts one Postgres cluster
-# per run, whatever the number of workers.
-TEST_WORKERS = 2
+# to 643 with 3 and 472 to 519 with 2, where it takes about 57 s instead of 37. On 2026-12-11 it peaked at 710 MiB with 2
+# (one SQLite test failed on a lock) and at 482 MiB with 1, which takes 228 s instead of 99. The test kit starts one
+# Postgres cluster per run, whatever the number of workers.
+TEST_WORKERS = 1
 # bunfig.toml has no key for it. Tests that spawn git, Bun or oxlint run past bun's 5 s default on a loaded host; a test
 # that needs longer takes its own timeout.
 TEST_TIMEOUT_MS = 30000
 
 # The Go type checkers behind the type-aware lint (tsgolint, effect-tsgo) hold a heap per thread: on 2026-12-10 the lint
 # step peaked at 755 to 1016 MiB and the lint test at about 500 MiB beside the workers. With one thread and a soft heap
-# limit the lint peaks at 530 to 645 MiB and takes about 4 s instead of 2. It changes no finding.
-GO_LEAN = GOMAXPROCS=1 GOMEMLIMIT=300MiB
+# limit the lint peaks at 530 to 645 MiB and takes about 4 s instead of 2. It changes no finding. On 2026-12-11 the lint
+# peaked at 675 MiB at 300MiB and at 583 MiB at 200MiB (697 at 150MiB, one run), which set the check step's peak.
+GO_LEAN = GOMAXPROCS=1 GOMEMLIMIT=200MiB
 
 # The test file that runs the Effect lint over the reference app. It runs alone, before the workers: tsgolint holds about
-# 400 MiB, and beside two workers the test step passed budgets.peak (715 MiB on 2026-12-10; apart, 520 and about 500).
+# 400 MiB, and beside two workers the test step passed budgets.peak (715 MiB on 2026-12-10 with 2 workers; apart, 520
+# and about 500). TEST_WORKERS is 1 since 2026-12-11.
 LINT_TEST = apps/reference/test/lint.test.ts
 
 # The test step runs in a factory test slot where there is one (project.yaml steps.test); in CI directly.
@@ -64,7 +67,7 @@ node-kit: ## Rewrite the bundle basalt-server/test/node from its TypeScript sour
 	@bun scripts/node-kit.ts --write
 
 # In a step container the host's uid has no passwd entry, and the test kit's initdb needs one (scripts/step-image/Dockerfile).
-test: ## bun test with coverage: the Effect lint test alone, then the other files in 2 workers
+test: ## bun test with coverage: the Effect lint test alone, then the other files in 1 worker
 	@if ! getent passwd $$(id -u) >/dev/null 2>&1 && [ -w /etc/passwd ]; then echo "step:x:$$(id -u):$$(id -g)::$${HOME:-/tmp}:/bin/sh" >> /etc/passwd; fi
 	@$(GO_LEAN) bun test ./$(LINT_TEST) --timeout=$(TEST_TIMEOUT_MS) $(call JUNIT,lint)
 	@rm -f coverage/lcov.info
