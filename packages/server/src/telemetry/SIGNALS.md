@@ -8,7 +8,7 @@ await withSpan('invoice.render', { attributes: { 'invoice.format': 'pdf' } }, as
 })
 ```
 
-- `withSpan(name, { attributes?, kind? }, fn)` resolves what `fn` returns. The span is a child of the active one and is active inside `fn`; it ends when `fn` settles. A throw is recorded as an exception, sets `error.type` to the error's name (`_OTHER` for a value that is no `Error`) and the status to error without a message, and is rethrown. Effect code uses `Effect.withSpan`.
+- `withSpan(name, { attributes?, kind? }, fn)` resolves what `fn` returns. The span is a child of the active one and is active inside `fn`; it ends when `fn` settles. A throw is recorded as an exception, sets `error.type` to the error's name (`_OTHER` for a value that is no `Error`) and the status to error without a message, and is rethrown. `recordException: false` in the options records no exception event, for an error whose text may hold a secret; `error.type` and the status stay. Effect code uses `Effect.withSpan`.
 
 | Metric | Instrument | Unit | Attributes | Emitted by |
 |-|-|-|-|-|

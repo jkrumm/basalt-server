@@ -1,0 +1,4 @@
+project: basalt-server
+kind: Added
+body: '`withSpan` takes `recordException: false`, which records no exception event on a throw: `error.type` and the error status stay, so a caller whose error text can hold a secret keeps the span without the text.'
+time: 2026-12-11T13:05:00.000000+01:00

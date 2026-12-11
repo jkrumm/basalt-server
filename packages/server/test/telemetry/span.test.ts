@@ -38,6 +38,18 @@ test('records a throw on the span without a status message and rethrows it', asy
   ])
 })
 
+test('with recordException false, records no exception event and keeps error.type and the error status', async () => {
+  const thrown = new TypeError('refused example-token')
+  const failing = withSpan('call', { recordException: false }, () => {
+    throw thrown
+  })
+  await expect(failing).rejects.toBe(thrown)
+  const [span] = recording.spans
+  expect(span?.status).toEqual({ code: SpanStatusCode.ERROR })
+  expect(span?.attributes).toEqual({ 'error.type': 'TypeError' })
+  expect(span?.events).toEqual([])
+})
+
 test('rethrows a value that is no Error as it is', async () => {
   const failing = withSpan('call', {}, () => Promise.reject('refused'))
   await expect(failing).rejects.toBe('refused')
