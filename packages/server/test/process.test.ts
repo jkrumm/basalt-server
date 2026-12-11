@@ -136,6 +136,32 @@ test('a throwing onStderrLine stops the child and rejects with its error', async
   expect(Date.now() - started).toBeLessThan(10_000)
 })
 
+test('refuses an async onStderrLine: the child stops and the call rejects with a TypeError', async () => {
+  await expect(
+    script("console.error('one'); setInterval(() => {}, 1000)", {
+      onStderrLine: async () => {
+        throw new Error('the async callback failed')
+      },
+    }),
+  ).rejects.toBeInstanceOf(TypeError)
+})
+
+test('does not hand over a last line that a grandchild left open', async () => {
+  const lines: string[] = []
+  const result = await script(grandchild + "; process.stderr.write('partial')", {
+    timeoutMs: 3000,
+    onStderrLine: (line) => {
+      lines.push(line)
+    },
+  })
+  // Throws when the grandchild is gone, so this also shows it was alive and holding the pipe.
+  const pid = Number(result.stdout)
+  expect(pid).toBeGreaterThan(0)
+  process.kill(pid, 'SIGKILL')
+  expect(lines).toEqual([])
+  expect(result.stderr).toBe('partial')
+})
+
 test('caps stderr at 64 KiB by default', async () => {
   const result = await script(`process.stderr.write('x'.repeat(100_000)); ${forever}`)
   expect(result.stderr).toHaveLength(64 * 1024)
