@@ -1,6 +1,6 @@
 import { afterAll, expect, test } from 'bun:test'
 import { Database } from 'bun:sqlite'
-import { mkdtempSync, rmSync } from 'node:fs'
+import { existsSync, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { openSqlite } from '../src/sqlite.ts'
@@ -101,4 +101,23 @@ test('a lock held past the busy timeout still throws', () => {
   holder.run('BEGIN IMMEDIATE')
   expect(() => openSqlite(path, { busyTimeoutMs: 30 })).toThrow('database is locked')
   holder.close()
+})
+
+test('a read-only open reads an existing WAL file, keeps the busy timeout and refuses a write', () => {
+  const path = join(dir, 'readonly.db')
+  const writable = openSqlite(path)
+  writable.run('CREATE TABLE notes (title TEXT NOT NULL)')
+  writable.run("INSERT INTO notes VALUES ('kept')")
+  writable.close()
+  const database = openSqlite(path, { readonly: true })
+  expect(pragmas(database)).toEqual({ journalMode: 'wal', busyTimeout: 10_000, foreignKeys: 0 })
+  expect(titles(database)).toEqual([{ title: 'kept' }])
+  expect(() => database.run("INSERT INTO notes VALUES ('no')")).toThrow('readonly')
+  database.close()
+})
+
+test('a read-only open of a missing path throws and creates no file', () => {
+  const path = join(dir, 'missing.db')
+  expect(() => openSqlite(path, { readonly: true })).toThrow()
+  expect(existsSync(path)).toBe(false)
 })
