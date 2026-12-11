@@ -23,7 +23,7 @@ export type RunProcessOptions = {
   readonly maxStdoutBytes?: number
   /** past it the child is stopped and stderr holds what fit; default 64 KiB */
   readonly maxStderrBytes?: number
-  /** told each complete stderr line as it arrives, while the child runs; the result still holds stderr. A throw stops the child, as a timeout does, and the call rejects with it */
+  /** told each complete stderr line as it arrives, while the child runs; the result still holds stderr. A throw stops the child, as a timeout does, and the call rejects with it; it must be synchronous: a promise it returns is refused the same way, with a TypeError */
   readonly onStderrLine?: (line: string) => void
 }
 
@@ -49,7 +49,12 @@ function lineSplitter(onLine: (line: string) => void, stop: () => void) {
   const deliver = (line: string) => {
     if (failure) return
     try {
-      onLine(line.endsWith('\r') ? line.slice(0, -1) : line)
+      const returned: unknown = onLine(line.endsWith('\r') ? line.slice(0, -1) : line)
+      // A promise cannot be awaited between lines, so an async callback is refused at its first line.
+      if (returned instanceof Promise) {
+        returned.catch(() => {})
+        throw new TypeError('onStderrLine must be synchronous')
+      }
     } catch (cause) {
       failure = { cause }
       stop()
@@ -87,6 +92,7 @@ function capture(
   let text = ''
   let room = maxBytes
   let truncated = false
+  let cancelled = false
   const ended = (async () => {
     for (;;) {
       const { done, value } = await reader.read()
@@ -105,12 +111,16 @@ function capture(
       const rest = decoder.decode()
       text += rest
       lines?.feed(rest)
-      lines?.end()
+      // A stream cut by cancel() did not end: its last line may be cut short too.
+      if (!cancelled) lines?.end()
     }
   })()
   return {
     ended,
-    cancel: () => reader.cancel(),
+    cancel: () => {
+      cancelled = true
+      return reader.cancel()
+    },
     read: () => ({ text, truncated, failure: lines?.failure() }),
   }
 }
