@@ -5,6 +5,7 @@
  * `basalt-server/lifecycle`'s.
  */
 import { bootRuntime, runner } from 'basalt-server/effect'
+import { underActiveSpan } from 'basalt-server/effect/tracing'
 import { createFeed } from 'basalt-server/elysia'
 import { createLifecycle, drainListener, errorLine } from 'basalt-server/lifecycle'
 import * as Effect from 'effect/Effect'
@@ -60,10 +61,13 @@ const runtime = await bootRuntime(
   ),
 )
 
+const execute = runner(runtime)
+
 const app = createApp({
   health: lifecycle.health,
   tokens: env.tokens,
-  run: runner(runtime),
+  // The request's span is taken here, where the handler starts the program.
+  run: (program, request) => execute(underActiveSpan(program), request),
   feed,
   sockets,
   relay: relaySender(env.otlpEndpoint, env.otlpHeaders),

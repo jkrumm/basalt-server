@@ -1,10 +1,11 @@
 /**
  * The app's services as one layer, in the order they are acquired: the pool, the stores and the job queue on it,
  * then the workers. A runtime built from it releases them in reverse: the retention schedule, the job workers
- * (waiting for running handlers), then the pool. Effect spans go to the OpenTelemetry provider the process started.
+ * (waiting for running handlers), then the pool. Effect spans and log records go to the OpenTelemetry providers the
+ * process started.
  */
 import type { Transactions } from 'basalt-server/effect'
-import { tracingLayer } from 'basalt-server/effect/tracing'
+import { loggingLayer, tracingLayer } from 'basalt-server/effect/tracing'
 import { databaseLayer } from './db.ts'
 import type * as Duration from 'effect/Duration'
 import * as Layer from 'effect/Layer'
@@ -71,5 +72,10 @@ export const servicesLayer = (config: ServicesConfig) => {
       Layer.provide(readinessOf(config.health ?? { setReason: () => {} })),
     ),
   )
-  return workers.pipe(Layer.provideMerge(base), Layer.provideMerge(tracingLayer))
+  // The last two are built first, so what the workers and the pool log and trace goes out too.
+  return workers.pipe(
+    Layer.provideMerge(base),
+    Layer.provideMerge(tracingLayer),
+    Layer.provideMerge(loggingLayer),
+  )
 }
