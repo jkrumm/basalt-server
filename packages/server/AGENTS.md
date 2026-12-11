@@ -37,11 +37,12 @@ An edge folder with another name (`routes`, `api`) needs this beside `extends`; 
 
 `import { freePort, manualClock, recordingFetch, recordingTelemetry, runServerProcess, startServerProcess, startTestDatabase, until } from 'basalt-server/test'`
 
-- `await startTestDatabase()` in `beforeAll` (60_000 ms): `database.url` is your `DATABASE_URL`, migrate it; `await database.stop()` in `afterAll`. One private cluster per `bun test` run, shared by its `--parallel` workers; a database and a non-superuser role per call. `startTestCluster()` gives your own cluster with a superuser URL, for settings and restarts; `halt()` and `resume()` stop and start it on its port, data kept.
-- A Node process (Playwright) imports `freePort` and `startTestCluster` from `basalt-server/test/node`; `basalt-server/test` needs Bun. `cluster.stopSync()` is for `process.on('exit', …)`.
-- Needs PostgreSQL 16+: `PG_BIN_DIR`, else `initdb` on `PATH`, else Homebrew's or `/usr/lib/postgresql`'s newest. Missing, the run fails; never skip it.
-- `await freePort()` gives a free port. `await until(check, label, timeoutMs = 5000)` returns the first truthy value. `recordingFetch((request) => new Response())` returns `{ fetch, calls }`: inject `fetch`, never assign `globalThis.fetch`.
-- A process smoke: `startServerProcess({ entry, env, cwd?, preload?, healthPath? })` runs the entry on a free port (as `PORT`, or `portVariable`), resolves once `healthPath` (default `/health`) answers 2xx and gives `base`, `health()`, `output()`, `stop()` (SIGTERM, then `{ code, stdout, stderr }`) and `kill()` for `afterAll`; `runServerProcess` runs a boot that must fail to its end. `env` is the whole environment. Give the test a timeout above `timeoutMs` (30 s).
+- `await startTestDatabase()` in `beforeAll` (60_000 ms): migrate `database.url`, your `DATABASE_URL`; `await database.stop()` in `afterAll`. One private cluster per `bun test` run, shared by `--parallel` workers; a database and a non-superuser role per call. `startTestCluster()` gives your own, with a superuser URL, for settings and restarts: `halt()` and `resume()` stop and start it on its port, data kept.
+- A Node process (Playwright) takes `freePort` and `startTestCluster` from `basalt-server/test/node`; `cluster.stopSync()` is for `process.on('exit', …)`.
+- Needs PostgreSQL 16+ (`PG_BIN_DIR`, `PATH`, Homebrew, `/usr/lib/postgresql`); missing, the run fails: never skip it.
+- SQLite: `openSqlite(path)` of `basalt-server/sqlite`; in a test `startTestSqlite({ migrationsFolder })` of `basalt-server/test/sqlite`.
+- `await until(check, label, timeoutMs = 5000)` gives the first truthy value. `recordingFetch((request) => new Response())` returns `{ fetch, calls }`: inject `fetch`, never assign `globalThis.fetch`.
+- A process smoke: `startServerProcess({ entry, env, cwd?, preload?, healthPath? })` runs the entry on a free port (as `PORT`, or `portVariable`), resolves once `healthPath` (default `/health`) answers 2xx and gives `base`, `health()`, `output()`, `stop()` (SIGTERM, then `{ code, stdout, stderr }`), `kill()` for `afterAll`; `runServerProcess` runs a failing boot to its end. `env` is the whole environment. Give the test a timeout above `timeoutMs` (30 s).
 
 Before setting a `bunfig.toml` coverage gate, read `src/test-kit/COVERAGE.md`.
 
