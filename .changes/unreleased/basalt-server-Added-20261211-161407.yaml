@@ -1,0 +1,4 @@
+project: basalt-server
+kind: Added
+body: '`jobLayer` takes `interruptible: true`: a drain ends the run under way instead of waiting for it, and that run is not reported, counted or timed.'
+time: 2026-12-11T16:14:07.538656+01:00

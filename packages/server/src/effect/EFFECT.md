@@ -68,12 +68,13 @@ Effect's `HttpClient` marks every 4xx and 5xx response a failed client span (`er
 
 ## Jobs
 
-`jobLayer({ name, schedule, run, report, immediate })` is a layer that forks one fiber into its own scope; it needs what `run`, `schedule` and `report` need. Write no loop of your own.
+`jobLayer({ name, schedule, run, report, immediate, interruptible? })` is a layer that forks one fiber into its own scope; it needs what `run`, `schedule` and `report` need. Write no loop of your own.
 
 - `schedule` is any `Schedule` (`Schedule.cron`, `spaced`, `fixed`). `immediate: true` runs once at start and then follows it; `false` waits for its first step.
 - Each run is a root span `job.<name>`, a trace of its own: provide `tracingLayer` to the layer to export it. `run` has a scope of its own.
 - A failure or defect goes once to `report(cause)`, inside the run's span; the loop goes on. Nothing is retried or logged by the runner: use `Effect.retry` in `run`. A schedule that fails is reported too, and ends the loop.
 - A run is uninterruptible: a drain waits for the one under way, and none starts after it. A time limit inside `run` still works.
+- `interruptible: true` lets a drain end the run under way, for a job that only waits or may be cut off anywhere: its finalizers run, and it is not reported, counted or timed. Wrapping `run` in `Effect.interruptible` instead reports every drain as a failure.
 - Each run counts `basalt.job.runs` and records `basalt.job.duration` (`src/telemetry/SIGNALS.md`).
 - It keeps nothing across a restart: work that must survive one goes through a queue.
 

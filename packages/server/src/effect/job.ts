@@ -8,6 +8,7 @@ import * as Clock from 'effect/Clock'
 import * as Effect from 'effect/Effect'
 import * as Exit from 'effect/Exit'
 import * as Layer from 'effect/Layer'
+import * as Predicate from 'effect/Predicate'
 import type * as Schedule from 'effect/Schedule'
 
 export type JobOptions<E, R, ScheduleError, ScheduleServices, ReportServices> = {
@@ -19,6 +20,8 @@ export type JobOptions<E, R, ScheduleError, ScheduleServices, ReportServices> = 
   readonly run: Effect.Effect<unknown, E, R>
   /** the sink of a failed run's cause, called once, inside the run's span */
   readonly report: (cause: Cause.Cause<unknown>) => Effect.Effect<unknown, never, ReportServices>
+  /** true lets a drain end the run under way: its finalizers run, and it is neither reported nor counted */
+  readonly interruptible?: boolean
   /** true runs once at start and then follows the schedule; false waits for the schedule's first step */
   readonly immediate: boolean
 }
@@ -29,8 +32,9 @@ const DURATION_BOUNDARIES = [
 ]
 
 /**
- * Runs `run` on `schedule` until the layer's scope closes. A run is uninterruptible: closing the scope waits for the
- * one under way and none starts after it. A failure or defect never ends the loop.
+ * Runs `run` on `schedule` until the layer's scope closes, and starts no run after that. A run is uninterruptible, so
+ * closing the scope waits for the one under way; with `interruptible` it ends it. A failure or defect never ends the
+ * loop.
  */
 export const jobLayer = <E, R, ScheduleError, ScheduleServices, ReportServices>({
   name,
@@ -38,9 +42,10 @@ export const jobLayer = <E, R, ScheduleError, ScheduleServices, ReportServices>(
   run,
   report,
   immediate,
+  interruptible = false,
 }: JobOptions<E, R, ScheduleError, ScheduleServices, ReportServices>) =>
   Layer.effectDiscard(
-    Effect.suspend(() => {
+    Effect.flatMap(Effect.scope, (scope) => {
       // Made as the layer is built, so after `startTelemetry`: an instrument made at import stays silent.
       const meter = metrics.getMeter('basalt-server')
       const runs = meter.createCounter('basalt.job.runs')
@@ -53,7 +58,15 @@ export const jobLayer = <E, R, ScheduleError, ScheduleServices, ReportServices>(
         Effect.ignoreCause(Effect.suspend(() => report(cause)))
       const once = Effect.gen(function* () {
         const started = yield* Clock.currentTimeNanos
-        const exit = yield* Effect.exit(Effect.scoped(run))
+        const scoped = Effect.scoped(run)
+        const exit = yield* Effect.exit(interruptible ? Effect.interruptible(scoped) : scoped)
+        // The scope is closed before it interrupts the loop, so an interrupt of the run's own stays an error.
+        const drained =
+          interruptible &&
+          Predicate.isTagged(scope.state, 'Closed') &&
+          Exit.isFailure(exit) &&
+          Cause.hasInterruptsOnly(exit.cause)
+        if (drained) return
         duration.record(Number((yield* Clock.currentTimeNanos) - started) / 1e6, { job: name })
         runs.add(1, { job: name, outcome: Exit.isSuccess(exit) ? 'ok' : 'error' })
         if (Exit.isSuccess(exit)) return
