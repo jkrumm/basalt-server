@@ -28,12 +28,14 @@ function plainFile(name: string): string {
 
 /**
  * Another process that holds a write transaction on `path` and commits it after `ms`. It has to be one: a statement
- * that waits for a lock blocks this thread, so a holder in it could never commit.
+ * that waits for a lock blocks this thread, so a holder in it could never commit. Its COMMIT gets a busy timeout too: the
+ * WAL switch in the test takes locks for a moment on each retry, and a COMMIT without a timeout fails at once on one.
  */
 async function writer(path: string, ms: number) {
   const script = `
     const { Database } = require('bun:sqlite')
     const database = new Database(process.env.HELD_DATABASE)
+    database.run('PRAGMA busy_timeout = 2000')
     database.run('BEGIN IMMEDIATE')
     database.run("INSERT INTO notes VALUES ('held')")
     console.log('held')
