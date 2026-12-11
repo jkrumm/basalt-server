@@ -10,7 +10,8 @@ peers, exact in `basalt-server/versions.json`: a project declares what the entri
 
 | Entry | Declare beside `basalt-server` |
 |-|-|
-| `basalt-server/telemetry`, `basalt-server/test` | every `@opentelemetry/*` package of `versions.json` |
+| `basalt-server/telemetry` | every `@opentelemetry/*` package of `versions.json` |
+| `basalt-server/test` | `@opentelemetry/context-async-hooks`, `core`, `sdk-logs`, `sdk-metrics`, `sdk-trace` |
 | `basalt-server/elysia` | `elysia` and `typebox` (a server on Elysia 2 declares both already) |
 | `basalt-server/effect/tracing` | `effect`, `@effect/opentelemetry`, `@opentelemetry/sdk-logs`, `@opentelemetry/resources`; add `@opentelemetry/api` where your code imports it |
 | `effect`, `process`, `lifecycle`, `env`, `sqlite`, `tokens`, `test/*` | nothing new |
