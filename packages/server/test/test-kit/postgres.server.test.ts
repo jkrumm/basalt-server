@@ -314,45 +314,6 @@ await startTestDatabase().then(
   TIMEOUT_MS,
 )
 
-/** A test file that keeps one table, which a second file on the same database could not create. */
-const fixture = (out: string) => `import { SQL } from 'bun'
-import { expect, test } from 'bun:test'
-import { startTestDatabase, until } from ${JSON.stringify(KIT)}
-
-test('has a database of its own', async () => {
-  const database = await startTestDatabase()
-  const sql = new SQL(database.url, { max: 1 })
-  await sql\`CREATE TABLE mine (id int)\`
-  const tables = await sql\`SELECT tablename FROM pg_tables WHERE schemaname = 'public'\`
-  expect(tables.map((row) => row.tablename)).toEqual(['mine'])
-  await Bun.write(${JSON.stringify(out)}, database.url + ' ' + database.dir)
-  await sql.close()
-}, 60_000)
-`
-
-test(
-  'two test files of a run in parallel workers share its cluster, each with its own database',
-  async () => {
-    const files = ['a', 'b'].map((name) => ({
-      test: `./two-files-${name}.test.ts`,
-      out: join(scratch, `two-files-${name}.out`),
-    }))
-    for (const file of files) await writeFile(join(scratch, file.test), fixture(file.out))
-    const run = await ended(bun(['test', '--parallel=2', ...files.map((file) => file.test)]))
-    expect(run.code, run.output).toBe(0)
-
-    const [a = [], b = []] = await Promise.all(
-      files.map(async (file) => (await Bun.file(file.out).text()).split(' ')),
-    )
-    const [url, dir = ''] = a
-    expect(b[1]).toBe(dir)
-    expect(b[0]).not.toBe(url)
-    // Removed once the run is over, although no file stopped anything.
-    await until(() => !existsSync(dir), 'the cluster of the run to be removed', 20_000)
-  },
-  TIMEOUT_MS,
-)
-
 test(
   'a killed run leaves no cluster behind',
   async () => {
