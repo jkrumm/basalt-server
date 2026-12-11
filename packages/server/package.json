@@ -33,6 +33,7 @@
     "./oxlint-effect.json": "./oxlint-effect.json",
     "./oxlint.json": "./oxlint.json",
     "./process": "./src/process.ts",
+    "./sqlite": "./src/sqlite.ts",
     "./telemetry": "./src/telemetry/index.ts",
     "./test": "./src/test-kit/index.ts",
     "./test/effect": "./src/test-kit/effect.ts",
@@ -40,6 +41,7 @@
       "types": "./src/test-kit/node.ts",
       "default": "./src/test-kit/node.mjs"
     },
+    "./test/sqlite": "./src/test-kit/sqlite.ts",
     "./tokens": "./src/tokens.ts",
     "./versions.json": "./versions.json"
   },

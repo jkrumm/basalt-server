@@ -5,7 +5,8 @@ under the fault that part exists for. `bun scripts/example-parts.ts` (a step of 
 is not imported by `src/` or `test/`, or is missing from the tables below, or names a file that does not exist or does not import it.
 
 Not shown, on purpose: `.` (a placeholder with no export), `process` (this app runs no child process; the package test runs the
-real runner) and `test/node` (the test kit of a server on Node; this app runs on Bun). The config files (`oxlint.json`, `oxlint-effect.json`, `versions.json`) are read by `.oxlintrc.json`, `oxlint.effect.json` and `test/versions` of the package.
+real runner), `test/node` (the test kit of a server on Node; this app runs on Bun), `sqlite` and `test/sqlite` (this app is
+Postgres; the package tests run both on `bun:sqlite`). The config files (`oxlint.json`, `oxlint-effect.json`, `versions.json`) are read by `.oxlintrc.json`, `oxlint.effect.json` and `test/versions` of the package.
 
 Paths are from `apps/reference`. A `*.server.test.ts` needs the PostgreSQL 16+ binaries on the host (`basalt-server/test` starts its own cluster).
 

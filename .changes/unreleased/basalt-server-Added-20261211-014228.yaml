@@ -1,0 +1,4 @@
+project: basalt-server
+kind: Added
+body: '`openSqlite` from `basalt-server/sqlite` opens a `bun:sqlite` database with WAL, a 10 s busy timeout and foreign keys, and `startTestSqlite` from `basalt-server/test/sqlite` gives a test an in-memory database with the drizzle migrations applied.'
+time: 2026-12-11T01:42:28.502293+01:00

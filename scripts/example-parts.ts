@@ -20,6 +20,8 @@ export const NOT_SHOWN: Readonly<Record<string, string>> = {
   '.': 'a placeholder with no export',
   './process': 'the reference app runs no child process; the package test runs the real runner',
   './test/node': 'the test kit of a server on Node; the reference app runs on Bun',
+  './sqlite': 'the reference app is Postgres; the package tests run it on bun:sqlite',
+  './test/sqlite': 'the reference app is Postgres; the package tests run it on bun:sqlite',
 }
 
 /** Subpaths that are configuration files: the app shows them by naming them in its own config. */
