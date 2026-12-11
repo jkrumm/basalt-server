@@ -394,10 +394,12 @@ describe('bootstrap', () => {
 
   test('a basaltServer.entry that is no path is a misuse', async () => {
     const dir = await server({ manifest: { basaltServer: { entry: ['src/main.ts'] } } })
-    expect(await run(['doctor', dir])).toMatchObject({
+    const refused = {
       code: 2,
       stderr: ['basalt-server doctor: basaltServer.entry in package.json is no file path'],
-    })
+    }
+    expect(await run(['doctor', dir])).toMatchObject(refused)
+    expect(await run(['doctor', dir, '--entry', 'src/index.ts'])).toMatchObject(refused)
   })
 })
 
