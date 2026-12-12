@@ -40,6 +40,8 @@ help: ## List available targets
 	@grep -hE '^[a-zA-Z0-9_-]+:.*## .*$$' $(MAKEFILE_LIST) \
 		| awk 'BEGIN {FS = ":.*## "}; {printf "  \033[36m%-16s\033[0m %s\n", $$1, $$2}'
 
+# The steps that take seconds and fail on a commit's own shape (a missing release-note fragment) run before the tests,
+# which take two minutes: a red run of those ends in seconds.
 check: ## The whole gate; CI runs it, then `make image`
 	@$(MAKE) --no-print-directory bun-version
 	@$(call step,frozen install,bun install --frozen-lockfile)
@@ -55,10 +57,10 @@ check: ## The whole gate; CI runs it, then `make image`
 	@$(call step,openapi.json (make spec),bun scripts/openapi.ts)
 	@$(call step,node test kit bundle (make node-kit),bun scripts/node-kit.ts)
 	@$(call step,types of the node test kit without Bun's,bunx --no-install tsc -p tsconfig.node.json)
-	@$(call step,tests (bun test with coverage),$(call slot,test) $(MAKE) --no-print-directory test)
-	@$(call step,pack test,$(MAKE) --no-print-directory pack-test)
 	@$(call step,fragment gate,$(MAKE) --no-print-directory check-fragment)
 	@$(call step,changie fragments parse,bunx --no-install changie batch 999.0.0 --project basalt-config --dry-run >/dev/null && bunx --no-install changie batch 999.0.0 --project basalt-server --dry-run >/dev/null)
+	@$(call step,tests (bun test with coverage),$(call slot,test) $(MAKE) --no-print-directory test)
+	@$(call step,pack test,$(MAKE) --no-print-directory pack-test)
 	@echo "==> check passed"
 
 fmt: ## Format every file in place
