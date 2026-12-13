@@ -15,7 +15,7 @@ exports map of `packages/server/package.json` (its root export is a placeholder)
 
 | Command | What |
 |-|-|
-| `make check` | the whole gate: frozen install, format, lint, types, doctor on `apps/reference`, example parts, pin compare, public scan, openapi.json compare, node test kit bundle compare, fragment gate, changie fragment parse, tests with coverage, pack test |
+| `make check` | the whole gate, as CI runs it. Its test step takes its own test slot, so run it as is: a `factory slot run` around it holds a slot for every other step too |
 | `make fmt` | format every file |
 | `make spec` | rewrite `apps/reference/openapi.json` from the routes; `make check` fails while it differs |
 | `make node-kit` | rewrite `packages/server/src/test-kit/node.mjs`, the committed bundle behind `basalt-server/test/node` (Node runs no TypeScript under `node_modules`), after a change to `cluster.ts` or `port.ts` |

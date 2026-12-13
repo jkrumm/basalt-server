@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, expect, test } from 'bun:test'
+import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
 import { realpathSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { basename } from 'node:path'
@@ -6,14 +6,6 @@ import { basename } from 'node:path'
 import { ProcessStartError, runProcess, type RunProcessOptions } from '../src/process.ts'
 import { SpanStatusCode } from '../src/telemetry/index.ts'
 import { recordingTelemetry, type RecordingTelemetry } from '../src/test-kit/telemetry.ts'
-
-let recording: RecordingTelemetry
-
-beforeEach(() => {
-  recording = recordingTelemetry()
-})
-
-afterEach(() => recording.stop())
 
 const script = (
   source: string,
@@ -59,29 +51,48 @@ test('stops a child past timeoutMs with SIGTERM', async () => {
   expect(result).toMatchObject({ exitCode: null, signal: 'SIGTERM', timedOut: true })
 })
 
-test('kills a child that ignores SIGTERM after the grace', async () => {
-  const result = await script(
-    `process.on('SIGTERM', () => console.log('ignored')); console.log('ready'); ${forever}`,
-    { timeoutMs: 2000, graceMs: 200 },
-  )
-  expect(result).toMatchObject({ exitCode: null, signal: 'SIGKILL', timedOut: true })
-  expect(result.stdout).toBe('ready\nignored\n')
-})
-
 // A grandchild that outlives the test's calls and holds both pipes; its pid is the first line of stdout.
 const grandchild = `const held = Bun.spawn([process.execPath, '-e', 'setTimeout(() => {}, 60000)'], { stdout: 'inherit', stderr: 'inherit' }); held.unref(); console.log(held.pid)`
 
-test.each([
-  ['a child that exits', '', { exitCode: 0, signal: null, timedOut: false }],
-  ['a child it has to stop', forever, { exitCode: null, signal: 'SIGTERM', timedOut: true }],
-])('does not wait for pipes a grandchild holds: %s', async (_label, rest, expected) => {
-  const result = await script(`${grandchild}; ${rest}`, { timeoutMs: 3000 })
-  // Throws when the grandchild is gone, so this also shows it was alive and holding the pipes.
-  const pid = Number(result.stdout)
-  // 0 would signal this test run's own process group.
-  expect(pid).toBeGreaterThan(0)
-  process.kill(pid, 'SIGKILL')
-  expect(result).toMatchObject(expected)
+// These wait out seconds of timeouts, so they run at once.
+describe.concurrent('waits', () => {
+  test('kills a child that ignores SIGTERM after the grace', async () => {
+    const result = await script(
+      `process.on('SIGTERM', () => console.log('ignored')); console.log('ready'); ${forever}`,
+      { timeoutMs: 2000, graceMs: 200 },
+    )
+    expect(result).toMatchObject({ exitCode: null, signal: 'SIGKILL', timedOut: true })
+    expect(result.stdout).toBe('ready\nignored\n')
+  })
+
+  test.each([
+    ['a child that exits', '', { exitCode: 0, signal: null, timedOut: false }],
+    ['a child it has to stop', forever, { exitCode: null, signal: 'SIGTERM', timedOut: true }],
+  ])('does not wait for pipes a grandchild holds: %s', async (_label, rest, expected) => {
+    const result = await script(`${grandchild}; ${rest}`, { timeoutMs: 3000 })
+    // Throws when the grandchild is gone, so this also shows it was alive and holding the pipes.
+    const pid = Number(result.stdout)
+    // 0 would signal this test run's own process group.
+    expect(pid).toBeGreaterThan(0)
+    process.kill(pid, 'SIGKILL')
+    expect(result).toMatchObject(expected)
+  })
+
+  test('does not hand over a last line that a grandchild left open', async () => {
+    const lines: string[] = []
+    const result = await script(grandchild + "; process.stderr.write('partial')", {
+      timeoutMs: 3000,
+      onStderrLine: (line) => {
+        lines.push(line)
+      },
+    })
+    // Throws when the grandchild is gone, so this also shows it was alive and holding the pipe.
+    const pid = Number(result.stdout)
+    expect(pid).toBeGreaterThan(0)
+    process.kill(pid, 'SIGKILL')
+    expect(lines).toEqual([])
+    expect(result.stderr).toBe('partial')
+  })
 })
 
 test('tells a start failure from a throw of onStderrLine by its class, not its message', async () => {
@@ -162,22 +173,6 @@ test('refuses an async onStderrLine: the child stops and the call rejects with a
   ).rejects.toBeInstanceOf(TypeError)
 })
 
-test('does not hand over a last line that a grandchild left open', async () => {
-  const lines: string[] = []
-  const result = await script(grandchild + "; process.stderr.write('partial')", {
-    timeoutMs: 3000,
-    onStderrLine: (line) => {
-      lines.push(line)
-    },
-  })
-  // Throws when the grandchild is gone, so this also shows it was alive and holding the pipe.
-  const pid = Number(result.stdout)
-  expect(pid).toBeGreaterThan(0)
-  process.kill(pid, 'SIGKILL')
-  expect(lines).toEqual([])
-  expect(result.stderr).toBe('partial')
-})
-
 test('caps stderr at 64 KiB by default', async () => {
   const result = await script(`process.stderr.write('x'.repeat(100_000)); ${forever}`)
   expect(result.stderr).toHaveLength(64 * 1024)
@@ -191,52 +186,63 @@ test('cuts no character in half, and an output at the cap is whole', async () =>
   expect(whole).toMatchObject({ stdout: 'aé', truncated: { stdout: false } })
 })
 
-test.each([
-  ['a name that is nowhere on PATH', 'no-such-program'],
-  ['a path that is not there', '/no/such/program'],
-  ['a file that is not executable', import.meta.path],
-])('throws naming only the executable for %s', async (_label, executable) => {
-  const failing = runProcess([executable, '--token=example-secret'], { timeoutMs: 1000 })
-  const error = (await failing.catch((cause: unknown) => cause)) as Error
-  expect(error.message).toBe(`cannot start ${executable}`)
-  expect(Bun.inspect(error)).not.toContain('example-secret')
-  expect(recording.spans).toMatchObject([
-    { name: 'process.run', status: { code: SpanStatusCode.ERROR } },
-  ])
-  expect(JSON.stringify(recording.spans)).not.toContain('example-secret')
-})
+describe('spans', () => {
+  // The recorder is the whole process's, so only the tests that read it start it: no two of them may run at once.
+  let recording: RecordingTelemetry
 
-test('records a span with the program, the exit code and no argument', async () => {
-  await script('0', {}, ['example-secret'])
-  await script('process.exit(2)')
-  await script(forever, { timeoutMs: 200 })
-  const program = basename(process.execPath)
-  expect(
-    recording.spans.map(({ name, attributes, status }) => ({ name, attributes, status })),
-  ).toEqual([
-    {
-      name: 'process.run',
-      attributes: {
-        'process.executable.name': program,
-        'process.exit.code': 0,
-        'basalt.process.timed_out': false,
+  beforeEach(() => {
+    recording = recordingTelemetry()
+  })
+
+  afterEach(() => recording.stop())
+
+  test.each([
+    ['a name that is nowhere on PATH', 'no-such-program'],
+    ['a path that is not there', '/no/such/program'],
+    ['a file that is not executable', import.meta.path],
+  ])('throws naming only the executable for %s', async (_label, executable) => {
+    const failing = runProcess([executable, '--token=example-secret'], { timeoutMs: 1000 })
+    const error = (await failing.catch((cause: unknown) => cause)) as Error
+    expect(error.message).toBe(`cannot start ${executable}`)
+    expect(Bun.inspect(error)).not.toContain('example-secret')
+    expect(recording.spans).toMatchObject([
+      { name: 'process.run', status: { code: SpanStatusCode.ERROR } },
+    ])
+    expect(JSON.stringify(recording.spans)).not.toContain('example-secret')
+  })
+
+  test('records a span with the program, the exit code and no argument', async () => {
+    await script('0', {}, ['example-secret'])
+    await script('process.exit(2)')
+    await script(forever, { timeoutMs: 200 })
+    const program = basename(process.execPath)
+    expect(
+      recording.spans.map(({ name, attributes, status }) => ({ name, attributes, status })),
+    ).toEqual([
+      {
+        name: 'process.run',
+        attributes: {
+          'process.executable.name': program,
+          'process.exit.code': 0,
+          'basalt.process.timed_out': false,
+        },
+        status: { code: SpanStatusCode.UNSET },
       },
-      status: { code: SpanStatusCode.UNSET },
-    },
-    {
-      name: 'process.run',
-      attributes: {
-        'process.executable.name': program,
-        'process.exit.code': 2,
-        'basalt.process.timed_out': false,
+      {
+        name: 'process.run',
+        attributes: {
+          'process.executable.name': program,
+          'process.exit.code': 2,
+          'basalt.process.timed_out': false,
+        },
+        status: { code: SpanStatusCode.ERROR },
       },
-      status: { code: SpanStatusCode.ERROR },
-    },
-    {
-      name: 'process.run',
-      attributes: { 'process.executable.name': program, 'basalt.process.timed_out': true },
-      status: { code: SpanStatusCode.ERROR },
-    },
-  ])
-  expect(JSON.stringify(recording.spans)).not.toContain('example-secret')
+      {
+        name: 'process.run',
+        attributes: { 'process.executable.name': program, 'basalt.process.timed_out': true },
+        status: { code: SpanStatusCode.ERROR },
+      },
+    ])
+    expect(JSON.stringify(recording.spans)).not.toContain('example-secret')
+  })
 })

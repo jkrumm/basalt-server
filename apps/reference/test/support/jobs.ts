@@ -8,7 +8,7 @@ import { pgBossJobs, type JobsTiming } from '../../src/services/jobs.ts'
 const TEST_TIMING: JobsTiming = {
   pollSeconds: 0.5,
   heartbeatSeconds: 10,
-  superviseSeconds: 5,
+  superviseSeconds: 1,
   retryDelaySeconds: 0,
 }
 

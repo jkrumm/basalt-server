@@ -4,7 +4,7 @@
  */
 import { encodeFrame, FEED_BACKLOG, SSE_HEARTBEAT_MS } from 'basalt-server/elysia'
 import { until } from 'basalt-server/test'
-import { afterEach, expect, test } from 'bun:test'
+import { afterAll, expect, test } from 'bun:test'
 import * as Effect from 'effect/Effect'
 import { sse } from 'elysia'
 import { createNote } from '../src/services/notes.ts'
@@ -15,7 +15,8 @@ import { frames } from './support/sse.ts'
 const headers = { authorization: `Bearer ${token}` }
 const stops: (() => unknown)[] = []
 
-afterEach(async () => {
+// At the end and not per test: two tests run at once, and one's end must not stop the other's listener.
+afterAll(async () => {
   for (const stop of stops.splice(0)) await stop()
 })
 
@@ -127,7 +128,7 @@ test('closing the feed ends open streams, and later ones at once', async () => {
 
 // Bun's timer is coarse, so this takes a few seconds; without the route's `server.timeout` the
 // connection is cut. No heartbeat, so nothing but the route keeps it open.
-test('a quiet stream outlives the idle timeout of the listener', async () => {
+test.concurrent('a quiet stream outlives the idle timeout of the listener', async () => {
   const { create, listen } = await setup({ heartbeatMs: 0 })
   const { stream } = await open(listen(1))
   await stream.next()
@@ -136,7 +137,7 @@ test('a quiet stream outlives the idle timeout of the listener', async () => {
   expect(await stream.next()).toMatchObject({ data: { body: 'late' } })
 }, 20_000)
 
-test('an extended listener timeout allows a 12-second handler to finish', async () => {
+test.concurrent('an extended listener timeout allows a 12-second handler to finish', async () => {
   const { app, listen } = await setup()
   app.get('/slow', async () => {
     await Bun.sleep(12_000)
