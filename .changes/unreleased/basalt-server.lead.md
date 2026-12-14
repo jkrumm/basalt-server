@@ -1,1 +1,1 @@
-`bearer()` can guard only part of the tree: with `guardedPrefixes: ['/api']` a server that also serves an SPA shell drops its own path guard, and every refusal now reads as 401 in an access log.
+`bearer()` takes a second door with `authenticate`, a cookie session say, and can guard only part of the tree with `guardedPrefixes`, so a server drops its own path guard; every refusal now reads as 401 in an access log. `requestSpan` now records what was thrown on a 5xx and can keep the spans of a caller that sends an unsampled `traceparent`.

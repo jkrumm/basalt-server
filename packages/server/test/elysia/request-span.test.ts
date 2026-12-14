@@ -15,7 +15,7 @@ import {
   TracerProvider,
   type ReadableSpan,
 } from '@opentelemetry/sdk-trace'
-import { Elysia, status, t } from 'elysia'
+import { Elysia, ParseError, status, t } from 'elysia'
 import { bearer, parseTokens, requestSpan, sseResponse } from '../../src/elysia/index.ts'
 import { until } from '../../src/test-kit/index.ts'
 
@@ -161,7 +161,14 @@ test('no header, body, cookie, query or path value is recorded', async () => {
   )
   const keys = [...new Set(spans.flatMap((span) => Object.keys(span.attributes)))].toSorted()
   expect(leaks).toEqual([])
-  expect(keys).toEqual(['http.request.method', 'http.response.status_code', 'http.route'])
+  // `/boom` alone adds `error.type`: the class, not the message.
+  expect(keys).toEqual([
+    'error.type',
+    'http.request.method',
+    'http.response.status_code',
+    'http.route',
+  ])
+  expect(spans.flatMap((span) => span.attributes['error.type'] ?? [])).toEqual(['Error'])
   expect(spans.every((span) => span.events.length === 0 && span.links.length === 0)).toBe(true)
 })
 
@@ -175,6 +182,93 @@ test.each([
   await until(() => servers().length === 1, 'the span')
   expect(servers()[0]?.attributes['http.response.status_code']).toBe(code)
   expect(servers()[0]?.status.code).toBe(spanStatus)
+})
+
+class StoreError extends Error {}
+
+test.each([
+  ['an error class', () => new StoreError('thrown-secret'), 500, 'StoreError'],
+  ['a value that is no Error', () => 'thrown-secret', 500, '_OTHER'],
+  ['a thrown 503', () => status(503, 'thrown-secret'), 503, '_OTHER'],
+])('a thrown 5xx records the type of %s, not its message', async (_name, thrown, code, type) => {
+  const app = new Elysia().use(requestSpan({ tracer })).get('/a', () => {
+    throw thrown()
+  })
+  expect((await app.handle(new Request('http://localhost/a'))).status).toBe(code)
+  await until(() => servers().length === 1, 'the span')
+  expect(servers()[0]?.attributes['error.type']).toBe(type)
+  expect(everything(servers()[0]!)).not.toContain('secret')
+})
+
+test('the type is recorded where the app’s own onError answers, only on a 5xx', async () => {
+  const app = new Elysia()
+    .use(requestSpan({ tracer }))
+    .onError(({ path }) => status(path === '/down' ? 503 : 409, 'mapped'))
+    .get('/down', () => {
+      throw new StoreError('down')
+    })
+    .get('/taken', () => {
+      throw new StoreError('taken')
+    })
+  for (const path of ['/down', '/taken']) await app.handle(new Request(`http://localhost${path}`))
+  await until(() => servers().length === 2, 'the spans')
+  expect(servers().map((span) => span.attributes['error.type'])).toEqual(['StoreError', undefined])
+})
+
+test.each([
+  ['a static route', '/notes', '/notes'],
+  ['a dynamic route', '/notes/SECRET-path', '/notes/:id'],
+])('a body that does not parse is named by its route, %s', async (_name, path, route) => {
+  const app = new Elysia()
+    .use(requestSpan({ tracer }))
+    .post('/notes', { body: t.Object({ n: t.Number() }) }, () => 'a')
+    .post('/notes/:id', { body: t.Object({ n: t.Number() }) }, () => 'a')
+  const server = app.listen({ port: 0, hostname: '127.0.0.1' }).server
+  if (!server) throw new Error('no server')
+  stops.push(() => app.stop(true))
+  const response = await fetch(new URL(path, server.url), {
+    method: 'POST',
+    body: '{SECRET-body',
+    headers: { 'content-type': 'application/json' },
+  })
+  expect(response.status).toBe(400)
+  await until(() => servers().length === 1, 'the span')
+  expect(servers()[0]?.name).toBe(`POST ${route}`)
+  expect(servers()[0]?.attributes).toEqual({
+    'http.request.method': 'POST',
+    'http.route': route,
+    'http.response.status_code': 400,
+  })
+  expect(everything(servers()[0]!)).not.toContain('SECRET')
+})
+
+test('a ParseError thrown before routing never names the span by the raw path', async () => {
+  const app = new Elysia()
+    .use(requestSpan({ tracer }))
+    .onRequest(() => {
+      throw new ParseError()
+    })
+    .get('/a', () => 'a')
+  await app.handle(new Request('http://localhost/SECRET-path'))
+  await until(() => servers().length === 1, 'the span')
+  expect(servers()[0]?.name).toBe('GET')
+  expect(everything(servers()[0]!)).not.toContain('SECRET')
+})
+
+test.each([
+  ['by default the caller decides', false, 0],
+  ['ignoreRemoteUnsampled keeps the spans', true, 2],
+])('an unsampled traceparent: %s', async (_name, ignoreRemoteUnsampled, spans) => {
+  const traceId = '4bf92f3577b34da6a3ce929d0e0e4736'
+  const parent = '00f067aa0ba902b7'
+  const app = new Elysia()
+    .use(requestSpan({ tracer, ignoreRemoteUnsampled }))
+    .get('/a', () => tracer.startActiveSpan('handler', (span) => (span.end(), 'a')))
+  const headers = { traceparent: `00-${traceId}-${parent}-00` }
+  await app.handle(new Request('http://localhost/a', { headers }))
+  expect(exporter.getFinishedSpans()).toHaveLength(spans)
+  for (const span of exporter.getFinishedSpans()) expect(span.spanContext().traceId).toBe(traceId)
+  expect(servers()[0]?.parentSpanContext?.spanId).toBe(spans ? parent : undefined)
 })
 
 test('/health gets no span, and the app still answers it', async () => {

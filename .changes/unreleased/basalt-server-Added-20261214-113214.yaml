@@ -1,0 +1,4 @@
+project: basalt-server
+kind: Added
+body: '`requestSpan` records `error.type` (the class name) on a thrown 5xx, names the span of a body that does not parse by its route, and takes `ignoreRemoteUnsampled` to keep the spans of a caller that sends an unsampled `traceparent`.'
+time: 2026-12-14T11:32:14.263972+01:00

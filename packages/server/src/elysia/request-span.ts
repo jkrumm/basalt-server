@@ -5,8 +5,12 @@
  *
  * `wrap` runs around the whole fetch handler, so a request the guard refuses and an unknown path get a span too (named
  * by the method alone: neither reaches routing). The route is only known after routing, so a global `onTransform`
- * adds it: `.use` this plugin before the routes and before any hook that answers in `onTransform`. `wrap` turns off
- * Bun's native static responses for the app.
+ * adds it, and a global `onError` for a body that does not parse, which never gets that far: `.use` this plugin before
+ * the routes and before any hook that answers in `onTransform` or `onError`. `wrap` turns off Bun's native static
+ * responses for the app.
+ *
+ * A thrown error answered with a 5xx adds `error.type`, its class name (`_OTHER` for a value that is no `Error`),
+ * never its message or stack. A 5xx that was returned has no `error.type`.
  */
 import {
   context,
@@ -15,17 +19,27 @@ import {
   SpanKind,
   SpanStatusCode,
   trace,
+  TraceFlags,
   type Attributes,
   type Context,
   type Span,
   type Tracer,
 } from '@opentelemetry/api'
-import { Elysia } from 'elysia'
+import { Elysia, ParseError } from 'elysia'
 
 const METHODS = new Set(['GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'])
 
 const end = (span: Span) => {
   if (span.isRecording()) span.end()
+}
+
+const errorType = (error: unknown) => (error instanceof Error ? error.constructor.name : '_OTHER')
+
+type Entry = { readonly span: Span; readonly method: string; thrown?: string }
+
+const nameByRoute = ({ span, method }: Entry, route: string) => {
+  span.updateName(`${method} ${route}`)
+  span.setAttribute('http.route', route)
 }
 
 const fail = (span: Span) => {
@@ -76,6 +90,11 @@ export type RequestSpanOptions = {
   /** `false`: the request gets no span, for a rule `ignorePaths` cannot say, such as a path prefix. */
   readonly shouldTrace?: (request: Request) => boolean
   /**
+   * `true`: an inbound `traceparent` marked unsampled (flags `00`) does not drop this server's spans; its trace id and
+   * parent still apply. For a door where any caller may send the header. Default `false`: the caller decides.
+   */
+  readonly ignoreRemoteUnsampled?: boolean
+  /**
    * More attributes for the span, read once as it starts. Return values the server chose (a name out of a closed list),
    * never a header, query or path value as the client sent it.
    */
@@ -88,13 +107,21 @@ export function requestSpan(options: RequestSpanOptions = {}) {
   const traced = (request: Request) =>
     !(ignored.size > 0 && ignored.has(new URL(request.url).pathname)) &&
     (options.shouldTrace?.(request) ?? true)
-  const open = new WeakMap<Request, { span: Span; method: string }>()
+  const open = new WeakMap<Request, Entry>()
+  const parentOf = (headers: Headers) => {
+    // An inbound traceparent continues its trace; without a propagator the context stays the root.
+    const inbound = propagation.extract(ROOT_CONTEXT, headers, headerGetter)
+    const caller = options.ignoreRemoteUnsampled ? trace.getSpanContext(inbound) : undefined
+    if (!caller) return inbound
+    // The provider's sampler follows the parent's flag, for this span and for every child of it.
+    const traceFlags = caller.traceFlags | TraceFlags.SAMPLED
+    return trace.setSpanContext(inbound, { ...caller, traceFlags })
+  }
   return new Elysia()
     .wrap((handle) => (request: Request, ...rest: unknown[]) => {
       if (!traced(request)) return handle(request, ...rest)
       const method = METHODS.has(request.method) ? request.method : '_OTHER'
-      // An inbound traceparent continues its trace; without a propagator the context stays the root.
-      const parent = propagation.extract(ROOT_CONTEXT, request.headers, headerGetter)
+      const parent = parentOf(request.headers)
       const span = tracer.startSpan(
         method === '_OTHER' ? 'HTTP' : method,
         {
@@ -104,14 +131,18 @@ export function requestSpan(options: RequestSpanOptions = {}) {
         parent,
       )
       const active = trace.setSpan(parent, span)
-      open.set(request, { span, method })
+      const entry: Entry = { span, method }
+      open.set(request, entry)
       // A client that goes away ends the span, whatever the handler still does.
       request.signal.addEventListener('abort', () => end(span), { once: true })
 
       const answer = (response: Response) => {
         if (!span.isRecording()) return response
         span.setAttribute('http.response.status_code', response.status)
-        if (response.status >= 500) span.setStatus({ code: SpanStatusCode.ERROR })
+        if (response.status >= 500) {
+          span.setStatus({ code: SpanStatusCode.ERROR })
+          if (entry.thrown !== undefined) span.setAttribute('error.type', entry.thrown)
+        }
         if (response.body && isStream(response)) {
           return new Response(follow(response.body, active, span), response)
         }
@@ -119,6 +150,7 @@ export function requestSpan(options: RequestSpanOptions = {}) {
         return response
       }
       const refuse = (error: unknown): never => {
+        span.setAttribute('error.type', errorType(error))
         fail(span)
         throw error
       }
@@ -133,8 +165,13 @@ export function requestSpan(options: RequestSpanOptions = {}) {
       const entry = open.get(request)
       if (!entry) return
       // `route` is the pattern of a dynamic route; a static route's path is its own pattern.
-      const pattern = route ?? path
-      entry.span.updateName(`${entry.method} ${pattern}`)
-      entry.span.setAttribute('http.route', pattern)
+      nameByRoute(entry, route ?? path)
+    })
+    .onError('global', ({ request, error, route, path }) => {
+      const entry = open.get(request)
+      if (!entry) return
+      entry.thrown = errorType(error)
+      // `bodyUsed`: a parser ran, so routing did and `path` is the route's own, not whatever a stranger asked for.
+      if (error instanceof ParseError && request.bodyUsed) nameByRoute(entry, route ?? path)
     })
 }
