@@ -558,6 +558,20 @@ flagCase(
   { '.oxlintrc.json': offIn('typescript/no-base-to-string', ['src/**']) },
   '.oxlintrc.json turns typescript/no-base-to-string off in src/**',
 )
+test('a lint rule an override lowers to a warning is not in effect', async () => {
+  const dir = await strictServer({
+    strict: { 'no-base-to-string': true },
+    files: {
+      '.oxlintrc.json': lintConfig({
+        overrides: [{ files: ['src/**'], rules: { 'typescript/no-base-to-string': 'warn' } }],
+      }),
+    },
+  })
+  expect((await findings(dir)).join('\n')).toContain(
+    '.oxlintrc.json lowers typescript/no-base-to-string to a warning in src/**',
+  )
+})
+
 flagCase(
   'exactOptionalPropertyTypes',
   { 'tsconfig.json': config({ compilerOptions: {} }) },

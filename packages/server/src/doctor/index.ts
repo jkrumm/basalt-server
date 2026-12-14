@@ -14,6 +14,7 @@ import {
   tsconfig,
   type Lint,
   type Override,
+  type Severity,
 } from './config.ts'
 import { FLAGS, type Flag } from './flags.ts'
 
@@ -386,8 +387,8 @@ async function lintConfigs(root: string, name: RegExp, preset: RegExp) {
   return configs.filter(({ lint }) => lint.reaches.some((path) => preset.test(path)))
 }
 
-const turnedOff = (config: string, rule: string, override: Override) =>
-  `${config} turns ${rule} off in ${override.files.join(', ')}`
+const lowered = (config: string, rule: string, severity: Severity, override: Override) =>
+  `${config} ${severity === 'off' ? `turns ${rule} off` : `lowers ${rule} to a warning`} in ${override.files.join(', ')}`
 
 /** Why a compiler option is not in effect, undefined when it is. */
 async function tsconfigWhy({ root }: Proof, key: string): Promise<string | undefined> {
@@ -411,7 +412,8 @@ async function oxlintWhy({ root, files }: Proof, rule: string): Promise<string |
     }
     for (const file of files.filter((each) => !TEST_FILE.test(each))) {
       const { severity, override } = ruleFor(lint, rule, file)
-      if (severity === 'off' && override) return turnedOff(name, rule, override)
+      // A warning is below the error the flag asks for, as much as `off` is.
+      if (severity !== 'error' && override) return lowered(name, rule, severity, override)
     }
   }
   return undefined
@@ -435,6 +437,8 @@ async function servicesRules(): Promise<string[]> {
   return Object.keys(services?.rules ?? {})
 }
 
+type Failure = { rule: string; severity: Severity; override?: Override }
+
 /**
  * Why `folder` is not under `check` in any Effect lint config, undefined when one covers it. The two probe names
  * match an override that names the folder, never one that lists its files.
@@ -444,7 +448,7 @@ function uncovered(
   files: string[],
   configs: Array<{ name: string; lint: Lint }>,
   what: string,
-  check: (lint: Lint, file: string) => { rule: string; override?: Override } | undefined,
+  check: (lint: Lint, file: string) => Failure | undefined,
 ): string | undefined {
   const probes = [
     join(folder, 'strict-probe.ts'),
@@ -458,7 +462,7 @@ function uncovered(
     const failed = probes.map((file) => check(lint, file)).find((each) => each !== undefined)
     if (failed === undefined) return undefined
     why = failed.override
-      ? turnedOff(name, failed.rule, failed.override)
+      ? lowered(name, failed.rule, failed.severity, failed.override)
       : `${name} does not cover ${folder} with ${what}: name it in an override's files`
   }
   return why
@@ -479,7 +483,7 @@ async function effectWhy({ root, manifest, files, findings }: Proof): Promise<st
     const why = uncovered(folder, files, configs, "the preset's services rules", (lint, file) => {
       for (const rule of rules) {
         const { severity, override } = ruleFor(lint, rule, file)
-        if (severity !== 'error') return { rule, ...(override ? { override } : {}) }
+        if (severity !== 'error') return { rule, severity, ...(override ? { override } : {}) }
       }
       return undefined
     })
@@ -490,7 +494,9 @@ async function effectWhy({ root, manifest, files, findings }: Proof): Promise<st
     if (layout['core'] === undefined && !(await isDirectory(join(root, folder)))) continue
     const why = uncovered(folder, files, configs, 'the import ban', (lint, file) => {
       const { severity, value } = ruleFor(lint, 'no-restricted-imports', file)
-      return severity === 'error' && bansCore(value) ? undefined : { rule: 'the import ban' }
+      return severity === 'error' && bansCore(value)
+        ? undefined
+        : { rule: 'the import ban', severity }
     })
     if (why) return why
   }
