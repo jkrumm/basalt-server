@@ -27,11 +27,13 @@ GO_LEAN = GOMAXPROCS=1 GOMEMLIMIT=300MiB
 LINT_LEAN = $(GO_LEAN) OXLINT_TSGOLINT_PATH="$$(echo $(CURDIR)/node_modules/.bun/@oxlint-tsgolint+*/node_modules/@oxlint-tsgolint/*/tsgolint)"
 
 # The test files whose child processes hold about 200 MiB: the type-aware lint (the Effect lint over the reference app,
-# both presets over their fixtures) and the ones that run a `bun test --parallel` of their own (the coverage gate, the
-# test kit's shared cluster). They run alone, before the workers; beside two workers the test step passed budgets.peak.
+# both presets over their fixtures, the pack test's lint cases) and the ones that run a `bun test --parallel` of their
+# own (the coverage gate, the test kit's shared cluster). They run alone, before the workers; beside two workers the test
+# step passed budgets.peak. consumer-check.test.ts runs with pack-test.test.ts for the coverage floor: it loads
+# pack-test.ts, and each of the two runs is gated on its own.
 SOLO_TESTS = apps/reference/test/lint.test.ts packages/server/test/oxlint/preset.test.ts \
 	packages/basalt-config/test/presets.test.ts scripts/coverage-gate.test.ts \
-	packages/server/test/test-kit/shared-cluster.server.test.ts
+	packages/server/test/test-kit/shared-cluster.server.test.ts scripts/pack-test.test.ts scripts/consumer-check.test.ts
 
 # The test step runs in a factory test slot where there is one (project.yaml steps.test); in CI directly.
 slot = $(if $(shell command -v factory 2>/dev/null),factory slot run --name "basalt-server $(1)" --,)
@@ -76,7 +78,7 @@ node-kit: ## Rewrite the bundle basalt-server/test/node from its TypeScript sour
 # In a step container the host's uid has no passwd entry, and the test kit's initdb needs one (scripts/step-image/Dockerfile).
 test: ## bun test with coverage: the memory-heavy files alone, then the others in 2 workers
 	@if ! getent passwd $$(id -u) >/dev/null 2>&1 && [ -w /etc/passwd ]; then echo "step:x:$$(id -u):$$(id -g)::$${HOME:-/tmp}:/bin/sh" >> /etc/passwd; fi
-	@$(GO_LEAN) bun test $(SOLO_TESTS:%=./%) --timeout=$(TEST_TIMEOUT_MS) $(call JUNIT,solo)
+	@$(GO_LEAN) bun test $(SOLO_TESTS:%=./%) --timeout=$(TEST_TIMEOUT_MS) $(call JUNIT,solo) || { rc=$$?; bun scripts/coverage-floor.ts; exit $$rc; }
 	@rm -f coverage/lcov.info
 	@$(GO_LEAN) bun test --parallel=$(TEST_WORKERS) $(SOLO_TESTS:%=--path-ignore-patterns '%') --timeout=$(TEST_TIMEOUT_MS) $(call JUNIT,unit) || { rc=$$?; bun scripts/coverage-floor.ts; exit $$rc; }
 
