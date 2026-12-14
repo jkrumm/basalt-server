@@ -1,0 +1,4 @@
+project: basalt-server
+kind: Added
+body: '`bearer()` takes an `authenticate` hook, a second door for a cookie session: asked only without a valid token, it returns the caller’s name or `undefined`, and `tokens` may then be empty.'
+time: 2026-12-14T07:19:18.4072+01:00

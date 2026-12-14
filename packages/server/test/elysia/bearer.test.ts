@@ -134,6 +134,108 @@ test('onCaller names the caller of a request refused before the handler', async 
   expect(named).toHaveLength(3)
 })
 
+function doors(authenticate: (request: Request) => string | undefined) {
+  const asked: string[] = []
+  const named: string[] = []
+  const ran: string[] = []
+  const app = new Elysia()
+    .onError(() => new Response('failed', { status: 500 }))
+    .use(
+      bearer({
+        tokens: parseTokens(`ci:${first}`),
+        publicPaths: ['/health'],
+        authenticate: (request) => {
+          asked.push(new URL(request.url).pathname)
+          return authenticate(request)
+        },
+        onCaller: ({ caller }) => named.push(caller),
+      }),
+    )
+    .get('/health', () => 'ok')
+    .get('/private', ({ caller }) => {
+      ran.push('private')
+      return { caller }
+    })
+    .post('/private', { body: t.Object({ n: t.Number() }) }, () => {
+      ran.push('post')
+      return 'open'
+    })
+  const call = (path: string, headers: Record<string, string> = {}, body?: string) =>
+    app.handle(
+      new Request(`http://localhost${path}`, {
+        headers: { 'content-type': 'application/json', ...headers },
+        ...(body === undefined ? {} : { method: 'POST', body }),
+      }),
+    )
+  return { asked, call, named, ran }
+}
+
+const session = (request: Request) =>
+  request.headers.get('cookie') === 'session=good' ? 'browser' : undefined
+const cookie = { cookie: 'session=good' }
+
+test('authenticate admits a request with no token, under its name', async () => {
+  const { call, named } = doors(session)
+  const response = await call('/private', cookie)
+  expect(response.status).toBe(200)
+  expect(await response.json()).toEqual({ caller: 'browser' })
+  const wrongToken = await call('/private', { ...cookie, authorization: `Bearer ${second}` })
+  expect(await wrongToken.json()).toEqual({ caller: 'browser' })
+  expect(named).toEqual(['browser', 'browser'])
+})
+
+test('a valid token and a public path never ask authenticate', async () => {
+  const { asked, call } = doors(session)
+  const response = await call('/private', { ...cookie, authorization: `Bearer ${first}` })
+  expect(await response.json()).toEqual({ caller: 'ci' })
+  expect((await call('/health')).status).toBe(200)
+  expect(asked).toEqual([])
+})
+
+test('authenticate refusing keeps routes and bodies from a stranger', async () => {
+  const { asked, call, named, ran } = doors(session)
+  const answers = [
+    await call('/private'),
+    await call('/nothing'),
+    await call('/private', {}, '{'),
+    await call('/private', {}, '{}'),
+  ]
+  expect(answers.map((answer) => answer.status)).toEqual([401, 401, 401, 401])
+  expect(answers[0]?.headers.get('www-authenticate')).toBe('Bearer')
+  expect(asked).toEqual(['/private', '/nothing', '/private', '/private'])
+  expect([named, ran]).toEqual([[], []])
+})
+
+test.each([
+  ['an empty name', ''],
+  ['null', null],
+  ['true', true],
+  ['a promise', Promise.resolve('browser')],
+])('%s from a loosely typed hook admits nothing', async (_, answer) => {
+  const { call, ran } = doors(() => answer as never)
+  expect((await call('/private', cookie)).status).toBe(401)
+  expect(ran).toEqual([])
+})
+
+test('a throw from authenticate admits nothing and is the server’s own error', async () => {
+  const { call, named, ran } = doors(() => {
+    throw new Error('session store down')
+  })
+  expect((await call('/private', cookie)).status).toBe(500)
+  expect((await call('/private', cookie, '{"n":1}')).status).toBe(500)
+  expect([named, ran]).toEqual([[], []])
+})
+
+test('tokens may be empty when authenticate is the only door', async () => {
+  const app = new Elysia()
+    .use(bearer({ tokens: [], publicPaths: [], authenticate: session }))
+    .get('/private', ({ caller }) => caller ?? '')
+  const call = (headers: Record<string, string>) =>
+    app.handle(new Request('http://localhost/private', { headers }))
+  expect(await (await call(cookie)).text()).toBe('browser')
+  expect((await call({ authorization: `Bearer ${first}` })).status).toBe(401)
+})
+
 // The guard is in onRequest. In onTransform an unknown path answers 404, a broken body 400 and a returned
 // refusal runs the handler (docs/spikes/s1.md); in onBeforeHandle a bad body answers 422 before 401.
 test('the guard runs before routing and parsing: a stranger learns nothing of the routes', async () => {
