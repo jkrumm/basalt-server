@@ -83,7 +83,9 @@ are from eight consumer servers and apps on 2026-12-01; "Repos" counts those wit
 | `no-shadow` | 1 of 8 | 81 | It enters through the `suspicious` category, and the basalt-ui preset allows it: a server with a basalt-ui client got 5 findings from this default alone |
 | `typescript/await-thenable` in `*.test.ts` and `*.test.tsx` | 3 of 8 | 59 | `bun-types` types `expect(…).rejects.x()` as `void`, so every awaited rejects assertion is flagged; the rule stays at `error` in source files |
 
-A repo that wants one back sets it in its own `rules` after `extends` and fixes the sites first.
+A repo that wants one back sets it in its own `rules` after `extends` and fixes the sites first. For a server,
+`typescript/no-base-to-string` and `typescript/no-unsafe-type-assertion` are strict flags of `basalt-server`, which
+`basalt-server/oxlint-strict.json` turns on.
 
 Left on, though a repo fires them: `typescript/unbound-method` (30 in one repo, 15 in another: a lost `this` is a real
 defect), `unicorn/no-array-sort` (199 in one repo, 11 and 10 in two: `toSorted` is the fix), `typescript/no-misused-spread` (39 in one repo), `typescript/no-redundant-type-constituents` (5) and
@@ -132,6 +134,7 @@ needs Bun's, an app the DOM's. `include` too.
 Two flags are a repo's choice, not the base's: `noPropertyAccessFromIndexSignature` (64, 111 and 2473 errors in three
 repos, mostly `process.env.X` reads) and `exactOptionalPropertyTypes` (56 and 383 errors in two). Four repos turned off at least one. A
 repo that takes them adds them to its own `compilerOptions` and fixes the sites in the same change: `process.env['X']`
-for the first, `prop?: T | undefined` where a value may be absent for the second.
+for the first, `prop?: T | undefined` where a value may be absent for the second. For a server both are strict flags of
+`basalt-server`, which `basalt-server/tsconfig-strict.json` turns on.
 
 A server on 1.0.0 with both flags on sets them in its own `compilerOptions` before the bump: [MIGRATING.md](https://github.com/jkrumm/basalt-server/blob/master/MIGRATING.md#basalt-config-110-the-two-flags).
