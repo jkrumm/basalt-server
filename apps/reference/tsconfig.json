@@ -1,8 +1,6 @@
 {
-  "extends": "../../tsconfig.base.json",
+  "extends": ["../../tsconfig.base.json", "basalt-server/tsconfig-strict.json"],
   "compilerOptions": {
-    "exactOptionalPropertyTypes": true,
-    "noPropertyAccessFromIndexSignature": true,
     "plugins": [
       {
         "name": "@effect/language-service",

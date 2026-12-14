@@ -1,17 +1,4 @@
 {
-  "extends": ["./node_modules/basalt-server/oxlint.json"],
-  "ignorePatterns": ["node_modules", "dist", "coverage"],
-  "rules": {
-    "typescript/no-base-to-string": "error",
-    "typescript/no-unsafe-type-assertion": "error"
-  },
-  "overrides": [
-    {
-      "files": ["**/test/**", "**/*.test.ts"],
-      "rules": {
-        "typescript/no-base-to-string": "off",
-        "typescript/no-unsafe-type-assertion": "off"
-      }
-    }
-  ]
+  "extends": ["./node_modules/basalt-server/oxlint-strict.json"],
+  "ignorePatterns": ["node_modules", "dist", "coverage"]
 }

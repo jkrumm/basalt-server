@@ -9,7 +9,7 @@ the package already owns each.
 | Command | What |
 |-|-|
 | `bun install` | once after the copy; commit `bun.lock` |
-| `make check` | the whole gate: format, lint, Effect lint, types, `basalt-server doctor`, tests with coverage |
+| `make check` | the whole gate: format, lint, Effect lint, types, `basalt-server doctor`, tests |
 | `make check-fast` | the static checks only |
 | `make deploy`, `make verify`, `make version` | stubs that exit 1 and name what each must do: wire them for the host this server runs on |
 
@@ -29,4 +29,4 @@ the package already owns each.
 - A dependency is a service with its fake in `services/fakes.ts`: no mocking calls. A test of time advances the TestClock and never sleeps.
 - A route declares a schema for every status it answers and answers errors as problem documents (`http/problem.ts`).
 - Every dependency is pinned exactly; the Elysia and Effect pins come from `basalt-server/versions.json`. Move them only with a release of the package.
-- The coverage floor in `bunfig.toml` is per file and only rises.
+- The server is strict (`basaltServer.strict: true` in `package.json`): `basalt-server doctor` proves every flag. Fix the site; lowering a flag takes an allow with its reason.

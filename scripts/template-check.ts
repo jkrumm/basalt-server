@@ -1,7 +1,7 @@
 /**
  * The template check: a server generated on the standard passes its own checks. It packs both packages, installs the
  * tarballs into a scratch project, runs the installed `basalt-server init`, points the generated server at the same
- * tarballs and installs it, then runs its `make check` and `doctor`, boots it, probes `/health`, sends SIGTERM and
+ * tarballs and installs it, then runs its `make check` and `doctor` (every strict flag on), boots it, probes `/health`, sends SIGTERM and
  * asserts a clean drain. Last it plants a violation in the generated source and asserts that the lint refuses it, so a
  * gate that went quiet cannot pass for a clean one.
  *
@@ -108,11 +108,14 @@ try {
 
   await pass('make check', ['make', 'check'], server)
   // Exit 0 is a report of nothing: a finding exits 1.
-  await pass(
+  const report = await pass(
     'doctor',
     [join(server, 'node_modules/.bin/basalt-server'), 'doctor', '.', '--entry', 'src/main.ts'],
     server,
   )
+  if (!report.split('\n').includes('strict: 5 of 5 on')) {
+    throw new Error(`a generated server does not start strict:\n${report}`)
+  }
 
   console.log('==> boot, probe /health, SIGTERM')
   const upstream = Bun.serve({

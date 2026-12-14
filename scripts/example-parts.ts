@@ -25,7 +25,13 @@ export const NOT_SHOWN: Readonly<Record<string, string>> = {
 }
 
 /** Subpaths that are configuration files: the app shows them by naming them in its own config. */
-const CONFIG_SUBPATHS = ['./oxlint.json', './oxlint-effect.json', './versions.json']
+const CONFIG_SUBPATHS = [
+  './oxlint.json',
+  './oxlint-effect.json',
+  './oxlint-strict.json',
+  './tsconfig-strict.json',
+  './versions.json',
+]
 
 export type Parts = Readonly<Record<string, readonly string[]>>
 

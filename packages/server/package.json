@@ -17,7 +17,9 @@
     "AGENTS.md",
     "effect-tools.json",
     "oxlint-effect.json",
+    "oxlint-strict.json",
     "oxlint.json",
+    "tsconfig-strict.json",
     "versions.json"
   ],
   "type": "module",
@@ -31,6 +33,7 @@
     "./env": "./src/env.ts",
     "./lifecycle": "./src/lifecycle/index.ts",
     "./oxlint-effect.json": "./oxlint-effect.json",
+    "./oxlint-strict.json": "./oxlint-strict.json",
     "./oxlint.json": "./oxlint.json",
     "./process": "./src/process.ts",
     "./sqlite": "./src/sqlite.ts",
@@ -43,6 +46,7 @@
     },
     "./test/sqlite": "./src/test-kit/sqlite.ts",
     "./tokens": "./src/tokens.ts",
+    "./tsconfig-strict.json": "./tsconfig-strict.json",
     "./versions.json": "./versions.json"
   },
   "publishConfig": {

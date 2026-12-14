@@ -2,6 +2,8 @@
 
 A server declares how strict it is in its `package.json`, and doctor proves each declared flag from the effective configuration. The command and the `allow` exception are in `DOCTOR.md` beside this file.
 
+Two presets hold the flags that are configuration: `basalt-server/tsconfig-strict.json` (both compiler options; list it after the base in `extends`) and `basalt-server/oxlint-strict.json` (both lint rules; extend it in place of `oxlint.json`). A server with every site fixed takes them; one adopting a flag at a time sets that flag alone, as below. `effect` has no preset of its own: `oxlint-effect.json` covers the default layout.
+
 Each heading below is a flag id, in the order to adopt them.
 
 ## `no-base-to-string`

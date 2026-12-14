@@ -1,0 +1,4 @@
+project: basalt-server
+kind: Changed
+body: 'A server from `basalt-server init` starts strict: `basaltServer.strict` is true, its tsconfig and lint config extend the new `basalt-server/tsconfig-strict.json` and `basalt-server/oxlint-strict.json` presets, and its `bunfig.toml` sets no coverage floor.'
+time: 2026-12-14T06:28:41.160527+01:00

@@ -135,7 +135,7 @@ runtime is released, and one fiber cannot overlap itself.
 | `basalt-server/lifecycle` `drainListener` | the listener's drain step | software-factory `apps/server/src/shutdown.ts` |
 | `createFeed<Note>()` in `src/index.ts` | new notes, told to the open streams | `basalt-server/elysia` (written here first) |
 | `src/telemetry.ts` | this app's call of `basalt-server/telemetry`; Effect's spans and logs join its providers through `tracingLayer` and `loggingLayer` of `basalt-server/effect/tracing` | the package |
-| `.oxlintrc.json` | the backend preset | the package |
+| `.oxlintrc.json` | the backend preset with the strict rules (`basalt-server/oxlint-strict.json`) | the package |
 | `oxlint.effect.json`, `tsconfig.json` | the Effect lint, which extends `basalt-server/oxlint-effect.json`, and the allow-list of unstable modules | the package, written here |
 | `test/migrations.test.ts` | the drift test | free-planning-poker `apps/api/src/db/migrations.test.ts` |
 | `basalt-server/test` | the test database, the smoke's server process, `freePort`, `until`, the recorded telemetry | the package |
@@ -149,8 +149,8 @@ A service with behaviour of its own has one contract suite that the fake and the
 
 ## Lint
 
-`package.json` declares `basaltServer.strict: true`, so `.oxlintrc.json` and `tsconfig.json` turn the flags of
-`basalt-server`'s `src/doctor/FLAGS.md` on and `make check` typechecks this folder under its own config too.
+`package.json` declares `basaltServer.strict: true`, so `.oxlintrc.json` and `tsconfig.json` extend the strict presets
+that turn the flags of `basalt-server`'s `src/doctor/FLAGS.md` on and `make check` typechecks this folder under its own config too.
 
 `make check` lints this folder twice. The root lint applies `.oxlintrc.json`. `test/lint.test.ts` runs the Effect lint (the package preset: no Effect or Elysia in `src/core`, no `try` and no global I/O in `src/services`),
 `effect-tsgo oxlint --type-aware --deny-warnings -c oxlint.effect.json src`, and plants a file of banned constructs to

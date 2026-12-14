@@ -1,7 +1,9 @@
 import { afterAll, expect, test } from 'bun:test'
-import { mkdir, mkdtemp, readdir, rm } from 'node:fs/promises'
+import { mkdir, mkdtemp, readdir, rm, symlink } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { parseJsonc } from '../src/doctor/config.ts'
+import { FLAGS } from '../src/doctor/flags.ts'
 import { fill, FIXED_PINS, init, templatePins } from '../src/init/index.ts'
 
 const ROOT = join(import.meta.dir, '../../..')
@@ -126,4 +128,33 @@ test('the bin runs init and doctor', async () => {
   })
   expect(await child.exited).toBe(0)
   expect(await new Response(child.stdout).text()).toStartWith('bin: 22 files in ')
+
+  // Doctor resolves the strict presets through node_modules: the two packages, as an install would put them there.
+  await mkdir(join(dir, 'node_modules'))
+  await symlink(join(ROOT, 'packages/server'), join(dir, 'node_modules/basalt-server'))
+  await symlink(join(ROOT, 'packages/basalt-config'), join(dir, 'node_modules/basalt-config'))
+  const doctor = Bun.spawn(
+    ['bun', join(ROOT, 'packages/server/src/cli.ts'), 'doctor', dir, '--entry', 'src/main.ts'],
+    { stdout: 'pipe', stderr: 'pipe' },
+  )
+  const report = await new Response(doctor.stdout).text()
+  expect({ code: await doctor.exited, report }).toMatchObject({ code: 0 })
+  expect(report.split('\n')).toContain(`strict: ${FLAGS.length} of ${FLAGS.length} on`)
+})
+
+test('the strict presets hold exactly what the flag table names', async () => {
+  const preset = async (name: string) =>
+    record(parseJsonc(await Bun.file(join(ROOT, 'packages/server', name)).text()))
+  const keys = (kind: string) => FLAGS.filter((flag) => flag.kind === kind).map((flag) => flag.key)
+  const every = (kind: string, value: unknown) =>
+    Object.fromEntries(keys(kind).map((key) => [key, value]))
+
+  expect(await preset('tsconfig-strict.json')).toEqual({
+    compilerOptions: every('tsconfig', true),
+  })
+  expect(await preset('oxlint-strict.json')).toEqual({
+    extends: ['./oxlint.json'],
+    rules: every('oxlint', 'error'),
+    overrides: [{ files: ['**/test/**', '**/*.test.ts'], rules: every('oxlint', 'off') }],
+  })
 })
