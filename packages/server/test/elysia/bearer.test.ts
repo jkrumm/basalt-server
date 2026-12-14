@@ -1,6 +1,7 @@
 import { expect, test } from 'bun:test'
 import { Elysia, t } from 'elysia'
 import { bearer, matchToken, parseTokens } from '../../src/elysia/index.ts'
+import { until } from '../../src/test-kit/index.ts'
 
 const first = 'a'.repeat(32)
 const second = `b:${'b'.repeat(32)}`
@@ -270,3 +271,87 @@ test('the same guard in onTransform would answer differently: the pin above has 
   const known = await guarded.handle(new Request('http://localhost/private'))
   expect([unknown.status, await known.text()]).toEqual([404, 'open'])
 })
+
+function shell(guardedPrefixes?: readonly string[]) {
+  const logged: unknown[] = []
+  const asked: string[] = []
+  const app = new Elysia()
+    .onAfterResponse('global', ({ set }) => {
+      logged.push(set.status)
+    })
+    .use(
+      bearer({
+        tokens: parseTokens(`ci:${first}`),
+        publicPaths: ['/api/health'],
+        ...(guardedPrefixes === undefined ? {} : { guardedPrefixes }),
+        authenticate: (request) => {
+          asked.push(new URL(request.url).pathname)
+          return undefined
+        },
+      }),
+    )
+    .get('/api', () => 'api')
+    .get('/api/health', () => 'ok')
+    .post('/api/notes', { body: t.Object({ n: t.Number() }) }, () => 'made')
+    .get('/*', ({ path }) => `shell ${path}`)
+  const status = async (path: string, body?: string) => {
+    const init =
+      body === undefined
+        ? {}
+        : { method: 'POST', body, headers: { 'content-type': 'application/json' } }
+    return (await app.handle(new Request(`http://localhost${path}`, init))).status
+  }
+  return { app, asked, logged, status }
+}
+
+test('with a guarded prefix, everything outside it is admitted and asks no door', async () => {
+  const { asked, status } = shell(['/api'])
+  for (const path of ['/', '/library', '/assets/app.3f2a.js', '/apix', '/API']) {
+    expect([path, await status(path)]).toEqual([path, 200])
+  }
+  expect(await status('/api/health')).toBe(200)
+  expect(asked).toEqual([])
+})
+
+test.each([['/api'], ['/api/']])('the prefix %s covers itself and all below it', async (prefix) => {
+  const { status } = shell([prefix])
+  const guarded = ['/api', '/api/', '/api?x=1', '/api/nope', '/api/health/more', '/x/../api/nope']
+  for (const path of guarded) expect([path, await status(path)]).toEqual([path, 401])
+  expect(await status('/api/notes', '{')).toBe(401)
+  expect(await status('/library')).toBe(200)
+})
+
+test('without guarded prefixes, or with the root as one, the whole tree is guarded', async () => {
+  for (const { status } of [shell(), shell(['/'])]) {
+    expect([await status('/'), await status('/library'), await status('/api')]).toEqual([
+      401, 401, 401,
+    ])
+  }
+})
+
+test('a refusal is 401 in set.status, for an access log', async () => {
+  const { logged, status } = shell()
+  await status('/api')
+  await until(() => logged.length > 0, 'the access log')
+  expect(logged).toEqual([401])
+})
+
+test.each([[undefined], ['library']])(
+  'a path the router gives as %p is guarded, never public',
+  async (path) => {
+    const app = new Elysia()
+      .onRequest((context) => {
+        Object.assign(context, { path })
+      })
+      .use(bearer({ tokens: [], publicPaths: ['/library'], guardedPrefixes: ['/api'] }))
+      .get('/library', () => 'shell')
+    expect((await app.handle(new Request('http://localhost/library'))).status).toBe(401)
+  },
+)
+
+test.each([[[]], [['api']], [['']], [['/api/*']], [['/api/:id']], [['//api']], [['/a b']]])(
+  'refuses guardedPrefixes %p at boot',
+  (guardedPrefixes) => {
+    expect(() => bearer({ tokens: [], publicPaths: [], guardedPrefixes })).toThrow('bearer:')
+  },
+)

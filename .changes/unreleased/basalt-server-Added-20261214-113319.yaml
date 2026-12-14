@@ -1,0 +1,4 @@
+project: basalt-server
+kind: Added
+body: '`bearer()` takes `guardedPrefixes`, the parts of the tree it guards (`/api` covers `/api` and `/api/...`); routes outside are public, and without it everything is guarded as before.'
+time: 2026-12-14T11:33:19.669803+01:00
