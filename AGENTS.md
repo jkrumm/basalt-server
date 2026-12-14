@@ -41,7 +41,9 @@ A `PKG` with its own `bun.lock` is installed there; a root run that cannot reach
 browsers the packages never reach, name the target that covers `PKG`: a full gate costs minutes and over 1 GiB.
 It runs in a scratch worktree of the commit `origin/HEAD` names as last fetched (else the local `master` or `main`).
 There a server lagging a basalt-config tool pin is aligned to the tree's (beside `@effect/tsgo` as a whole
-`effect-tools.json` set), and each package is packed at the exact version the server pins it to (a range keeps its own). A red
+`effect-tools.json` set), and each package is packed at the exact version the server pins it to (a range keeps its own). A dependency of the release in the
+server's `bun.lock` that the tree made an optional peer is declared in the scratch copy, as `MIGRATING.md` asks of an
+upgrading server. A red
 result is a finding about the packages or the server. It is no part of `make check` or CI.
 
 ## Layout
