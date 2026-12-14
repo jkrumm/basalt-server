@@ -14,6 +14,7 @@ What each finding of `basalt-server doctor` means. The command, its output and t
 | `effect-layout` | a folder of `basaltServer.layout` (default `src/http`, `src/services`, `src/core`) that does not exist (the default `src/core` may be missing, and `core: []` or `core: ""` says a server has none: its core lives in another package), or a services or core folder other than the default that no oxlint config names |
 | `effect-tools` | `@effect/tsgo`, `oxlint` and `oxlint-tsgolint` that are not one set of `effect-tools.json`; a set holds the oxlint and oxlint-tsgolint of `basalt-config`'s `toolPins`, and a test keeps it so |
 | `bootstrap-telemetry`, `bootstrap-lifecycle` | the entry file (`src/index.ts`, or the one `basaltServer.entry` or `--entry` names) and what it imports lack `startTelemetry` from `basalt-server/telemetry`, or any import of `basalt-server/lifecycle` |
+| `strict` | a flag of `basaltServer.strict` (`FLAGS.md`) that is declared and not in effect, under `true` any flag not in effect, an unknown id or another value |
 | `allow` | an `allow` in `package.json` with no rule id or no reason, a path that holds no scanned file, or an allow (or a path) that suppressed no finding |
 
 The scan reads text, line by line, comments aside. So:

@@ -31,8 +31,8 @@ export async function fakeApp(
     run: runner(services.runtime),
     feed: services.feed,
     sockets,
-    heartbeatMs: options.heartbeatMs,
-    relay: options.relay,
+    ...(options.heartbeatMs === undefined ? {} : { heartbeatMs: options.heartbeatMs }),
+    ...(options.relay ? { relay: options.relay } : {}),
     report: (error) => reported.push(error),
   })
   return { app, services, health, reported, sockets }

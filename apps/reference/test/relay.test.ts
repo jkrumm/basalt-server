@@ -38,9 +38,8 @@ async function relayed(
     encoding?: string
   } = {},
 ) {
-  const { app } = await fakeApp({
-    relay: relaySender(endpoint, { authorization: 'Bearer collector' }),
-  })
+  const sender = relaySender(endpoint, { authorization: 'Bearer collector' })
+  const { app } = await fakeApp(sender ? { relay: sender } : {})
   return app.handle(
     new Request(`http://localhost/telemetry/${init.signal ?? 'traces'}`, {
       method: 'POST',

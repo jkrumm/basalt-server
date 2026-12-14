@@ -183,7 +183,7 @@ test('a taken port fails the listen step', async () => {
   try {
     const { code, stderr } = await runServerProcess({
       ...entry({ DATABASE_URL: database.url }),
-      port: holder.port,
+      ...(holder.port === undefined ? {} : { port: holder.port }),
     })
     expect(code).not.toBe(0)
     expect(stderr).toStartWith('boot failed at "listen": ')

@@ -15,9 +15,9 @@ const telemetry = startTelemetry({ serviceName, namespace, appEnv, gitSha, hostN
 await telemetry.shutdown() // the drain's last step; never rejects
 ```
 
-- Call it once, right after parsing the environment; a refused option throws one line naming the key. `namespace` is the product; `appEnv` is `APP_ENV` (`'prod'` or `'dev'`, not `NODE_ENV`) and prod requires `gitSha`; `endpoint` is the OTLP base URL without `/v1/...`; unset or empty builds nothing and checks nothing, so a prod image with `gitSha: 'local'` still starts.
-- `headers: parseOtlpHeaders(process.env.OTEL_EXPORTER_OTLP_HEADERS)`: `name=value` pairs separated by commas, split at the first `=`, values percent-decoded, blank pairs skipped; a malformed entry throws `entry N: ...` without quoting a value.
-- `metricLabels: { 'a.count': ['build'] }` keeps only the listed attribute keys of that instrument on export: a stray label cannot reach a series. Spans and logs are not filtered: scrub them with `spanProcessors` and `logRecordProcessors` (`src/telemetry/SIGNALS.md`).
+- Call it once, right after parsing the environment; a refused option throws one line naming the key. `namespace` is the product; `appEnv` is `APP_ENV` (`'prod'` or `'dev'`, not `NODE_ENV`) and prod requires `gitSha`; `endpoint` is the OTLP base URL without `/v1/...`; unset or empty builds and checks nothing.
+- `headers: parseOtlpHeaders(process.env.OTEL_EXPORTER_OTLP_HEADERS)`: `name=value` pairs separated by commas, values percent-decoded; a malformed entry throws without quoting a value.
+- `metricLabels: { 'a.count': ['build'] }` keeps only those attribute keys of that instrument on export. Spans and logs are not filtered: scrub them with `spanProcessors` and `logRecordProcessors` (`src/telemetry/SIGNALS.md`).
 - Declare every `@opentelemetry/*` of `versions.json` (`test` loads them too); import none.
 - Before sending records that are already encoded (relaying a browser's OTLP body, replaying stored rows), read `src/telemetry/SENDER.md`: `createOtlpSender` owns the send, so write no `fetch` to the collector.
 - Before starting a root span on your own trace id (a job id) or asserting on spans, logs or metrics in a test, read `src/telemetry/TRACES.md`.
@@ -37,10 +37,10 @@ An edge folder with another name (`routes`, `api`) needs this beside `extends`; 
 
 `import { freePort, manualClock, recordingFetch, recordingTelemetry, runServerProcess, startServerProcess, startTestDatabase, until } from 'basalt-server/test'`
 
-- `await startTestDatabase()` in `beforeAll` (60_000 ms): migrate `database.url`, your `DATABASE_URL`; `await database.stop()` in `afterAll`. One private cluster per `bun test` run, shared by `--parallel` workers; a database and a non-superuser role per call. `startTestCluster()` gives your own, with a superuser URL, for settings and restarts: `halt()` and `resume()` stop and start it on its port, data kept.
+- `await startTestDatabase()` in `beforeAll` (60_000 ms): migrate `database.url`, your `DATABASE_URL`; `await database.stop()` in `afterAll`. One private cluster per `bun test` run, shared by `--parallel` workers; a database and a non-superuser role per call. `startTestCluster()` gives your own, with a superuser URL, for settings and restarts (`halt()`, `resume()`).
 - A Node process (Playwright) takes `freePort` and `startTestCluster` from `basalt-server/test/node`; `cluster.stopSync()` is for `process.on('exit', …)`.
 - Needs PostgreSQL 16+ (`PG_BIN_DIR`, `PATH`, Homebrew, `/usr/lib/postgresql`); missing, the run fails: never skip it.
-- SQLite: `openSqlite(path)` of `basalt-server/sqlite`, `openSqlite(path, { readonly: true })` for a file another process owns (never created, journal mode untouched); in a test `startTestSqlite({ migrationsFolder })` of `basalt-server/test/sqlite`.
+- SQLite: `openSqlite(path)` of `basalt-server/sqlite`, `openSqlite(path, { readonly: true })` for a file another process owns (never created); in a test `startTestSqlite({ migrationsFolder })` of `basalt-server/test/sqlite`.
 - `await until(check, label, timeoutMs = 5000)` gives the first truthy value. `recordingFetch((request) => new Response())` returns `{ fetch, calls }`: inject `fetch`, never assign `globalThis.fetch`.
 - A process smoke: `startServerProcess({ entry, env, cwd?, preload?, healthPath? })` runs the entry on a free port (as `PORT`, or `portVariable`), resolves once `healthPath` (default `/health`) answers 2xx and gives `base`, `health()`, `output()`, `stop()` (SIGTERM, then `{ code, stdout, stderr }`), `kill()` for `afterAll`; `runServerProcess` runs a failing boot to its end. `env` is the whole environment. Give the test a timeout above `timeoutMs` (30 s).
 
@@ -80,12 +80,12 @@ new Elysia()
 ```
 
 - `parseTokens`, `matchToken` and `NamedToken` also come from `basalt-server/tokens`, which imports no Elysia, for a server on an older one.
-- `bearer`: `name:token` pairs, tokens 32 characters or more, names unique. Deny by default in `onRequest` (never `onTransform` or `derive`), before routing: an unknown path is a 401 with `WWW-Authenticate: Bearer` and a problem document. `caller` (the token's name) is in context only after validation: to name every accepted request on a span or log line, a 422 too, pass `onCaller({ caller, request })`, called in `onRequest` (`trace.getActiveSpan()` there is `requestSpan`'s).
-- `requestSpan`: one server span `{METHOD} {route}` (status; Error from 500; no header, body, cookie or query); an inbound `traceparent` continues. `shouldTrace(request)` leaves a request out (a path prefix); `attributes(request)` adds your values, never the client's.
+- `bearer`: `name:token` pairs, tokens 32 characters or more, names unique. Deny by default in `onRequest` (never `onTransform` or `derive`), before routing: an unknown path is a 401 with `WWW-Authenticate: Bearer` and a problem document. `caller` (the token's name) is in context only after validation: to name every accepted request, a 422 too, pass `onCaller({ caller, request })`, called in `onRequest` inside `requestSpan`'s span.
+- `requestSpan`: one server span `{METHOD} {route}` (status; no header, body, cookie or query); an inbound `traceparent` continues. `shouldTrace(request)` leaves a request out (a path prefix); `attributes(request)` adds your values, never the client's.
 - Before writing a stream route (`sseResponse`, `sseSchema`, `createFeed`), read `src/elysia/STREAMS.md`.
 - Without Effect, answer errors with `.onError(({ error }) => problemFromError(error, report))`; with it, `createErrorProblem`.
 - `optionalJson`: `parse: optionalJson` on an optional body; empty is `{}`, non-JSON 400.
-- `checkContract({ app, file, title, version, auth, write })` (`auth: 'none'` for a server with no bearer guard: the document then has no `security` or `securitySchemes`; default `'bearer'`) returns what is wrong (`[]` is clean): a byte difference with the committed OpenAPI file, a route with no 2xx schema, an error answer that is no `Problem`. Call it from a test; `write: true` rewrites the file.
+- `checkContract({ app, file, title, version, auth, write })` (`auth: 'none'` for a server with no bearer guard; default `'bearer'`) returns what is wrong (`[]` is clean): a byte difference with the committed OpenAPI file, a route with no 2xx schema, an error answer that is no `Problem`. `write: true` rewrites the file.
 
 A handler slower than Bun's 10 s idle timeout: `app.listen({ port, idleTimeout: 255 })`, or `server?.timeout(request, seconds)` before its long work for one route (max 255 s).
 
@@ -98,4 +98,4 @@ Effect owns every I/O of a server and Elysia is the edge. Before writing or movi
 
 ## Doctor
 
-Before running `basalt-server doctor` or answering a finding, read `src/doctor/DOCTOR.md`; rule ids: `src/doctor/RULES.md`.
+Before running `basalt-server doctor`, setting `basaltServer.strict` or answering a finding, read `src/doctor/DOCTOR.md`; rule ids: `RULES.md`, strict flags: `FLAGS.md`, beside it.

@@ -149,6 +149,9 @@ A service with behaviour of its own has one contract suite that the fake and the
 
 ## Lint
 
+`package.json` declares `basaltServer.strict: true`, so `.oxlintrc.json` and `tsconfig.json` turn the flags of
+`basalt-server`'s `src/doctor/FLAGS.md` on and `make check` typechecks this folder under its own config too.
+
 `make check` lints this folder twice. The root lint applies `.oxlintrc.json`. `test/lint.test.ts` runs the Effect lint (the package preset: no Effect or Elysia in `src/core`, no `try` and no global I/O in `src/services`),
 `effect-tsgo oxlint --type-aware --deny-warnings -c oxlint.effect.json src`, and plants a file of banned constructs to
 show each rule fires. `@effect/tsgo` supports named oxlint versions only, so this folder pins its own oxlint and

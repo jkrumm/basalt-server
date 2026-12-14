@@ -1,0 +1,4 @@
+project: basalt-server
+kind: Added
+body: '`basaltServer.strict` in `package.json` (`true` or flags by name) makes `doctor` prove five strict flags from the effective tsconfig and lint configs; every run prints which are on.'
+time: 2026-12-14T06:00:00.000000+01:00
