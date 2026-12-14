@@ -126,6 +126,8 @@ describe('the test target', () => {
   test("runs the floor report after bun test and returns bun's exit code", async () => {
     const makefile = await Bun.file(join(import.meta.dir, '..', 'Makefile')).text()
     expect(makefile).toContain('rm -f coverage/lcov.info')
-    expect(makefile).toContain('bun scripts/coverage-floor.ts; exit $$rc')
+    const runs = makefile.split('\n').filter((line) => line.includes('$(GO_LEAN) bun test'))
+    expect(runs).toHaveLength(2)
+    for (const line of runs) expect(line).toContain('bun scripts/coverage-floor.ts; exit $$rc')
   })
 })
