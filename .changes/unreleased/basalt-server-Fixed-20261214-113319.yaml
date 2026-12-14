@@ -1,0 +1,4 @@
+project: basalt-server
+kind: Fixed
+body: A `bearer()` refusal sets `set.status` to 401, so an access log no longer records a refused request as 200.
+time: 2026-12-14T11:33:19.771136+01:00
