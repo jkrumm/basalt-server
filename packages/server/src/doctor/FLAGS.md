@@ -34,13 +34,7 @@ The compiler option is `true` in the same chain. It stops a typo on a dot read t
 
 The Effect lint covers the whole layout: the server declares `effect`, the preset is extended, every services folder of `basaltServer.layout` is under the preset's services rules and every core folder under its import ban. A list of files covers no folder, and an `excludeFiles` may name test files only. It stops `fetch`, `Date`, `try` and raw promises in I/O code.
 
-The default layout is covered by extending `basalt-server/oxlint-effect.json`. Another folder restates the preset's override for it:
-
-```json
-{ "overrides": [{ "files": ["src/db/**/*.ts"], "rules": { "effecttsgo/global-fetch": "error" } }] }
-```
-
-with every rule of the preset's `**/src/services/**/*.ts` override. A server not on Effect yet gets there by MIGRATING step 11.
+The default layout is covered by extending `basalt-server/oxlint-effect.json`. Another services folder takes an override of its own that repeats **every** rule of the preset's `**/src/services/**/*.ts` override (copy the `rules` from `node_modules/basalt-server/oxlint-effect.json`), with `"files": ["src/db/**/*.ts"]`. Another core folder repeats its `**/src/core/**` override the same way. A server not on Effect yet gets there by MIGRATING step 11.
 
 ## `no-unsafe-type-assertion`
 
