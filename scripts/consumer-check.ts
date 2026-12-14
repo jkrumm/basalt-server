@@ -341,6 +341,39 @@ function alignToolPins(manifest: Manifest, pins: Record<string, string>): void {
   }
 }
 
+/**
+ * What the releases the server locked installed by themselves and the packed packages leave to the
+ * server: a dependency that is now an optional peer. A server declares it when it upgrades
+ * (MIGRATING.md), so its scratch copy does too, at the peer's version. Read before the install,
+ * which rewrites the lockfile.
+ */
+async function leftToServer(base: string, packageDirs: string[]): Promise<Record<string, string>> {
+  const path = join(base, 'bun.lock')
+  if (!existsSync(path)) return {}
+  const lock: unknown = Bun.JSONC.parse(await Bun.file(path).text())
+  const locked = isRecord(lock) && isRecord(lock['packages']) ? lock['packages'] : {}
+  const entries = Object.values(locked).filter((entry): entry is unknown[] => Array.isArray(entry))
+  const left: Record<string, string> = {}
+  for (const dir of packageDirs) {
+    const manifest = await readManifest(join(dir, 'package.json'))
+    const peers = manifest['peerDependencies']
+    const meta = manifest['peerDependenciesMeta']
+    if (!isRecord(peers) || !isRecord(meta)) continue
+    const kept = isRecord(manifest['dependencies']) ? manifest['dependencies'] : {}
+    for (const [id, ...rest] of entries) {
+      if (typeof id !== 'string' || !id.startsWith(`${String(manifest['name'])}@`)) continue
+      const released = rest.find(isRecord)?.['dependencies']
+      if (!isRecord(released)) continue
+      for (const [name, spec] of Object.entries(stringEntries(peers))) {
+        const flags = meta[name]
+        const optional = isRecord(flags) && flags['optional'] === true
+        if (optional && name in released && !(name in kept)) left[name] = spec
+      }
+    }
+  }
+  return left
+}
+
 /** Points the server at the tarballs and returns the manifests it changed. */
 async function useTarballs(
   worktree: string,
@@ -349,6 +382,8 @@ async function useTarballs(
   packed: Packed[],
   pins: Record<string, string>,
   set: Record<string, string> | undefined,
+  left: Record<string, string>,
+  log: (line: string) => void,
 ): Promise<string[]> {
   const rootPath = join(base, 'package.json')
   const pkgPath = join(resolve(worktree, pkg), 'package.json')
@@ -359,6 +394,14 @@ async function useTarballs(
   const target = pkgPath === rootPath ? root : await readManifest(pkgPath)
   for (const manifest of new Set([root, target]))
     alignToolPins(manifest, wantedPins(manifest, pins, set))
+  const undeclared = Object.entries(left).filter(
+    ([name]) => !declares(root, [name]) && !declares(target, [name]),
+  )
+  for (const [name, spec] of undeclared) declare(target, name, spec)
+  if (undeclared.length > 0) {
+    const names = undeclared.map(([name, spec]) => `${name}@${spec}`).join(', ')
+    log(`consumer check: declared as an upgrading server does (MIGRATING.md): ${names}`)
+  }
   const overrides = isRecord(root['overrides']) ? { ...root['overrides'] } : {}
   for (const { manifest, tarball } of packed) {
     declare(target, manifest.name, `file:${tarball}`)
@@ -381,12 +424,13 @@ async function gate(
   packed: Packed[],
   pins: Record<string, string>,
   set: Record<string, string> | undefined,
-  options: RunOptions,
+  options: RunOptions & { log: (line: string) => void; packageDirs: string[] },
 ): Promise<number> {
   const base = installRoot(worktree, pkg)
   const names = packed.map(({ manifest }) => manifest.name)
   if (resolve(worktree, pkg) === worktree) await refuseUnreached(worktree, names)
-  const manifests = await useTarballs(worktree, base, pkg, packed, pins, set)
+  const left = await leftToServer(base, options.packageDirs)
+  const manifests = await useTarballs(worktree, base, pkg, packed, pins, set, left, options.log)
   const installed = await run(['bun', 'install'], base, options)
   if (installed !== 0) throw new Error(`bun install exited ${installed}`)
   // The edit must not turn the server's own format check red: sort the keys the way it does.

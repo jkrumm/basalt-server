@@ -299,6 +299,52 @@ describe('consumer check', () => {
     TIMEOUT_MS,
   )
 
+  test(
+    'declares what the locked release installed itself and the tree leaves to the server',
+    async () => {
+      const packed = join(root, 'left', 'basalt-server')
+      await Bun.write(
+        join(packed, 'package.json'),
+        JSON.stringify({
+          name: 'basalt-server',
+          version: '3.0.0',
+          peerDependencies: { sdk: '1.0.0', driver: '1.0.0' },
+          peerDependenciesMeta: { sdk: { optional: true }, driver: { optional: true } },
+        }),
+      )
+      const locked = ['basalt-server@2.0.0', '', { dependencies: { sdk: '1.0.0' } }, 'sha512-x']
+      const { name } = await server('left', {
+        'package.json': JSON.stringify({
+          name: 'left',
+          private: true,
+          // `sdk` resolves offline, whatever version the manifest asks for.
+          overrides: { sdk: 'file:./tools/sdk' },
+        }),
+        'bun.lock': JSON.stringify({
+          lockfileVersion: 1,
+          workspaces: { '': { name: 'left' } },
+          packages: { 'basalt-server': locked },
+        }),
+        'tools/sdk/package.json': JSON.stringify({ name: 'sdk', version: '1.0.0' }),
+        // `driver` was a peer for the locked release too: the server does without it.
+        Makefile: `check:
+\t@grep -q '"sdk": "1.0.0"' package.json
+\t@test -d node_modules/sdk
+\t@! grep -q driver package.json
+`,
+      })
+
+      const { code, lines } = await consumerCheck([name], { packageDirs: [packed] })
+
+      expect(lines).toContain(
+        'consumer check: declared as an upgrading server does (MIGRATING.md): sdk@1.0.0',
+      )
+      expect(lines.at(-1)).toBe('consumer check: pass; scratch worktree removed')
+      expect(code).toBe(0)
+    },
+    TIMEOUT_MS,
+  )
+
   test.each([
     ['moves to', 'the set of the base pins', '1.96.0', '1.95.0', ['0.74.4', '1.96.0', '7.0.2009']],
     ['keeps', 'with no set for them', '1.97.0', '1.95.0', ['0.74.1', '1.95.0', '7.0.2008']],
