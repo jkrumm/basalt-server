@@ -3,6 +3,38 @@
 One section per release a server has to act on, newest first. A server that runs without the packages starts at
 "Adopting 1.0".
 
+## Strict level: basalt-server 3.1.0
+
+`basaltServer.strict` in `package.json` says how strict a server is, and doctor proves it. Nothing is required: absent
+asks for nothing. 3.1.0 is the first release that carries it (from below 3.0.0, take that section first). A server from
+`init` of that release starts strict. The flags, their cost as measured and the fix for a site are in
+`node_modules/basalt-server/src/doctor/FLAGS.md`.
+
+1. **Read the line.** Every doctor run ends with one, say
+   `strict: 0 of 5 on, missing: exactOptionalPropertyTypes, …`. "On" means declared and in effect: a flag your config
+   already meets counts once you declare it.
+2. **One flag a commit**, in the order of `FLAGS.md`: set the option or rule, fix the sites, declare it, `make check`.
+
+   ```json
+   { "basaltServer": { "strict": { "exactOptionalPropertyTypes": true } } }
+   ```
+
+3. **Write an allow for a flag you hold off**: a reason that says what is left and why it waits. Declare the flag in the
+   same edit, or the allow suppresses nothing and is a finding.
+
+   ```json
+   {
+     "basaltServer": {
+       "strict": { "exactOptionalPropertyTypes": true, "effect": true },
+       "doctor": { "allow": { "strict:effect": "124 findings in src/app: the rest of the Effect move" } }
+     }
+   }
+   ```
+
+4. **End at `"strict": true`.** Every flag is on or allowed, the allows stay, and a flag a later major adds is asked
+   for without an edit. The line then reads, say, `strict: 3 of 5 on, missing: effect, no-unsafe-type-assertion, allowed:
+   effect, no-unsafe-type-assertion`. With nothing allowed, the two presets (`FLAGS.md`) may replace the single settings.
+
 ## basalt-server 3.0.0: the telemetry packages are yours to declare
 
 `basalt-server` now depends on `@opentelemetry/api` only. The OpenTelemetry SDK, its exporters and `typebox` are optional

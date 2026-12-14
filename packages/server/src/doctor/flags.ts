@@ -12,13 +12,13 @@ export type Flag = {
 }
 
 export const FLAGS: readonly Flag[] = [
-  { id: 'no-base-to-string', kind: 'oxlint', key: 'typescript/no-base-to-string' },
   { id: 'exactOptionalPropertyTypes', kind: 'tsconfig', key: 'exactOptionalPropertyTypes' },
   {
     id: 'noPropertyAccessFromIndexSignature',
     kind: 'tsconfig',
     key: 'noPropertyAccessFromIndexSignature',
   },
+  { id: 'no-base-to-string', kind: 'oxlint', key: 'typescript/no-base-to-string' },
   { id: 'effect', kind: 'effect', key: 'effect' },
   { id: 'no-unsafe-type-assertion', kind: 'oxlint', key: 'typescript/no-unsafe-type-assertion' },
 ]
