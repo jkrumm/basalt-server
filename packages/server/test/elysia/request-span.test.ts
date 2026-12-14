@@ -390,6 +390,7 @@ test.each([
   ).rejects.toThrow('secret')
   await until(() => servers().length === 1, 'the span')
   expect(servers()[0]?.status).toEqual({ code: SpanStatusCode.ERROR })
+  expect(servers()[0]?.attributes['error.type']).toBe('Error')
   expect(everything(servers()[0]!)).not.toContain('secret')
 })
 
