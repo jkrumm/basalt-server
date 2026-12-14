@@ -1,5 +1,6 @@
 /**
- * Deny by default: every request needs a named token unless its path is listed as public.
+ * Deny by default: every request needs a named token, or the server's own second door (`authenticate`), unless its
+ * path is listed as public.
  *
  * The guard runs in `onRequest`, which Elysia 2 runs for every request before routing, parsing and validation. An
  * unknown path answers 401 and a wrong body is never described to a stranger. It refuses with a `Response`: on
@@ -18,7 +19,14 @@ export type BearerOptions = {
   /** Paths that need no token, each compared whole: `/health` is public, `/health/more` is not. */
   readonly publicPaths: readonly string[]
   /**
-   * Told the name of the caller's token, never the token, as the guard accepts a request: before routing, parsing and
+   * The second door, a cookie session say: the caller's name, or `undefined` to refuse. Asked on a path that is not
+   * public and only when no valid bearer token is presented. It runs before routing, so it reads the request's URL,
+   * method and headers, never the body. Synchronous; a throw is answered as the server's own error. A cookie is sent
+   * by the browser on its own, so the same-origin check is the hook's. `tokens` may be empty when this is set.
+   */
+  readonly authenticate?: (request: Request) => string | undefined
+  /**
+   * Told the caller's name, never the token, as the guard accepts a request: before routing, parsing and
    * validation, so a request refused with 400, 404 or 422 is named too. Not called for a refusal or a public path.
    * Called synchronously and not awaited; a throw is answered as the server's own error.
    */
@@ -36,10 +44,12 @@ export function bearer(options: BearerOptions) {
         return undefined
       }
       const header = request.headers.get('authorization') ?? ''
-      const caller = SCHEME.test(header)
+      const token = SCHEME.test(header)
         ? matchToken(options.tokens, header.replace(SCHEME, ''))
         : undefined
-      if (caller === undefined) {
+      const caller = token ?? options.authenticate?.(request)
+      // Only a name admits: a hook typed loosely may hand back `null`, `false`, `''` or a promise.
+      if (typeof caller !== 'string' || caller === '') {
         return problemResponse(
           {
             status: 401,
@@ -55,7 +65,7 @@ export function bearer(options: BearerOptions) {
       return undefined
     })
     .derive('global', ({ request }) => ({
-      /** the name of the caller's token, never the token; absent on a public path */
+      /** the caller's name (a token's, or `authenticate`'s), never the token; absent on a public path */
       caller: callers.get(request),
     }))
 }
