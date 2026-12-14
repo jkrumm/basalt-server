@@ -83,13 +83,16 @@ export function relayRoutes(sender: OtlpSender | undefined) {
       },
     },
     async ({ params, request, body, status }) => {
+      // `parse` hands the body over as the bytes that came; Elysia types it as unknown.
+      if (!(body instanceof ArrayBuffer))
+        throw new TypeError('the relay body was not read as bytes')
       const contentType = request.headers.get('content-type') ?? ''
       const encoding = contentType.includes('json') ? 'json' : 'protobuf'
       const result: OtlpSendResult = sender
         ? await sender.send({
             signal: params.signal,
             encoding,
-            body: body as ArrayBuffer,
+            body,
             contentEncoding: request.headers.get('content-encoding'),
           })
         : { outcome: 'disabled' }

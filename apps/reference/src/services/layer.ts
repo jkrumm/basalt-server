@@ -68,9 +68,10 @@ export const servicesLayer = (config: ServicesConfig) => {
   const workers = Layer.mergeAll(
     deliveryLayer(config.gateway),
     retentionLayer(config.noteRetentionDays),
-    probeLayer({ url: config.databaseUrl, every: config.probeEvery }).pipe(
-      Layer.provide(readinessOf(config.health ?? { setReason: () => {} })),
-    ),
+    probeLayer({
+      url: config.databaseUrl,
+      ...(config.probeEvery === undefined ? {} : { every: config.probeEvery }),
+    }).pipe(Layer.provide(readinessOf(config.health ?? { setReason: () => {} }))),
   )
   // The last two are built first, so what the workers and the pool log and trace goes out too.
   return workers.pipe(

@@ -6,6 +6,17 @@
 import { readdir, stat } from 'node:fs/promises'
 import { dirname, join, normalize, relative, resolve } from 'node:path'
 
+import {
+  lintConfig,
+  parseJsonc,
+  record,
+  ruleFor,
+  tsconfig,
+  type Lint,
+  type Override,
+} from './config.ts'
+import { FLAGS, type Flag } from './flags.ts'
+
 export type Finding = { file: string; line: number; rule: string; message: string }
 /** An exception of package.json: the whole rule, or with `paths` only the files and directories it names. */
 export type Allowed = { rule: string; reason: string; paths?: string[] }
@@ -13,7 +24,10 @@ export type Report = {
   findings: Finding[]
   allowed: Allowed[]
   scanned: number
+  strict: Strict
 }
+/** The strict flags declared and in effect, those not, and those an allow lowers. */
+export type Strict = { on: number; missing: string[]; allowed: string[] }
 
 /** The directory or the command line cannot be checked: exit 2, not a finding. */
 class Misuse extends Error {
@@ -114,19 +128,6 @@ const LINE_RULES: Array<{
       "an own Postgres cluster: startTestDatabase from 'basalt-server/test' starts one (in a Node process, startTestCluster from 'basalt-server/test/node')",
   },
 ]
-
-const record = (value: unknown): Record<string, unknown> =>
-  typeof value === 'object' && value !== null && !Array.isArray(value)
-    ? Object.fromEntries(Object.entries(value))
-    : {}
-
-function parse(text: string): unknown {
-  try {
-    return JSON.parse(text)
-  } catch {
-    return undefined
-  }
-}
 
 /** `file` is `path` or lies under it, both relative to the checked directory. */
 const covers = (path: string, file: string) => file === path || file.startsWith(`${path}/`)
@@ -267,7 +268,7 @@ async function effectChecks({
   )
   const extended = (suffix: RegExp) =>
     configs.some(({ text }) => {
-      const extendsList = record(parse(text))['extends']
+      const extendsList = record(parseJsonc(text))['extends']
       return (
         Array.isArray(extendsList) &&
         extendsList.some((entry) => typeof entry === 'string' && suffix.test(entry))
@@ -360,6 +361,170 @@ async function effectChecks({
   }
 }
 
+/** What a flag's proof reads: the checked directory, its manifest and the scanned files relative to it. */
+type Proof = {
+  root: string
+  manifest: Record<string, unknown>
+  files: string[]
+  /** the findings so far: a flag that builds on another rule is off while that rule has one */
+  findings: Finding[]
+}
+
+const TEST_FILE = /(?:^|\/)test\/|\.test\.tsx?$/
+const PRESET = /(?:^|\/)basalt-server\/oxlint\.json$/
+const EFFECT_LINT = /(?:^|\/)basalt-server\/oxlint-effect\.json$/
+/** A name per package the core's import ban covers. */
+const BANNED_IN_CORE = ['effect', 'elysia', '@effect/sql-pg', '@elysiajs/cors']
+
+/** The lint configs of the checked directory whose chain reaches `preset`. */
+async function lintConfigs(root: string, name: RegExp, preset: RegExp) {
+  const names = (await readdir(root)).filter((each) => name.test(each))
+  names.sort()
+  const configs = await Promise.all(
+    names.map(async (each) => ({ name: each, lint: await lintConfig(join(root, each)) })),
+  )
+  return configs.filter(({ lint }) => lint.reaches.some((path) => preset.test(path)))
+}
+
+const turnedOff = (config: string, rule: string, override: Override) =>
+  `${config} turns ${rule} off in ${override.files.join(', ')}`
+
+/** Why a compiler option is not in effect, undefined when it is. */
+async function tsconfigWhy({ root }: Proof, key: string): Promise<string | undefined> {
+  const config = await tsconfig(root)
+  if (config === undefined) return 'there is no tsconfig.json at or above the checked directory'
+  const option = config.options.get(key)
+  if (option?.value === true) return undefined
+  return option === undefined
+    ? `${relative(root, config.file)} does not set it`
+    : `${relative(root, option.file)} sets it to ${JSON.stringify(option.value)}`
+}
+
+/** Why a lint rule is not an error in every file but the tests, undefined when it is. */
+async function oxlintWhy({ root, files }: Proof, rule: string): Promise<string | undefined> {
+  const configs = await lintConfigs(root, /^\.oxlintrc[\w.-]*\.json$/, PRESET)
+  if (configs.length === 0) return 'no .oxlintrc*.json extends basalt-server/oxlint.json'
+  for (const { name, lint } of configs) {
+    // A name no override of one file or folder matches: the top-level rule.
+    if (ruleFor({ ...lint, overrides: [] }, rule, '').severity !== 'error') {
+      return `${name} does not set ${rule} to "error"`
+    }
+    for (const file of files.filter((each) => !TEST_FILE.test(each))) {
+      const { severity, override } = ruleFor(lint, rule, file)
+      if (severity === 'off' && override) return turnedOff(name, rule, override)
+    }
+  }
+  return undefined
+}
+
+/** Whether `no-restricted-imports` of this value refuses effect and Elysia. */
+function bansCore(value: unknown): boolean {
+  const options = Array.isArray(value) ? value.slice(1).map(record) : []
+  const regexes = options
+    .flatMap((option) => [option['patterns']].flat().map(record))
+    .flatMap(({ regex }) => (typeof regex === 'string' ? [new RegExp(regex)] : []))
+  return BANNED_IN_CORE.every((name) => regexes.some((regex) => regex.test(name)))
+}
+
+/** The services rules of the preset this package ships: an override for another folder carries them all. */
+async function servicesRules(): Promise<string[]> {
+  const preset = await lintConfig(join(import.meta.dir, '..', '..', 'oxlint-effect.json'))
+  const services = preset.overrides.find(({ files }) =>
+    files.some((glob) => glob.includes('src/services/')),
+  )
+  return Object.keys(services?.rules ?? {})
+}
+
+/**
+ * Why `folder` is not under `check` in any Effect lint config, undefined when one covers it. The two probe names
+ * match an override that names the folder, never one that lists its files.
+ */
+function uncovered(
+  folder: string,
+  files: string[],
+  configs: Array<{ name: string; lint: Lint }>,
+  what: string,
+  check: (lint: Lint, file: string) => { rule: string; override?: Override } | undefined,
+): string | undefined {
+  const probes = [
+    join(folder, 'strict-probe.ts'),
+    join(folder, 'strict-probe', 'strict-probe.ts'),
+    ...files.filter(
+      (file) => covers(folder, file) && /\.tsx?$/.test(file) && !TEST_FILE.test(file),
+    ),
+  ]
+  let why = `no oxlint config extends '${EFFECT_PRESET}'`
+  for (const { name, lint } of configs) {
+    const failed = probes.map((file) => check(lint, file)).find((each) => each !== undefined)
+    if (failed === undefined) return undefined
+    why = failed.override
+      ? turnedOff(name, failed.rule, failed.override)
+      : `${name} does not cover ${folder} with ${what}: name it in an override's files`
+  }
+  return why
+}
+
+/** Why the Effect lint does not prove the whole layout, undefined when it does. */
+async function effectWhy({ root, manifest, files, findings }: Proof): Promise<string | undefined> {
+  const declared = ['dependencies', 'devDependencies', 'peerDependencies'].some(
+    (section) => 'effect' in record(manifest[section]),
+  )
+  if (!declared) return 'package.json does not declare effect'
+  const broken = findings.find(({ rule }) => rule === 'effect-preset' || rule === 'effect-layout')
+  if (broken) return broken.message
+  const configs = await lintConfigs(root, OXLINT_CONFIG, EFFECT_LINT)
+  const layout = record(record(manifest['basaltServer'])['layout'])
+  const rules = await servicesRules()
+  for (const folder of layoutFolders(layout, 'services') ?? []) {
+    const why = uncovered(folder, files, configs, "the preset's services rules", (lint, file) => {
+      for (const rule of rules) {
+        const { severity, override } = ruleFor(lint, rule, file)
+        if (severity !== 'error') return { rule, ...(override ? { override } : {}) }
+      }
+      return undefined
+    })
+    if (why) return why
+  }
+  for (const folder of layoutFolders(layout, 'core') ?? []) {
+    // The default core folder is optional.
+    if (layout['core'] === undefined && !(await isDirectory(join(root, folder)))) continue
+    const why = uncovered(folder, files, configs, 'the import ban', (lint, file) => {
+      const { severity, value } = ruleFor(lint, 'no-restricted-imports', file)
+      return severity === 'error' && bansCore(value) ? undefined : { rule: 'the import ban' }
+    })
+    if (why) return why
+  }
+  return undefined
+}
+
+const WHY: Record<Flag['kind'], (proof: Proof, key: string) => Promise<string | undefined>> = {
+  tsconfig: tsconfigWhy,
+  oxlint: oxlintWhy,
+  effect: effectWhy,
+}
+
+/** The flags `basaltServer.strict` declares; a value or a key it cannot mean is refused. */
+function declaredFlags(
+  manifest: Record<string, unknown>,
+  refuse: (key: string, message: string) => void,
+): readonly Flag[] {
+  const strict = record(manifest['basaltServer'])['strict']
+  if (strict === undefined) return []
+  if (strict === true) return FLAGS
+  if (typeof strict !== 'object' || strict === null || Array.isArray(strict)) {
+    refuse('strict', 'basaltServer.strict is true or an object of flag ids, each true')
+    return []
+  }
+  const ids = FLAGS.map((flag) => flag.id)
+  return Object.entries(strict).flatMap(([id, value]) => {
+    const flag = FLAGS.find((each) => each.id === id)
+    if (flag === undefined) refuse(id, `"${id}" is no flag: ${ids.join(', ')}`)
+    else if (value !== true) refuse(id, `"${id}" is true or left out`)
+    else return [flag]
+    return []
+  })
+}
+
 /** The entry file `basaltServer.entry` of package.json names, else the default. */
 function declaredEntry(manifest: Record<string, unknown>): string {
   const entry = record(manifest['basaltServer'])['entry']
@@ -374,7 +539,7 @@ async function diagnose(dir: string, entry?: string): Promise<Report> {
   const manifestPath = join(root, 'package.json')
   if (!(await Bun.file(manifestPath).exists())) throw new Misuse(`no package.json in ${root}`)
   const text = await Bun.file(manifestPath).text()
-  const manifest = record(parse(text))
+  const manifest = record(parseJsonc(text))
   const declared = (section: string) => record(manifest[section])
   if (
     !('basalt-server' in declared('dependencies')) &&
@@ -465,7 +630,37 @@ async function diagnose(dir: string, entry?: string): Promise<Report> {
     add(entryFile, 1, 'bootstrap-lifecycle', missing || "no use of 'basalt-server/lifecycle'")
   }
 
+  const declaredStrict = declaredFlags(manifest, (key, message) =>
+    add('package.json', manifestLine('basaltServer', key), 'strict', message),
+  )
+  const proof: Proof = {
+    root,
+    manifest,
+    files: [...files.keys()].map((path) => relative(root, path)),
+    findings,
+  }
+  const whys = await Promise.all(
+    declaredStrict.map(async (flag) => ({
+      id: flag.id,
+      why: await WHY[flag.kind](proof, flag.key),
+    })),
+  )
+  /** The declared flags not in effect, each with its finding: only an allow of that flag hides it. */
+  const lacking = new Map<string, Finding>()
+  // Under `true` the flag ids are written nowhere, and `"effect"` further down is the dependency.
+  const everyFlag = record(manifest['basaltServer'])['strict'] === true
+  for (const { id, why } of whys) {
+    if (why === undefined) continue
+    lacking.set(id, {
+      file: 'package.json',
+      line: everyFlag ? manifestLine('basaltServer', 'strict') : manifestLine('strict', id),
+      rule: 'strict',
+      message: `${id} is declared, but ${why}`,
+    })
+  }
+
   const allowed: Report['allowed'] = []
+  const lowered = new Set<string>()
   const rules = new Set(
     LINE_RULES.map((rule) => rule.rule).concat(
       'local-plugin',
@@ -477,7 +672,7 @@ async function diagnose(dir: string, entry?: string): Promise<Report> {
       'bootstrap-lifecycle',
     ),
   )
-  const named = ['package.json', ...[...files.keys()].map((path) => relative(root, path))]
+  const named = ['package.json', ...proof.files]
   /** Whether a finding of `rule` lies in `path` (any file when none is given): an allow that suppresses nothing is a finding. */
   const suppressed = (rule: string, path?: string) =>
     findings.some(
@@ -491,7 +686,21 @@ async function diagnose(dir: string, entry?: string): Promise<Report> {
     const scoped = typeof value === 'object' && value !== null
     const reason = scoped ? record(value)['reason'] : value
     const paths = scoped ? allowPaths(record(value)['paths']) : undefined
-    if (!rules.has(rule)) refuse(`"${rule}" is no rule id: ${[...rules].join(', ')}`)
+    if (rule.startsWith('strict:')) {
+      const id = rule.slice('strict:'.length)
+      if (!FLAGS.some((flag) => flag.id === id))
+        refuse(`"${rule}" names no flag: ${FLAGS.map((flag) => flag.id).join(', ')}`)
+      else if (typeof value !== 'string' || value.trim() === '')
+        refuse(
+          `"${rule}" needs a reason as a string: a flag is a configuration, so it takes no paths`,
+        )
+      else if (!lacking.has(id)) refuse(`"${rule}" suppressed no finding: delete the allow`)
+      else {
+        lowered.add(id)
+        allowed.push({ rule, reason: value })
+      }
+    } else if (!rules.has(rule))
+      refuse(`"${rule}" is no rule id: ${[...rules].join(', ')}, strict:<flag>`)
     else if (typeof reason !== 'string' || reason.trim() === '')
       refuse(`"${rule}" needs a reason: say why the server keeps it`)
     else if (scoped && paths === undefined)
@@ -520,14 +729,28 @@ async function diagnose(dir: string, entry?: string): Promise<Report> {
           rule === finding.rule && (paths?.some((path) => covers(path, finding.file)) ?? true),
       ),
   )
+  kept.push(...[...lacking].flatMap(([id, finding]) => (lowered.has(id) ? [] : [finding])))
   kept.sort(
     (a, b) => a.file.localeCompare(b.file) || a.line - b.line || a.rule.localeCompare(b.rule),
   )
-  return { findings: kept, allowed, scanned: files.size }
+  const on = declaredStrict.filter((flag) => !lacking.has(flag.id)).map((flag) => flag.id)
+  const strict = {
+    on: on.length,
+    missing: FLAGS.map((flag) => flag.id).filter((id) => !on.includes(id)),
+    allowed: FLAGS.map((flag) => flag.id).filter((id) => lowered.has(id)),
+  }
+  return { findings: kept, allowed, scanned: files.size, strict }
 }
 
-/** The lines doctor prints: a finding each as `file:line: rule-id: message`, the summary, then each allowed exception. */
-function render({ findings, allowed, scanned }: Report): string[] {
+/** `strict: 3 of 5 on, missing: …, allowed: …`, printed on every run. */
+function strictLine({ on, missing, allowed }: Strict): string {
+  const list = (label: string, ids: string[]) =>
+    ids.length > 0 ? `, ${label}: ${ids.join(', ')}` : ''
+  return `strict: ${on} of ${FLAGS.length} on${list('missing', missing)}${list('allowed', allowed)}`
+}
+
+/** The lines doctor prints: a finding each as `file:line: rule-id: message`, the summary, each allowed exception, the strict line. */
+function render({ findings, allowed, scanned, strict }: Report): string[] {
   const count =
     findings.length === 0
       ? 'clean'
@@ -542,6 +765,7 @@ function render({ findings, allowed, scanned }: Report): string[] {
       ({ rule, reason, paths }) =>
         `  allowed ${rule}${paths ? ` in ${paths.join(', ')}` : ''}: ${reason}`,
     ),
+    strictLine(strict),
   ]
 }
 

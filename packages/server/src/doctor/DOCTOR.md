@@ -6,6 +6,20 @@ The entry file is `src/index.ts`. A server with another names it in its `package
 
 Rule ids: `src/doctor/RULES.md`, read when doctor reports one.
 
+## Strict
+
+`basaltServer.strict` says how strict the server is, by flag (`FLAGS.md`):
+
+```json
+{ "basaltServer": { "strict": { "no-base-to-string": true, "exactOptionalPropertyTypes": true } } }
+```
+
+Absent asks for nothing. An object names the flags the server has on, each `true`. `true` is every flag of the installed major; a flag added in a minor release joins it at the next major. Every run prints one line after the summary: `strict: 3 of 5 on, missing: effect, no-unsafe-type-assertion`, where "on" is declared and in effect. A declared flag not in effect is a `strict` finding; a flag an object leaves out is not.
+
+The one way down is an allow of the flag, a reason and no `paths`: `"allow": { "strict:no-unsafe-type-assertion": "370 casts, replaced by Schema decodes in the Effect move" }`. The line then ends in `, allowed: no-unsafe-type-assertion`.
+
+## Allow
+
 A deliberate exception goes into `package.json` with its reason, which doctor prints beside the summary; an empty reason or an unknown id is a finding:
 
 ```json

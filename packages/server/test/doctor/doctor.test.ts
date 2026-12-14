@@ -3,6 +3,7 @@ import { chmod, mkdtemp, readdir, rm, stat } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 
+import { FLAGS } from '../../src/doctor/flags.ts'
 import { run } from '../../src/doctor/index.ts'
 
 let root: string
@@ -36,9 +37,14 @@ async function server({ manifest = {}, files = {} }: Fixture = {}): Promise<stri
 async function findings(dir: string, ...options: string[]): Promise<string[]> {
   const { stdout } = await run(['doctor', dir, ...options])
   return stdout.filter(
-    (line) => !line.startsWith('basalt-server doctor:') && !line.startsWith('  allowed'),
+    (line) =>
+      !line.startsWith('basalt-server doctor:') &&
+      !line.startsWith('  allowed') &&
+      !line.startsWith('strict: '),
   )
 }
+
+const NOT_STRICT = `strict: 0 of 5 on, missing: ${FLAGS.map((flag) => flag.id).join(', ')}`
 
 const rule = (name: string) => (line: string) => line.includes(`: ${name}: `)
 
@@ -46,7 +52,7 @@ test('a server that uses what the package ships is clean, exit 0', async () => {
   const dir = await server()
   expect(await run(['doctor', dir])).toEqual({
     code: 0,
-    stdout: ['basalt-server doctor: clean, 1 files scanned'],
+    stdout: ['basalt-server doctor: clean, 1 files scanned', NOT_STRICT],
     stderr: [],
   })
 })
@@ -418,6 +424,7 @@ describe('allow', () => {
       stdout: [
         'basalt-server doctor: clean, 2 files scanned, 1 allowed',
         '  allowed local-signals: replays stored rows',
+        NOT_STRICT,
       ],
       stderr: [],
     })
@@ -445,6 +452,348 @@ describe('allow', () => {
   })
 })
 
+const PACKAGE = resolve(import.meta.dir, '../..')
+const installed = async (path: string) => Bun.file(resolve(PACKAGE, path)).text()
+/** The presets as a server has them under node_modules. */
+const PRESETS = {
+  'node_modules/basalt-server/oxlint.json': await installed('oxlint.json'),
+  'node_modules/basalt-server/oxlint-effect.json': await installed('oxlint-effect.json'),
+  'node_modules/basalt-config/oxlint.json': await installed('../basalt-config/oxlint.json'),
+}
+const config = (value: unknown) => JSON.stringify(value, null, 2)
+const LINT_RULES = {
+  'typescript/no-base-to-string': 'error',
+  'typescript/no-unsafe-type-assertion': 'error',
+}
+const lintConfig = (extra: Record<string, unknown> = {}) =>
+  config({
+    extends: ['./node_modules/basalt-server/oxlint.json'],
+    rules: LINT_RULES,
+    ...extra,
+  })
+const TSCONFIG = config({
+  compilerOptions: {
+    exactOptionalPropertyTypes: true,
+    noPropertyAccessFromIndexSignature: true,
+  },
+})
+const EFFECT_LINT = {
+  extends: [
+    './node_modules/@effect/tsgo/oxlint-presets/recommended.json',
+    './node_modules/basalt-server/oxlint-effect.json',
+  ],
+}
+
+/** A server on which every flag is in effect, declaring `strict`, until the case changes it. */
+const strictServer = ({
+  strict = true,
+  files = {},
+  allowed,
+  layout,
+}: {
+  strict?: unknown
+  files?: Record<string, string>
+  allowed?: Record<string, unknown>
+  layout?: Record<string, unknown>
+} = {}) =>
+  server({
+    manifest: {
+      dependencies: { 'basalt-server': '1.0.0', effect: '4.2.0' },
+      devDependencies: {
+        '@effect/tsgo': '0.74.4',
+        oxlint: '1.96.0',
+        'oxlint-tsgolint': '7.0.2009',
+      },
+      basaltServer: {
+        strict,
+        ...(layout ? { layout } : {}),
+        ...(allowed ? { doctor: { allow: allowed } } : {}),
+      },
+    },
+    files: {
+      ...PRESETS,
+      'tsconfig.json': TSCONFIG,
+      '.oxlintrc.json': lintConfig(),
+      'oxlint.effect.json': config(EFFECT_LINT),
+      'src/http/app.ts': 'export {}\n',
+      'src/services/layer.ts': 'export {}\n',
+      'src/core/notes.ts': 'export {}\n',
+      ...files,
+    },
+  })
+
+const output = async (dir: string) => (await run(['doctor', dir])).stdout
+const strictLineOf = async (dir: string) => (await output(dir)).at(-1)
+
+/** A server that declares `id` alone, once with it in effect and once with `broken` files. */
+function flagCase(id: string, broken: Record<string, string>, why: string) {
+  describe(`strict ${id}`, () => {
+    const strict = { [id]: true }
+
+    test('declared and in effect is clean and counted', async () => {
+      const dir = await strictServer({ strict })
+      expect(await run(['doctor', dir])).toMatchObject({ code: 0 })
+      expect(await findings(dir)).toEqual([])
+      expect(await strictLineOf(dir)).toStartWith('strict: 1 of 5 on, missing: ')
+      expect(await strictLineOf(dir)).not.toContain(` ${id},`)
+    })
+
+    test('declared and not in effect is a finding that names the flag and why', async () => {
+      const dir = await strictServer({ strict, files: broken })
+      expect(await run(['doctor', dir])).toMatchObject({ code: 1 })
+      expect(await findings(dir)).toContainEqual(
+        expect.stringMatching(new RegExp(`^package\\.json:\\d+: strict: ${id} is declared, but `)),
+      )
+      expect((await findings(dir)).join('\n')).toContain(why)
+      expect(await strictLineOf(dir)).toStartWith('strict: 0 of 5 on, missing: ')
+    })
+  })
+}
+
+const offIn = (rule: string, files: string[]) =>
+  lintConfig({ overrides: [{ files, rules: { [rule]: 'off' } }] })
+
+flagCase(
+  'no-base-to-string',
+  { '.oxlintrc.json': offIn('typescript/no-base-to-string', ['src/**']) },
+  '.oxlintrc.json turns typescript/no-base-to-string off in src/**',
+)
+flagCase(
+  'exactOptionalPropertyTypes',
+  { 'tsconfig.json': config({ compilerOptions: {} }) },
+  'tsconfig.json does not set it',
+)
+flagCase(
+  'noPropertyAccessFromIndexSignature',
+  {
+    'tsconfig.json': config({
+      extends: './tsconfig.base.json',
+      compilerOptions: { noPropertyAccessFromIndexSignature: false },
+    }),
+    'tsconfig.base.json': TSCONFIG,
+  },
+  'tsconfig.json sets it to false',
+)
+flagCase(
+  'effect',
+  {
+    'oxlint.effect.json': config({
+      ...EFFECT_LINT,
+      overrides: [{ files: ['src/services/**'], rules: { 'effecttsgo/global-fetch': 'off' } }],
+    }),
+  },
+  'oxlint.effect.json turns effecttsgo/global-fetch off in src/services/**',
+)
+flagCase(
+  'no-unsafe-type-assertion',
+  { '.oxlintrc.json': lintConfig({ rules: {} }) },
+  '.oxlintrc.json does not set typescript/no-unsafe-type-assertion to "error"',
+)
+
+describe('strict', () => {
+  test('true with every flag in effect is clean and says so', async () => {
+    const dir = await strictServer()
+    expect(await output(dir)).toEqual([
+      'basalt-server doctor: clean, 4 files scanned',
+      'strict: 5 of 5 on',
+    ])
+  })
+
+  test('true with one flag lacking exits 1 on the strict line of package.json', async () => {
+    const dir = await strictServer({
+      files: { 'tsconfig.json': config({ compilerOptions: { exactOptionalPropertyTypes: true } }) },
+    })
+    const { code, stdout } = await run(['doctor', dir])
+    expect(code).toBe(1)
+    const manifest = await Bun.file(join(dir, 'package.json')).text()
+    const line = manifest.split('\n').findIndex((each) => each.includes('"strict"')) + 1
+    expect(stdout[0]).toBe(
+      `package.json:${line}: strict: noPropertyAccessFromIndexSignature is declared, but tsconfig.json does not set it`,
+    )
+    expect(stdout.at(-1)).toBe('strict: 4 of 5 on, missing: noPropertyAccessFromIndexSignature')
+  })
+
+  test('an absent block changes nothing but the line, whatever the configs lack', async () => {
+    const dir = await server({ files: { 'tsconfig.json': '{}' } })
+    expect(await output(dir)).toEqual(['basalt-server doctor: clean, 1 files scanned', NOT_STRICT])
+  })
+
+  test('a flag an object leaves out is missing, not a finding', async () => {
+    const dir = await strictServer({
+      strict: { 'no-base-to-string': true },
+      files: { 'tsconfig.json': '{}' },
+    })
+    expect(await findings(dir)).toEqual([])
+  })
+
+  test('an unknown id, a value that is not true and another shape are findings', async () => {
+    const dir = await strictServer({ strict: { 'no-shadow': true, effect: false } })
+    expect((await findings(dir)).map((line) => line.split(': ').slice(1, 3).join(': '))).toEqual([
+      'strict: "no-shadow" is no flag',
+      'strict: "effect" is true or left out',
+    ])
+    for (const strict of [false, 'all', ['effect']]) {
+      expect(await findings(await strictServer({ strict }))).toEqual([
+        expect.stringContaining('strict: basaltServer.strict is true or an object of flag ids'),
+      ])
+    }
+  })
+
+  test('an allow lowers a flag under true, with its reason and on the line', async () => {
+    const dir = await strictServer({
+      files: {
+        '.oxlintrc.json': lintConfig({ rules: { 'typescript/no-base-to-string': 'error' } }),
+      },
+      allowed: { 'strict:no-unsafe-type-assertion': '370 casts in src' },
+    })
+    expect(await output(dir)).toEqual([
+      'basalt-server doctor: clean, 4 files scanned, 1 allowed',
+      '  allowed strict:no-unsafe-type-assertion: 370 casts in src',
+      'strict: 4 of 5 on, missing: no-unsafe-type-assertion, allowed: no-unsafe-type-assertion',
+    ])
+  })
+
+  test('an allow of a flag in effect, of no flag, with paths or without a reason is a finding', async () => {
+    const dir = await strictServer({
+      files: { '.oxlintrc.json': lintConfig({ rules: {} }) },
+      allowed: {
+        'strict:effect': 'not needed',
+        'strict:no-shadow': 'style',
+        'strict:no-base-to-string': { reason: 'some files', paths: ['src'] },
+        'strict:no-unsafe-type-assertion': ' ',
+      },
+    })
+    const found = await findings(dir)
+    expect(found.filter(rule('allow')).map((line) => line.split(': allow: ')[1])).toEqual([
+      expect.stringContaining('"strict:effect" suppressed no finding'),
+      expect.stringContaining('"strict:no-shadow" names no flag'),
+      expect.stringContaining('"strict:no-base-to-string" needs a reason as a string'),
+      expect.stringContaining('"strict:no-unsafe-type-assertion" needs a reason as a string'),
+    ])
+    expect(found.filter(rule('strict'))).toHaveLength(2)
+  })
+
+  test('a tsconfig chain resolves a package, an array and comments', async () => {
+    const dir = await strictServer({
+      files: {
+        'tsconfig.json': `// the server's own
+{
+  "extends": ["some-config/base.json", "./strict"],
+  "include": ["src/**/*"], /* a glob is no comment */
+}`,
+        'strict.json': config({ compilerOptions: { exactOptionalPropertyTypes: true } }),
+        'node_modules/some-config/base.json': config({
+          compilerOptions: { noPropertyAccessFromIndexSignature: true },
+        }),
+      },
+    })
+    expect(await strictLineOf(dir)).toBe('strict: 5 of 5 on')
+  })
+
+  test('a lint rule off in tests only stays on; with no preset the lint flags are off', async () => {
+    const tests = await strictServer({
+      files: {
+        '.oxlintrc.json': offIn('typescript/no-unsafe-type-assertion', [
+          '**/test/**',
+          '**/*.test.ts',
+        ]),
+        'test/a.ts': 'export {}\n',
+        'src/services/a.test.ts': 'export {}\n',
+      },
+    })
+    expect(await strictLineOf(tests)).toBe('strict: 5 of 5 on')
+    const bare = await strictServer({
+      files: { '.oxlintrc.json': config({ rules: LINT_RULES }) },
+    })
+    expect((await findings(bare)).join('\n')).toContain(
+      'no .oxlintrc*.json extends basalt-server/oxlint.json',
+    )
+  })
+
+  test('effect asks every layout folder to be covered by a folder, not a list of files', async () => {
+    const layout = { services: ['src/services', 'src/db'], core: 'src/domain' }
+    const rules = JSON.parse(PRESETS['node_modules/basalt-server/oxlint-effect.json']).overrides
+    const [core, services] = rules
+    const covered = (files: string[]) =>
+      config({
+        ...EFFECT_LINT,
+        overrides: [
+          { ...services, files },
+          { ...core, files: ['src/domain/**'] },
+        ],
+      })
+    const folders = {
+      'src/db/client.ts': 'export {}\n',
+      'src/domain/note.ts': 'export {}\n',
+    }
+    const named = await strictServer({
+      layout,
+      files: { ...folders, 'oxlint.effect.json': covered(['src/db/**/*.ts']) },
+    })
+    expect(await findings(named)).toEqual([])
+    const listed = await strictServer({
+      layout,
+      files: { ...folders, 'oxlint.effect.json': covered(['src/db/client.ts']) },
+    })
+    expect((await findings(listed)).join('\n')).toContain(
+      "oxlint.effect.json does not cover src/db with the preset's services rules",
+    )
+    const bare = await strictServer({
+      layout,
+      files: {
+        ...folders,
+        'oxlint.effect.json': config({
+          ...EFFECT_LINT,
+          overrides: [{ ...services, files: ['src/db/**'] }, { files: ['src/domain/**'] }],
+        }),
+      },
+    })
+    expect((await findings(bare)).join('\n')).toContain(
+      'does not cover src/domain with the import ban',
+    )
+  })
+
+  test('effect is off while the preset is not extended', async () => {
+    const dir = await strictServer({
+      strict: { effect: true },
+      files: { 'oxlint.effect.json': '{}' },
+    })
+    expect((await findings(dir)).filter(rule('strict'))).toEqual([
+      expect.stringContaining(
+        "effect is declared, but no oxlint config extends 'basalt-server/oxlint-effect.json'",
+      ),
+    ])
+  })
+
+  test('a tsconfig package is found through its exports; a config that cannot be read sets nothing', async () => {
+    const dir = await strictServer({
+      files: {
+        'tsconfig.json': config({ extends: ['gone/base.json', 'broken.json', '@acme/config'] }),
+        'node_modules/broken.json': '{ not json',
+        'node_modules/@acme/config/package.json': config({ exports: { '.': './base.json' } }),
+        'node_modules/@acme/config/base.json': TSCONFIG,
+      },
+    })
+    expect(await strictLineOf(dir)).toBe('strict: 5 of 5 on')
+  })
+
+  test('effect is off without the dependency', async () => {
+    const dir = await server({
+      manifest: { basaltServer: { strict: { effect: true } } },
+      files: PRESETS,
+    })
+    expect(await findings(dir)).toEqual([
+      expect.stringContaining('effect is declared, but package.json does not declare effect'),
+    ])
+  })
+
+  test('FLAGS.md lists the flags of the table, no more and no fewer', async () => {
+    const page = await installed('src/doctor/FLAGS.md')
+    const listed = [...page.matchAll(/^## `([^`]+)`/gm)].map((match) => match[1])
+    expect(listed).toEqual(FLAGS.map((flag) => flag.id))
+  })
+})
+
 describe('allow with paths', () => {
   const scripts = {
     'src/migrate.ts': 'process.exit(1)\n',
@@ -466,6 +815,7 @@ describe('allow with paths', () => {
       'src/index.ts:4: local-signals',
       'basalt-server doctor: 2 findings, 4 files scanned, 1 allowed',
       '  allowed local-signals in src/migrate.ts, tools: one-shot commands',
+      NOT_STRICT.split(': ').slice(0, 2).join(': '),
     ])
   })
 
@@ -513,7 +863,7 @@ describe('allow that suppresses nothing', () => {
     })
     const { code, stdout } = await run(['doctor', dir])
     expect(code).toBe(1)
-    expect(stdout.at(-1)).toBe('basalt-server doctor: 1 finding, 2 files scanned')
+    expect(stdout.at(-2)).toBe('basalt-server doctor: 1 finding, 2 files scanned')
     expect(await findings(dir)).toEqual([
       expect.stringMatching(
         /^package\.json:\d+: allow: "local-signals" suppressed no finding: delete the allow$/,
@@ -543,6 +893,7 @@ describe('allow that suppresses nothing', () => {
       ),
       'basalt-server doctor: 1 finding, 3 files scanned, 1 allowed',
       '  allowed local-signals in src/migrate.ts: one-shot commands',
+      NOT_STRICT,
     ])
   })
 })
@@ -591,7 +942,7 @@ describe('exit codes', () => {
     const dir = await server({ files: { 'src/stop.ts': "process.on('SIGINT', stop)\n" } })
     const { code, stdout } = await run(['doctor', dir])
     expect(code).toBe(1)
-    expect(stdout.at(-1)).toBe('basalt-server doctor: 1 finding, 2 files scanned')
+    expect(stdout.at(-2)).toBe('basalt-server doctor: 1 finding, 2 files scanned')
   })
 
   test('2 when basalt-server is not a dependency', async () => {

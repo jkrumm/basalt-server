@@ -50,6 +50,7 @@ check: ## The whole gate; CI runs it, then `make image`
 	@$(call step,types (tsc),bunx --no-install tsc -p tsconfig.json --checkers 2)
 	@$(call step,types of the shipped source under ES2022,bunx --no-install tsc -p tsconfig.es2022.json)
 	@$(call step,types of the shipped source under the strict flags,bunx --no-install tsc -p tsconfig.strict.json)
+	@$(call step,types of the reference app under its strict flags,bunx --no-install tsc -p apps/reference/tsconfig.json --checkers 2)
 	@$(call step,doctor (basalt-server on apps/reference),bun packages/server/src/cli.ts doctor apps/reference)
 	@$(call step,example parts (every export of basalt-server is used and documented),bun scripts/example-parts.ts)
 	@$(call step,pin compare,bun packages/basalt-config/src/pins.ts package.json)

@@ -16,7 +16,7 @@ const ID = '00000000-0000-4000-8000-000000000002'
 const down: Delivery = { ok: false, reason: 'status 503' }
 
 async function setup(answer?: (attempt: number) => Delivery) {
-  const services = await fakeServices({ gateway: answer })
+  const services = await fakeServices(answer ? { gateway: answer } : {})
   await services.run(Jobs.use((jobs) => jobs.work(DELIVERY_QUEUE, deliver)))
   await services.run(createNote({ body: 'hello' }))
   const row = () => services.outbox.rows()[0]
