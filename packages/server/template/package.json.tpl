@@ -38,5 +38,8 @@
     "oxlint-tsgolint": "{{pin:oxlint-tsgolint}}",
     "typescript": "{{pin:typescript}}"
   },
-  "packageManager": "bun@{{pin:bun}}"
+  "packageManager": "bun@{{pin:bun}}",
+  "basaltServer": {
+    "strict": true
+  }
 }

@@ -15,9 +15,9 @@ check-fast: ## Static checks: format, lint, Effect lint, types, doctor
 	@$(call step,types (tsc),bunx --no-install tsc -p tsconfig.json)
 	@$(call step,doctor (basalt-server),bunx --no-install basalt-server doctor . --entry src/main.ts)
 
-check: ## The whole gate: the static checks, then the tests with coverage
+check: ## The whole gate: the static checks, then the tests
 	@$(MAKE) --no-print-directory check-fast
-	@$(call step,tests (bun test with coverage),bun test)
+	@$(call step,tests (bun test),bun test)
 	@echo "==> check passed"
 
 # A stub: the host this server runs on decides how. It must release origin/master (never the working tree), return

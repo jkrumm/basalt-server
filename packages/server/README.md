@@ -32,9 +32,11 @@ the OpenTelemetry SDK and exporters, `typebox`): a project installs what the ent
 | `basalt-server/test/effect` | the fake transactions and a `TestClock` runtime for tests of Effect services |
 | `basalt-server/oxlint.json` | the backend lint preset, on top of the `basalt-config` base |
 | `basalt-server/oxlint-effect.json` | the Effect lint preset: the layout bans, no `try`, the global I/O bans in `src/services` |
+| `basalt-server/oxlint-strict.json` | `oxlint.json` with the two strict lint rules at `error`, off in test files |
+| `basalt-server/tsconfig-strict.json` | the two strict compiler options, listed after `basalt-config`'s base in `extends` |
 | `basalt-server/versions.json` | the exact version of each optional peer the package was tested with |
 
-A new server starts from `bunx basalt-server init <dir> --name <name>`, which copies the smallest full server on the standard into an empty directory: then `bun install` and `make check`.
+A new server starts from `bunx basalt-server init <dir> --name <name>`, which copies the smallest full server on the standard into an empty directory, strict (`basaltServer.strict: true`): then `bun install` and `make check`.
 
 The bin `basalt-server doctor [dir]` is the read-only check a server runs in its own `make check`: it names a local copy of
 what the package ships, a pin that differs from `versions.json` and a missing telemetry or lifecycle bootstrap, as

@@ -6,7 +6,7 @@ is not imported by `src/` or `test/`, or is missing from the tables below, or na
 
 Not shown, on purpose: `.` (a placeholder with no export), `process` (this app runs no child process; the package test runs the
 real runner), `test/node` (the test kit of a server on Node; this app runs on Bun), `sqlite` and `test/sqlite` (this app is
-Postgres; the package tests run both on `bun:sqlite`). The config files (`oxlint.json`, `oxlint-effect.json`, `versions.json`) are read by `.oxlintrc.json`, `oxlint.effect.json` and `test/versions` of the package.
+Postgres; the package tests run both on `bun:sqlite`). The config files (`oxlint-strict.json` with the `oxlint.json` it extends, `tsconfig-strict.json`, `oxlint-effect.json`, `versions.json`) are read by `.oxlintrc.json`, `tsconfig.json`, `oxlint.effect.json` and `test/versions` of the package.
 
 Paths are from `apps/reference`. A `*.server.test.ts` needs the PostgreSQL 16+ binaries on the host (`basalt-server/test` starts its own cluster).
 

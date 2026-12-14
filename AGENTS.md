@@ -48,7 +48,7 @@ result is a finding about the packages or the server. It is no part of `make che
 
 - `packages/basalt-config` is named like its package: `basalt-server`'s presets extend `../basalt-config/oxlint.json`, which
   has to resolve beside the package both here and under a consumer's `node_modules`.
-- Only `apps/reference` extends `basalt-server/oxlint.json` and `oxlint-effect.json`: the packages themselves import `@opentelemetry/*`.
+- Only `apps/reference` extends the package's lint presets (`basalt-server/oxlint-strict.json` over `oxlint.json`, and `oxlint-effect.json`) here: the packages themselves import `@opentelemetry/*`.
   Its fixtures in `packages/server/test/oxlint/` also run in the pack test.
 - A package ships TypeScript source from `src`; its tests sit in `test/`, outside `files`. The config files of
   `basalt-config` sit at its package root, because oxlint reads paths and ignores `exports` (`docs/spikes/s3.md`).

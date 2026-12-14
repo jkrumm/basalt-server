@@ -1,5 +1,7 @@
 # Coverage gate
 
+A floor is a server's own choice: `basalt-server init` sets none, and no doctor flag asks for one.
+
 In the server's `bunfig.toml`, under `[test]`: `coverage = true`, `coverageReporter = ["text", "lcov"]`, `coverageSkipTestFiles = true`, `coverageThreshold = { lines = <floor>, functions = <floor> }`.
 
 - Keep `text` (`lcov` alone skips the threshold on Bun 1.3.0) and write both keys: an omitted one is 0.9.
