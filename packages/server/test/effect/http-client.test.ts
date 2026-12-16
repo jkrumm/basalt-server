@@ -156,6 +156,112 @@ test('a sanitizer that throws records a fixed line, never the error', async () =
   expect(span?.status.message).toBe('request failed')
 })
 
+/** How many requests reach a server that answers 503 when one `method` request is sent. */
+async function sentCount(input: {
+  method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE'
+  options?: Partial<HttpClientOptions>
+  headers?: Record<string, string>
+}) {
+  let sent = 0
+  const server = Bun.serve({
+    port: 0,
+    hostname: '127.0.0.1',
+    fetch: () => {
+      sent++
+      return new Response(null, { status: 503 })
+    },
+  })
+  try {
+    const origin = server.url.origin
+    const { exit } = await call(
+      { key: 'test', retries: 2, breaker: { failures: 100, open: '1 minute' }, ...input.options },
+      (client) =>
+        client.execute(
+          HttpClientRequest.make(input.method)(origin).pipe(
+            HttpClientRequest.setHeaders(input.headers ?? {}),
+          ),
+        ),
+      0,
+    )
+    return { sent, exit }
+  } finally {
+    await server.stop(true)
+  }
+}
+
+test('a POST or PATCH answered 503 is sent once, a PUT, DELETE and GET three times', async () => {
+  expect((await sentCount({ method: 'POST' })).sent).toBe(1)
+  expect((await sentCount({ method: 'PATCH' })).sent).toBe(1)
+  expect((await sentCount({ method: 'PUT' })).sent).toBe(3)
+  expect((await sentCount({ method: 'DELETE' })).sent).toBe(3)
+  expect((await sentCount({ method: 'GET' })).sent).toBe(3)
+})
+
+test('a POST or PATCH with an idempotency-key is sent three times', async () => {
+  const headers = { 'Idempotency-Key': 'message-1' }
+  expect((await sentCount({ method: 'POST', headers })).sent).toBe(3)
+  expect((await sentCount({ method: 'PATCH', headers })).sent).toBe(3)
+})
+
+test('a POST answered 429 is tried again by the rate limiter, whatever the method', async () => {
+  let sent = 0
+  const server = Bun.serve({
+    port: 0,
+    hostname: '127.0.0.1',
+    fetch: () =>
+      ++sent === 1
+        ? new Response(null, { status: 429, headers: { 'retry-after': '0' } })
+        : new Response(null, { status: 200 }),
+  })
+  try {
+    const { exit } = await call(
+      { key: 'test', retries: 2, breaker: { failures: 100, open: '1 minute' } },
+      (client) => client.execute(HttpClientRequest.post(server.url.origin)),
+      0,
+    )
+    expect(Exit.isSuccess(exit)).toBe(true)
+    expect(sent).toBe(2)
+  } finally {
+    await server.stop(true)
+  }
+})
+
+test('retryNonIdempotent sends a POST three times, as before', async () => {
+  const { sent } = await sentCount({ method: 'POST', options: { retryNonIdempotent: true } })
+  expect(sent).toBe(3)
+})
+
+test('a POST that meets a transport error is sent once, a GET is tried three times', async () => {
+  const failed = async (method: 'POST' | 'GET') => {
+    let count = 0
+    const listener = Bun.listen({
+      hostname: '127.0.0.1',
+      port: 0,
+      socket: {
+        open(socket) {
+          count++
+          socket.terminate()
+        },
+        data() {},
+      },
+    })
+    try {
+      const { exit } = await call(
+        { key: 'test', retries: 2, breaker: { failures: 100, open: '1 minute' } },
+        (client) =>
+          client.execute(HttpClientRequest.make(method)(`http://127.0.0.1:${listener.port}`)),
+        0,
+      )
+      expect(Exit.isFailure(exit)).toBe(true)
+      return count
+    } finally {
+      listener.stop(true)
+    }
+  }
+  expect(await failed('POST')).toBe(1)
+  expect(await failed('GET')).toBe(3)
+})
+
 /** A server whose body sends `chunks` pieces, `gap` ms apart, then stays silent when `hang` is set. */
 function streaming(input: { chunks: number; gap: number; hang: boolean }) {
   return Bun.serve({
