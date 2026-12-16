@@ -23,6 +23,7 @@ the OpenTelemetry SDK and exporters, `typebox`): a project installs what the ent
 | `basalt-server/sqlite` | `openSqlite`: a `bun:sqlite` database with WAL, a busy timeout and foreign keys; `{ readonly: true }` opens an existing file read-only (Bun only) |
 | `basalt-server/env` | `parseEnv`: the environment through any Standard Schema, one line that names every wrong variable |
 | `basalt-server/telemetry` | `startTelemetry`: traces, metrics and logs over OTLP, `parseOtlpHeaders` for `OTEL_EXPORTER_OTLP_HEADERS`, `createOtlpSender` for a body already encoded (a browser's, a replay), and the OpenTelemetry API a server records its own signals with |
+| `basalt-server/job` | `startJob`: a named job without Effect on an interval, a cron line or a computed delay, `runJob` for one run; a root span and the `basalt.job.*` metrics per run, a report on failure, a stop that waits (Bun only) |
 | `basalt-server/lifecycle` | `createLifecycle`: boot steps, signals, the drain with a deadline, `drainListener`, `drainSockets` for WebSocket servers and the health body |
 | `basalt-server/test` | a private PostgreSQL cluster per test run, the server's entry as a process for a smoke test, a free port, a manual clock, a recording fetch, `until` |
 | `basalt-server/test/sqlite` | `startTestSqlite`: a database in memory with the server's drizzle migrations applied (Bun only) |

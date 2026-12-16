@@ -64,6 +64,7 @@ app.get('/health', () => lifecycle.health.response())
 - Your `parseEnv` calls `parseEnv(schema, source)` of `basalt-server/env` (any Standard Schema): empty is unset, one line names each wrong variable; keep values out of schema messages.
 - Before a boot step, a drain step, `/health` or a shutdown, read `src/lifecycle/DRAIN.md`: signals, exit codes, timeouts and the listener.
 - Before serving a WebSocket, read `src/lifecycle/WEBSOCKETS.md`: the native handler, the socket drain, close code 4002.
+- A job without Effect is `startJob` of `basalt-server/job` (interval, cron line or delay function): `lifecycle.onDrain('job <name>', job.stop)`; its signals are in `src/telemetry/SIGNALS.md`.
 
 ## Elysia
 
