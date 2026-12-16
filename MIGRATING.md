@@ -3,6 +3,10 @@
 One section per release a server has to act on, newest first. A server that runs without the packages starts at
 "Adopting 1.0". Sections for releases older than the oldest installed one are removed; git has them.
 
+## Unreleased: database spans are named by their statement
+
+A statement's span used to be named by the database (`postgres` or the `db.namespace`), so every statement of a server grouped as one operation. It is now named by `db.query.summary`, `SELECT notes` or `INSERT shipping_details SELECT orders`, and carries `db.operation.name`; `db.query.text` is unchanged. A dashboard or alert that groups or filters by `SpanName` equal to the database name moves to `db.system.name` (or `db.namespace`) for the database and to the new names or `db.operation.name` for the statement. A transaction control (`BEGIN`, `COMMIT`) keeps its name.
+
 ## Unreleased: three telemetry doctor rules
 
 `basalt-server doctor` has three more findings, each for a part the package ships that a server wrote for itself. A server may allow each with a reason; none fails an install.

@@ -1,0 +1,4 @@
+project: basalt-server
+kind: Changed
+body: 'A database span is named by its `db.query.summary` (`SELECT notes`, `INSERT shipping_details SELECT orders`) instead of the database name, and carries `db.operation.name` and the summary, built from `db.query.text`, which stays; a dashboard that groups by the span name `postgres` moves to `db.system.name`.'
+time: 2026-12-16T07:00:00.000000+01:00
