@@ -1,0 +1,4 @@
+project: basalt-server
+kind: Changed
+body: The server span of a returned 5xx now carries error.type set to the status code, as the HTTP semantic conventions say; a thrown error keeps its class name.
+time: 2026-12-16T03:01:17.154579+01:00
