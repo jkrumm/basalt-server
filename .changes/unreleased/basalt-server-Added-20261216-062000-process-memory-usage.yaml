@@ -1,0 +1,4 @@
+project: basalt-server
+kind: Added
+body: '`startTelemetry` reports `process.memory.usage` (the resident set size in bytes, an up-down counter without attributes), so the memory of a server is a series and a leak no longer shows only as a restart.'
+time: 2026-12-16T06:20:00.000000+01:00
