@@ -6,11 +6,13 @@ import {
 
 const APPLICATION_NAME = 'basalt-reference'
 
-/** The limits of a serving connection, in milliseconds, sent in every connection's startup packet. */
+/**
+ * The limits of a serving connection, in milliseconds, sent in every connection's startup packet. The pool adds
+ * `idle_in_transaction_session_timeout` itself.
+ */
 const SERVING_LIMITS = {
   statement_timeout: '30000',
   lock_timeout: '10000',
-  idle_in_transaction_session_timeout: '60000',
 }
 
 export type PoolOptions = { readonly url: string; readonly max: number }
