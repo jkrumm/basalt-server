@@ -19,12 +19,16 @@ export type ResourceOptions = {
 /** A commit sha, which no placeholder (`local`, `dev`, `unknown`, `latest`, `0.0.0`) is. */
 const COMMIT_SHA = /^[0-9a-f]{7,64}$/i
 
-/** Read once: the release writes its tag into the manifest, so an installed copy reports its own version. */
-const DISTRO_VERSION = (
-  JSON.parse(readFileSync(new URL('../../package.json', import.meta.url), 'utf8')) as {
-    version: string
-  }
-).version
+let distroVersion: string | undefined
+/** Read once, on the first resource: the release writes its tag into the manifest, so an installed copy reports its own version. */
+function distroVersionOf(): string {
+  distroVersion ??= (
+    JSON.parse(readFileSync(new URL('../../package.json', import.meta.url), 'utf8')) as {
+      version: string
+    }
+  ).version
+  return distroVersion
+}
 
 /** The runtime the process runs on; SDK_INFO says "node" under Bun. */
 // Not `Bun.version`: a server on Node compiles this source without Bun's types.
@@ -52,7 +56,7 @@ export function telemetryResource(options: ResourceOptions): Resource {
     'telemetry.sdk.language': SDK_INFO['telemetry.sdk.language'],
     'telemetry.sdk.version': SDK_INFO['telemetry.sdk.version'],
     'telemetry.distro.name': 'basalt-server',
-    'telemetry.distro.version': DISTRO_VERSION,
+    'telemetry.distro.version': distroVersionOf(),
     'process.runtime.name': RUNTIME.name,
     'process.runtime.version': RUNTIME.version,
     ...(gitSha ? { 'service.version': gitSha.slice(0, 7) } : {}),
