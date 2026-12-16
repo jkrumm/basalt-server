@@ -412,14 +412,14 @@ test.each(['traces', 'metrics'])(
   },
 )
 
-test('a refused log export stays on stderr and sends nothing after it', async () => {
+test('a refused log export stays on stderr', async () => {
   using stderr = spyOn(console, 'error').mockImplementation(() => {})
   const { seen, endpoint } = receiver(() => new Response(null, { status: 400 }))
   const started = start({ endpoint, eventLoopLag: false })
   logs.getLogger('test').emit({ body: 'working' })
   await started.shutdown()
-  // One for the server's record, one for the metric export's warning.
-  expect(seen.filter((request) => request.path === '/v1/logs').length).toBeLessThanOrEqual(2)
+  // The server's record, then the warning for the refused metric export: the log signal refuses both.
+  expect(seen.filter((request) => request.path === '/v1/logs')).toHaveLength(2)
   expect(stderr).toHaveBeenCalledWith('telemetry: logs export failed: HTTP 400')
 })
 

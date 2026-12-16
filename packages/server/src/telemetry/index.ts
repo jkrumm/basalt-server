@@ -164,10 +164,11 @@ export function startTelemetry(options: TelemetryOptions): Telemetry {
     // The logger provider ends last: a trace or metric export that fails in this flush still writes its record. What
     // is buffered now is sent at once, so it does not wait on the other two.
     const flushed = Promise.allSettled([
-      tracerProvider.shutdown(),
-      meterProvider.shutdown(),
-      loggerProvider.forceFlush(),
-    ]).then(() => Promise.allSettled([loggerProvider.shutdown()]))
+      // `async`, so a provider that throws at once is a rejection here and `shutdown()` never rejects.
+      (async () => tracerProvider.shutdown())(),
+      (async () => meterProvider.shutdown())(),
+      (async () => loggerProvider.forceFlush())(),
+    ]).then(() => Promise.allSettled([(async () => loggerProvider.shutdown())()]))
     // Past the bound the export is abandoned, not cancelled.
     const bound = Promise.withResolvers<void>()
     const timer = setTimeout(() => {
