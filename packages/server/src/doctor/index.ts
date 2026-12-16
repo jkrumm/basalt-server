@@ -72,6 +72,8 @@ const LINE_RULES: Array<{
   rule: string
   pattern: RegExp
   message: (match: RegExpExecArray) => string
+  /** The rule does not read a test file (`*.test.*` or under a `test/` folder): a test may start a span or a record to drive the package. */
+  skipTests?: boolean
 }> = [
   {
     rule: 'local-telemetry',
@@ -128,7 +130,40 @@ const LINE_RULES: Array<{
     message: () =>
       "an own Postgres cluster: startTestDatabase from 'basalt-server/test' starts one (in a Node process, startTestCluster from 'basalt-server/test/node')",
   },
+  {
+    rule: 'local-request-span',
+    // A kind written after `kind:` or `server:`; a test's comparison `span.kind === SpanKind.SERVER` has no colon.
+    pattern: /\b(?:kind|server)\s*:\s*\w*SpanKind\.SERVER\b/,
+    message: () =>
+      "a server span of your own: requestSpan from 'basalt-server/elysia' starts it before the handler, so the handler's spans and logs are its children",
+    skipTests: true,
+  },
+  {
+    // A level name mapped to a SeverityNumber. A single record emit (`severityNumber: SeverityNumber.ERROR`) is no table.
+    rule: 'local-logger',
+    pattern:
+      /\b(?:trace|debug|info|warn|warning|error|fatal)\s*:\s*(?:\{[^}]*?)?\w*SeverityNumber\.[A-Z]/,
+    message: () =>
+      "a log emitter of your own: createLog from 'basalt-server/telemetry' writes the console line and the record",
+    skipTests: true,
+  },
+  {
+    // A SeverityNumber passed beside its text.
+    rule: 'local-logger',
+    pattern: /\bSeverityNumber\.[A-Z]+\s*,\s*['"`](?:TRACE|DEBUG|INFO|WARN|ERROR|FATAL)['"`]/,
+    message: () =>
+      "a log emitter of your own: createLog from 'basalt-server/telemetry' writes the console line and the record",
+    skipTests: true,
+  },
 ]
+
+/** A test file: named `*.test.*` or under a `test/` folder, relative to the checked directory. */
+const isTestFile = (file: string) => /(?:^|\/)test\//.test(file) || /\.test\.[^/]*$/.test(file)
+
+const TRACING_IMPORT = (name: string) =>
+  new RegExp(
+    `import\\s*\\{[^}]*\\b${name}\\b[^}]*\\}\\s*from\\s*['"]basalt-server\\/effect\\/tracing['"]`,
+  )
 
 /** `file` is `path` or lies under it, both relative to the checked directory. */
 const covers = (path: string, file: string) => file === path || file.startsWith(`${path}/`)
@@ -573,8 +608,9 @@ async function diagnose(dir: string, entry?: string): Promise<Report> {
     // A one-shot script under scripts/ exits with no lifecycle to drain, so local-signals does not check it; the entry does.
     const oneShot = covers('scripts', file) && path !== entryPath
     for (const [index, line] of content.split('\n').entries()) {
-      for (const { rule, pattern, message } of LINE_RULES) {
+      for (const { rule, pattern, message, skipTests } of LINE_RULES) {
         if (oneShot && rule === 'local-signals') continue
+        if (skipTests && isTestFile(file)) continue
         const match = pattern.exec(line)
         if (match) add(file, index + 1, rule, message(match))
       }
@@ -613,6 +649,23 @@ async function diagnose(dir: string, entry?: string): Promise<Report> {
   }
 
   if (effectServer) await effectChecks({ root, manifest, versions, add, manifestLine })
+
+  // Judged over the whole server: tracingLayer in one file and loggingLayer in another is fine. Tests are not read.
+  const served = [...files].filter(([path]) => !isTestFile(relative(root, path)))
+  const tracing = TRACING_IMPORT('tracingLayer')
+  const logging = TRACING_IMPORT('loggingLayer')
+  if (!served.some(([, content]) => logging.test(content))) {
+    for (const [path, content] of served) {
+      const match = tracing.exec(content)
+      if (match === null) continue
+      add(
+        relative(root, path),
+        content.slice(0, match.index).split('\n').length,
+        'effect-logging',
+        "tracingLayer without loggingLayer: Effect.log stays on the console; provide loggingLayer from 'basalt-server/effect/tracing' beside it",
+      )
+    }
+  }
 
   const bootstrap = reachable(entryPath, files)
   const entryFile = relative(root, entryPath)
@@ -674,6 +727,7 @@ async function diagnose(dir: string, entry?: string): Promise<Report> {
       'effect-preset',
       'effect-layout',
       'effect-tools',
+      'effect-logging',
       'bootstrap-telemetry',
       'bootstrap-lifecycle',
     ),

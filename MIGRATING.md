@@ -3,6 +3,20 @@
 One section per release a server has to act on, newest first. A server that runs without the packages starts at
 "Adopting 1.0". Sections for releases older than the oldest installed one are removed; git has them.
 
+## Unreleased: three telemetry doctor rules
+
+`basalt-server doctor` has three more findings, each for a part the package ships that a server wrote for itself. A server may allow each with a reason; none fails an install.
+
+1. **`effect-logging`**: a file imports `tracingLayer` from `basalt-server/effect/tracing` and no file imports `loggingLayer`, so `Effect.log` stays on the console and its records carry no trace id. Provide `loggingLayer` beside `tracingLayer` (`Layer.provideMerge(loggingLayer)`). Tests are not read.
+2. **`local-request-span`**: a span of your own with kind SERVER (`kind: SpanKind.SERVER`, a kind table with `server: SpanKind.SERVER`). One that starts after the handler ran makes every server span a root. Use `requestSpan` from `basalt-server/elysia`, first on the app, so the handler's spans and logs are its children. Test files are not read.
+3. **`local-logger`**: a severity table of your own (`info: SeverityNumber.INFO`, or `SeverityNumber.INFO, 'INFO'` passed beside its text). Use `createLog` from `basalt-server/telemetry`: it writes the console line and the record. A single record emit with `severityNumber` is no finding; test files are not read.
+
+A server that keeps its own writes the allow in `package.json`, with the reason, and with `paths` for only some files:
+
+```json
+{ "basaltServer": { "doctor": { "allow": { "local-request-span": "<reason>" } } } }
+```
+
 ## Unreleased: the pool ends an idle transaction after 60 s
 
 `databaseLayer` and `poolLayer` now start each connection with `idle_in_transaction_session_timeout` at 60 s, since a deadline around `Transactions.run` does not end a BEGIN, COMMIT or ROLLBACK that gets no answer (`src/effect/EFFECT.md`, "Transactions and time limits"). A server that holds a transaction open longer than a minute between statements passes its own value in `startupParameters`; `statement_timeout` stays yours to set.

@@ -951,6 +951,134 @@ describe('local-lifecycle and local-telemetry', () => {
   })
 })
 
+describe('effect-logging, local-request-span and local-logger', () => {
+  const tracingOnly =
+    "import { tracingLayer } from 'basalt-server/effect/tracing'\nexport const layer = tracingLayer\n"
+
+  test('tracingLayer without loggingLayer is a finding at the import', async () => {
+    const dir = await server({ files: { 'src/services/layer.ts': tracingOnly } })
+    expect(await findings(dir)).toEqual([
+      "src/services/layer.ts:1: effect-logging: tracingLayer without loggingLayer: Effect.log stays on the console; provide loggingLayer from 'basalt-server/effect/tracing' beside it",
+    ])
+  })
+
+  test('a multi-line import is found at its first line', async () => {
+    const dir = await server({
+      files: {
+        'src/services/layer.ts': [
+          'export const x = 1',
+          'import {',
+          '  tracingLayer,',
+          "} from 'basalt-server/effect/tracing'",
+          '',
+        ].join('\n'),
+      },
+    })
+    expect(await findings(dir)).toEqual([
+      "src/services/layer.ts:2: effect-logging: tracingLayer without loggingLayer: Effect.log stays on the console; provide loggingLayer from 'basalt-server/effect/tracing' beside it",
+    ])
+  })
+
+  test('loggingLayer in the same file or in another is clean, and so is tracingLayer in a test only', async () => {
+    const both = await server({
+      files: {
+        'src/services/layer.ts':
+          "import { loggingLayer, tracingLayer } from 'basalt-server/effect/tracing'\nexport const layer = [tracingLayer, loggingLayer]\n",
+      },
+    })
+    const split = await server({
+      files: {
+        'src/services/layer.ts': tracingOnly,
+        'src/services/logs.ts':
+          "import { loggingLayer } from 'basalt-server/effect/tracing'\nexport const logs = loggingLayer\n",
+      },
+    })
+    const testOnly = await server({
+      files: {
+        'src/x.test.ts': tracingOnly,
+        'test/support.ts': tracingOnly,
+      },
+    })
+    expect(await findings(both)).toEqual([])
+    expect(await findings(split)).toEqual([])
+    expect(await findings(testOnly)).toEqual([])
+  })
+
+  test('a server span of your own is a finding', async () => {
+    const dir = await server({
+      files: {
+        'src/a.ts': 'const KINDS = { server: SpanKind.SERVER }\n',
+        'src/b.ts': 'const span = tracer.startSpan(name, { kind: SpanKind.SERVER }, parent)\n',
+        'src/c.ts': 'const KINDS = {\n  server: OtelSpanKind.SERVER,\n}\n',
+      },
+    })
+    expect(await findings(dir)).toEqual([
+      "src/a.ts:1: local-request-span: a server span of your own: requestSpan from 'basalt-server/elysia' starts it before the handler, so the handler's spans and logs are its children",
+      "src/b.ts:1: local-request-span: a server span of your own: requestSpan from 'basalt-server/elysia' starts it before the handler, so the handler's spans and logs are its children",
+      "src/c.ts:2: local-request-span: a server span of your own: requestSpan from 'basalt-server/elysia' starts it before the handler, so the handler's spans and logs are its children",
+    ])
+  })
+
+  test('a severity table of your own is a finding', async () => {
+    const dir = await server({
+      files: {
+        'src/a.ts': 'const LEVELS = {\n  info: SeverityNumber.INFO,\n}\n',
+        'src/b.ts':
+          "const LEVELS = {\n  debug: { number: SeverityNumber.DEBUG, text: 'DEBUG' },\n}\n",
+        'src/c.ts':
+          'const LEVELS = {\n  info: { severityNumber: SeverityNumber.INFO, severityText: "INFO" },\n}\n',
+        'src/d.ts': "const emit = (text: string) => log.emit(SeverityNumber.INFO, 'INFO', text)\n",
+      },
+    })
+    expect(await findings(dir)).toEqual([
+      "src/a.ts:2: local-logger: a log emitter of your own: createLog from 'basalt-server/telemetry' writes the console line and the record",
+      "src/b.ts:2: local-logger: a log emitter of your own: createLog from 'basalt-server/telemetry' writes the console line and the record",
+      "src/c.ts:2: local-logger: a log emitter of your own: createLog from 'basalt-server/telemetry' writes the console line and the record",
+      "src/d.ts:1: local-logger: a log emitter of your own: createLog from 'basalt-server/telemetry' writes the console line and the record",
+    ])
+  })
+
+  test('test files, a comparison and a single record emit are clean', async () => {
+    const dir = await server({
+      files: {
+        'src/x.test.ts':
+          'const a = { kind: SpanKind.SERVER }\nconst b = {\n  info: SeverityNumber.INFO,\n}\n',
+        'test/span.ts': 'const a = { kind: SpanKind.SERVER }\n',
+        'src/compare.ts': 'export const isServer = (span: Span) => span.kind === SpanKind.SERVER\n',
+        'src/emit.ts': 'logger.emit({\n  severityNumber: SeverityNumber.ERROR,\n  body,\n})\n',
+      },
+    })
+    expect(await findings(dir)).toEqual([])
+  })
+
+  test('each rule is allowed with a reason, and the summary counts it', async () => {
+    const dir = await server({
+      manifest: {
+        basaltServer: {
+          doctor: {
+            allow: {
+              'effect-logging': 'logs go to its own sink',
+              'local-request-span': 'a client span kind table',
+              'local-logger': 'a log shipper of its own',
+            },
+          },
+        },
+      },
+      files: {
+        'src/services/layer.ts': tracingOnly,
+        'src/a.ts': 'const KINDS = { server: SpanKind.SERVER }\n',
+        'src/b.ts': 'const LEVELS = {\n  info: SeverityNumber.INFO,\n}\n',
+      },
+    })
+    const { code, stdout } = await run(['doctor', dir])
+    expect(code).toBe(0)
+    expect(stdout).toContain('basalt-server doctor: clean, 4 files scanned, 3 allowed')
+    expect(stdout).toContain('  allowed effect-logging: logs go to its own sink')
+    expect(stdout).toContain('  allowed local-request-span: a client span kind table')
+    expect(stdout).toContain('  allowed local-logger: a log shipper of its own')
+  })
+})
+
 describe('exit codes', () => {
   test('1 with findings, with a summary that counts them', async () => {
     const dir = await server({ files: { 'src/stop.ts': "process.on('SIGINT', stop)\n" } })
