@@ -6,9 +6,9 @@ import { SpanStatusCode } from '@opentelemetry/api'
 import type { Span, SpanProcessor } from '@opentelemetry/sdk-trace'
 
 /**
- * An error span without `error.type` takes it from its first exception event that has a non-empty `exception.type`, which `exception.type` the SDK
- * set to the error's `code` when it has one, else its name. An `error.type` already set is never overwritten, and
- * no other attribute and no status message is touched.
+ * An error span without `error.type` takes it from the first exception event whose `exception.type` is a
+ * non-empty string; the SDK sets that to the error's `code` when it has one, else its name. An `error.type` already
+ * set is never overwritten, and no other attribute and no status message is touched.
  */
 export function spanDefaults(): SpanProcessor {
   return {
