@@ -27,6 +27,7 @@ import {
 import {
   AggregationTemporality,
   InMemoryMetricExporter,
+  DataPointType,
   MeterProvider,
   PeriodicExportingMetricReader,
   type MetricReader,
@@ -41,6 +42,7 @@ import {
   type SpanProcessor,
 } from '@opentelemetry/sdk-trace'
 
+import type { TelemetryOptions } from '../telemetry/index.ts'
 import { idGenerator } from '../telemetry/root-span.ts'
 import { spanDefaults } from '../telemetry/span-defaults.ts'
 import { deltaObservableGauges } from '../telemetry/temporality.ts'
@@ -115,6 +117,8 @@ export type RecordingTelemetryOptions = {
   readonly spanProcessors?: readonly SpanProcessor[] | undefined
   /** Run in order on each log record before recording; the caller owns processor cleanup. */
   readonly logRecordProcessors?: readonly LogRecordProcessor[] | undefined
+  /** As `startTelemetry`: the attribute keys each listed instrument keeps. `metrics()` drops the rest and merges the points that then match. */
+  readonly metricLabels?: TelemetryOptions['metricLabels']
 }
 
 function recordedSpan(span: ReadableSpan): RecordedSpan {
@@ -194,18 +198,84 @@ const markRecording: IAttributesProcessor = {
   process: (attributes) => ({ ...attributes, [RECORDING]: activeRecording }),
 }
 
-async function recordedMetrics(reader: MetricReader, recording: number): Promise<RecordedMetric[]> {
+const addBuckets = (a: readonly number[], b: readonly number[]) =>
+  a.map((count, index) => count + (b[index] ?? 0))
+const both = (
+  a: number | undefined,
+  b: number | undefined,
+  join: (a: number, b: number) => number,
+) => (a === undefined ? b : b === undefined ? a : join(a, b))
+
+/** Two points of one instrument whose attributes became equal: sums add, a gauge keeps the later value. */
+function mergeValues(
+  type: DataPointType,
+  first: number | RecordedHistogram,
+  next: number | RecordedHistogram,
+): number | RecordedHistogram {
+  if (typeof first === 'number' || typeof next === 'number') {
+    if (typeof first !== 'number' || typeof next !== 'number') return next
+    return type === DataPointType.GAUGE ? next : first + next
+  }
+  return {
+    count: first.count + next.count,
+    // Absent where the instrument can take negative values: absent in either is absent.
+    sum: first.sum === undefined || next.sum === undefined ? undefined : first.sum + next.sum,
+    min: both(first.min, next.min, Math.min),
+    max: both(first.max, next.max, Math.max),
+    buckets: {
+      boundaries: first.buckets.boundaries,
+      counts: addBuckets(first.buckets.counts, next.buckets.counts),
+    },
+  }
+}
+
+/** The view `startTelemetry` applies, at read: the listed keys of a listed instrument, equal attribute sets merged. */
+function applyLabels(
+  points: readonly (RecordedMetric & { type: DataPointType })[],
+  metricLabels: TelemetryOptions['metricLabels'],
+): RecordedMetric[] {
+  const result: RecordedMetric[] = []
+  const merged = new Map<string, number>()
+  for (const { type, ...point } of points) {
+    const keys = metricLabels?.[point.name]
+    if (!keys) {
+      result.push(point)
+      continue
+    }
+    // In the order the list gives, so two points that differ only in an attribute left out get one id.
+    const attributes = Object.fromEntries(
+      keys.flatMap((key) => (key in point.attributes ? [[key, point.attributes[key]]] : [])),
+    )
+    const id = JSON.stringify([point.scope, point.name, attributes])
+    const at = merged.get(id)
+    const earlier = at === undefined ? undefined : result[at]
+    if (at === undefined || !earlier) {
+      merged.set(id, result.length)
+      result.push({ ...point, attributes })
+    } else {
+      result[at] = { ...earlier, value: mergeValues(type, earlier.value, point.value) }
+    }
+  }
+  return result
+}
+
+async function recordedMetrics(
+  reader: MetricReader,
+  recording: number,
+  metricLabels: TelemetryOptions['metricLabels'],
+): Promise<RecordedMetric[]> {
   const { resourceMetrics, errors } = await reader.collect()
   if (errors.length > 0) {
     throw new AggregateError(errors, 'recordingTelemetry: an observable callback failed')
   }
-  return resourceMetrics.scopeMetrics.flatMap(({ scope, metrics: collected }) =>
-    collected.flatMap(({ descriptor, dataPoints }) =>
+  const points = resourceMetrics.scopeMetrics.flatMap(({ scope, metrics: collected }) =>
+    collected.flatMap(({ descriptor, dataPointType, dataPoints }) =>
       dataPoints.flatMap(({ attributes: { [RECORDING]: madeIn, ...attributes }, value }) =>
         madeIn === recording
           ? [
               {
                 name: descriptor.name,
+                type: dataPointType,
                 unit: descriptor.unit,
                 attributes,
                 value: value as number | RecordedHistogram,
@@ -216,6 +286,7 @@ async function recordedMetrics(reader: MetricReader, recording: number): Promise
       ),
     ),
   )
+  return applyLabels(points, metricLabels)
 }
 
 function build() {
@@ -300,7 +371,7 @@ export function recordingTelemetry(options: RecordingTelemetryOptions = {}): Rec
       if (!metersRegistered) {
         throw new Error('recordingTelemetry: another meter provider is registered in this process')
       }
-      const points = await recordedMetrics(reader, recordingNumber)
+      const points = await recordedMetrics(reader, recordingNumber, options.metricLabels)
       // A callback that ran after `stop()` is missing from the points, so a read it crossed has no answer.
       if (kept) throw new Error('recordingTelemetry: read metrics() before stop()')
       return points

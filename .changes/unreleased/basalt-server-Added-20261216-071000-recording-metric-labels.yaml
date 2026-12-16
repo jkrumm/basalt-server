@@ -1,0 +1,4 @@
+project: basalt-server
+kind: Added
+body: '`recordingTelemetry` takes `metricLabels` as `startTelemetry` does: `metrics()` keeps only the listed attribute keys of a listed instrument and merges the points that then match, so a test sees what production exports.'
+time: 2026-12-16T07:10:00.000000+01:00

@@ -231,6 +231,41 @@ test('reads a counter and a histogram back with their attributes', async () => {
   ])
 })
 
+test('metricLabels drops an unlisted attribute and merges the points that then match', async () => {
+  telemetry = recordingTelemetry({
+    metricLabels: { 'jobs.done': ['kind'], 'jobs.duration': ['kind'], 'jobs.depth': ['kind'] },
+  })
+  const meter = metrics.getMeter('unit')
+  const counter = meter.createCounter('jobs.done')
+  counter.add(2, { kind: 'mail', id: 'a' })
+  counter.add(3, { kind: 'mail', id: 'b' })
+  counter.add(1, { kind: 'sync', id: 'a' })
+  const durations = meter.createHistogram('jobs.duration', {
+    advice: { explicitBucketBoundaries: [10] },
+  })
+  durations.record(4, { kind: 'mail', id: 'a' })
+  durations.record(20, { kind: 'mail', id: 'b' })
+  meter.createCounter('jobs.other').add(1, { id: 'a' })
+  meter.createCounter('jobs.other').add(1, { id: 'b' })
+  const depth = meter.createGauge('jobs.depth')
+  depth.record(7, { kind: 'mail', id: 'a' })
+  depth.record(9, { kind: 'mail', id: 'b' })
+  expect(await telemetry.metrics()).toEqual([
+    { name: 'jobs.done', unit: '', attributes: { kind: 'mail' }, value: 5, scope: 'unit' },
+    { name: 'jobs.done', unit: '', attributes: { kind: 'sync' }, value: 1, scope: 'unit' },
+    {
+      name: 'jobs.duration',
+      unit: '',
+      attributes: { kind: 'mail' },
+      value: { count: 2, sum: 24, min: 4, max: 20, buckets: { boundaries: [10], counts: [1, 1] } },
+      scope: 'unit',
+    },
+    { name: 'jobs.other', unit: '', attributes: { id: 'a' }, value: 1, scope: 'unit' },
+    { name: 'jobs.other', unit: '', attributes: { id: 'b' }, value: 1, scope: 'unit' },
+    { name: 'jobs.depth', unit: '', attributes: { kind: 'mail' }, value: 9, scope: 'unit' },
+  ])
+})
+
 test('a kept instrument starts from zero in the next recording', async () => {
   const first = record()
   const meter = metrics.getMeter('kept')
