@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { parseJsonc } from '../src/doctor/config.ts'
 import { FLAGS } from '../src/doctor/flags.ts'
+import { dispatch, USAGE } from '../src/dispatch.ts'
 import { fill, FIXED_PINS, init, templatePins } from '../src/init/index.ts'
 
 const ROOT = join(import.meta.dir, '../../..')
@@ -113,6 +114,52 @@ test.each([
   ],
 ])('misuse: %s', async (_case, argv, line) => {
   expect(await init(argv)).toEqual({ code: 2, stdout: [], stderr: [`basalt-server init: ${line}`] })
+})
+
+test('--help is no misuse: the bin prints its usage and exits 0', async () => {
+  const both = ['init <dir> [--name <name>]', 'doctor [dir] [--entry <file>]']
+  for (const argv of [['--help'], ['-h']]) {
+    const { code, stdout, stderr } = await dispatch(argv)
+    expect({ code, stderr }).toEqual({ code: 0, stderr: [] })
+    for (const verb of both) expect(stdout.join('\n')).toContain(verb)
+  }
+  expect(await dispatch(['init', '--help'])).toEqual({
+    code: 0,
+    stdout: ['usage: basalt-server init <dir> [--name <name>]'],
+    stderr: [],
+  })
+  expect(await dispatch(['init', 'a', '-h'])).toMatchObject({ code: 0, stderr: [] })
+  expect(await dispatch(['doctor', '--help'])).toEqual({
+    code: 0,
+    stdout: ['usage: basalt-server doctor [dir] [--entry <file>]'],
+    stderr: [],
+  })
+})
+
+test('a bare call and an unknown command print the usage to stderr and exit 2', async () => {
+  const bare = await dispatch([])
+  expect(bare).toEqual({ code: 2, stdout: [], stderr: USAGE })
+  expect(USAGE.join('\n')).toContain('init <dir>')
+  expect(USAGE.join('\n')).toContain('doctor [dir]')
+  const unknown = await dispatch(['nothing'])
+  expect(unknown).toMatchObject({ code: 2, stdout: [] })
+  expect(unknown.stderr).toEqual(['basalt-server: unknown command nothing', ...USAGE])
+})
+
+test('the bin: --help exits 0 on stdout, a bare call exits 2 on stderr', async () => {
+  const cli = join(ROOT, 'packages/server/src/cli.ts')
+  const spawn = async (...args: string[]) => {
+    const child = Bun.spawn(['bun', cli, ...args], { stdout: 'pipe', stderr: 'pipe' })
+    const [stdout, stderr, code] = await Promise.all([
+      new Response(child.stdout).text(),
+      new Response(child.stderr).text(),
+      child.exited,
+    ])
+    return { code, stdout, stderr }
+  }
+  expect(await spawn('--help')).toEqual({ code: 0, stdout: USAGE.join('\n') + '\n', stderr: '' })
+  expect(await spawn('init', '--help')).toMatchObject({ code: 0, stderr: '' })
+  expect(await spawn()).toEqual({ code: 2, stdout: '', stderr: USAGE.join('\n') + '\n' })
 })
 
 test('a placeholder with no value is an error, not an empty string', () => {

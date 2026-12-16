@@ -38,7 +38,7 @@ class Misuse extends Error {
   }
 }
 
-const USAGE = 'usage: basalt-server doctor [dir] [--entry <file>]'
+export const USAGE = 'usage: basalt-server doctor [dir] [--entry <file>]'
 const ENTRY = 'src/index.ts'
 const CODE = /\.(?:[cm]?[jt]s|[jt]sx)$/
 const EXACT = /^\d+\.\d+\.\d+(?:-[\w.]+)?$/

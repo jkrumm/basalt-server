@@ -206,6 +206,10 @@ async function doctorInstalled(consumer: string, scratch: string): Promise<void>
     misuse: await exitCode(['bun', '--no-install', bin, 'doctor', misuse], consumer),
     clean: await exitCode(['bun', '--no-install', bin, 'doctor', clean], consumer),
   }
+  const help = await exitCode(['bun', '--no-install', bin, '--help'], consumer)
+  if (help !== 0) {
+    throw new Error(`the installed ${PRESET} bin: --help exited ${help} (want 0)`)
+  }
   if (codes.misuse !== 2 || codes.clean !== 0) {
     throw new Error(
       `the installed ${PRESET} bin: doctor exited ${codes.misuse} on misuse (want 2) and ${codes.clean} on a clean server (want 0)`,

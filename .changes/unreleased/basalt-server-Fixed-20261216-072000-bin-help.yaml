@@ -1,0 +1,4 @@
+project: basalt-server
+kind: Fixed
+body: 'The `basalt-server` bin answers `--help` and `-h`, alone or after `init` or `doctor`, with its usage on stdout and exit 0; a bare call and an unknown command still print the usage, now naming both commands, to stderr and exit 2.'
+time: 2026-12-16T07:20:00.000000+01:00
