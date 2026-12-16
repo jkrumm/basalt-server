@@ -388,6 +388,18 @@ test.each(['uncaughtException', 'unhandledRejection'] as const)(
   },
 )
 
+test('a message line that looks like a frame does not start the stack', async () => {
+  recording = recordingTelemetry()
+  const { emit, exited } = setup()
+  emit('uncaughtException', new Error('select 1\n  at $1 -- params: secret-param'))
+  await exited
+  const [log] = recording.logs.filter(
+    (entry) => entry.attributes['basalt.lifecycle.event'] === 'crash',
+  )
+  expect(String(log?.attributes['exception.stacktrace'])).toContain('lifecycle.test.ts')
+  expect(JSON.stringify(log?.attributes['exception.stacktrace'])).not.toContain('secret-param')
+})
+
 test('a thrown value that is no Error has the type _OTHER and no stack', async () => {
   recording = recordingTelemetry()
   const { emit, exited } = setup()
