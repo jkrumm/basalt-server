@@ -7,7 +7,7 @@
 import { mkdir, readdir, stat } from 'node:fs/promises'
 import { basename, dirname, join, resolve } from 'node:path'
 
-const USAGE = 'usage: basalt-server init <dir> [--name <name>]'
+export const USAGE = 'usage: basalt-server init <dir> [--name <name>]'
 const NAME = /^[a-z][a-z0-9-]{0,62}$/
 const PACKAGE = join(import.meta.dir, '..', '..')
 /** Beside this package, as the lint preset finds it: in a checkout and under a consumer's node_modules. */
