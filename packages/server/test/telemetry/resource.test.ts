@@ -61,10 +61,12 @@ test("the resource names the SDK, the package and the runtime, which is Bun here
   expect(SDK_INFO['process.runtime.name']).toBe('node')
 })
 
-test('a manifest that is missing or names no version leaves the distro version out and does not throw', () => {
+test('manifestVersion answers the version of this package only, and nothing for a missing or other manifest', () => {
   expect(manifestVersion(new URL('../../package.json', import.meta.url))).toBe(manifest.version)
   expect(manifestVersion(new URL('./no-such-manifest.json', import.meta.url))).toBeUndefined()
   expect(manifestVersion(new URL(import.meta.url))).toBeUndefined()
+  // Another package's manifest, as a bundle placed two folders under a consumer would find.
+  expect(manifestVersion(new URL('../../../../package.json', import.meta.url))).toBeUndefined()
 })
 
 test('dev needs no sha, and an empty host label stays unset', async () => {

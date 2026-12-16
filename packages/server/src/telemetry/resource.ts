@@ -21,13 +21,16 @@ const COMMIT_SHA = /^[0-9a-f]{7,64}$/i
 
 /**
  * The version a manifest names; the release writes its tag into the package's own, so an installed copy reports its
- * release. `undefined` where the file is not there (a server that bundles this source): the key is left out, and the
- * server still boots.
+ * release. `undefined` where the file is not there, or is another package's (a server that bundles this source): the
+ * key is left out, and the server still boots.
  */
 export function manifestVersion(manifest: URL): string | undefined {
   try {
-    const { version } = JSON.parse(readFileSync(manifest, 'utf8')) as { version?: unknown }
-    return typeof version === 'string' ? version : undefined
+    const { name, version } = JSON.parse(readFileSync(manifest, 'utf8')) as {
+      name?: unknown
+      version?: unknown
+    }
+    return name === 'basalt-server' && typeof version === 'string' ? version : undefined
   } catch {
     return undefined
   }
