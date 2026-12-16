@@ -5,9 +5,11 @@ import * as Duration from 'effect/Duration'
 import * as Effect from 'effect/Effect'
 import * as Exit from 'effect/Exit'
 import * as FetchHttpClient from 'effect/http/FetchHttpClient'
+import * as Headers from 'effect/http/Headers'
 import * as HttpClient from 'effect/http/HttpClient'
 import * as HttpClientError from 'effect/http/HttpClientError'
 import * as HttpClientRequest from 'effect/http/HttpClientRequest'
+import type * as HttpClientResponse from 'effect/http/HttpClientResponse'
 import * as TraceContext from 'effect/http/HttpTraceContext'
 import * as Url from 'effect/http/Url'
 import * as UrlParams from 'effect/http/UrlParams'
@@ -23,8 +25,18 @@ import * as Tracer from 'effect/Tracer'
 export type HttpClientOptions = {
   /** What the rate limiter counts under: one key per remote service */
   readonly key: string
-  /** Retries of a transient failure (408, 429, 5xx, a network error). Default 2. */
+  /**
+   * Retries of a transient failure (408, 429, 5xx, a network error). Default 2. Only a request that is safe to send
+   * twice is retried: GET, HEAD, OPTIONS, PUT, DELETE, or a POST or PATCH that carries an `idempotency-key` header.
+   * Any other request runs once, whatever `retries` says; `retryNonIdempotent` lifts that. A 429 is the rate limiter's for every method: it waits and sends again, at most `rate.times` times.
+   */
   readonly retries?: number
+  /**
+   * Retry a POST or PATCH without an `idempotency-key` too, as every request was before. A transport error or a 5xx
+   * can follow a write the upstream committed, so only set it where a repeated request writes nothing twice.
+   * Default false.
+   */
+  readonly retryNonIdempotent?: boolean
   /**
    * A `Retry-After` on a 5xx or 408 longer than this ends the attempt instead of waiting. Default 5 seconds. A 429 is
    * the rate limiter's: it waits what the server asks, at most `rate.times` times, so bound a call with
@@ -336,6 +348,12 @@ const withClientSpan = (
   )
 }
 
+const IDEMPOTENT_METHODS = new Set(['GET', 'HEAD', 'OPTIONS', 'PUT', 'DELETE'])
+
+/** A request that may be sent twice: a method that repeats safely, or a write that names itself with a key. */
+const isRetryable = (request: HttpClientRequest.HttpClientRequest) =>
+  IDEMPOTENT_METHODS.has(request.method) || Headers.has(request.headers, 'idempotency-key')
+
 /**
  * Rate limit, retries, then the breaker: it sees one outcome per attempt, and an open circuit skips the retries.
  * Each stage shows on the span of the request that ran it. `FetchHttpClient.RequestInit` is read from the requesting
@@ -343,7 +361,7 @@ const withClientSpan = (
  */
 const makeClient = (options: HttpClientOptions) =>
   Effect.gen(function* () {
-    const { retries = 2, retryAfterAtMost = '5 seconds' } = options
+    const { retries = 2, retryAfterAtMost = '5 seconds', retryNonIdempotent = false } = options
     const rate = options.rate ?? { limit: 10, window: '1 second', times: 2 }
     const breaker = options.breaker ?? { failures: 5, open: '1 minute' }
     const limiter = yield* RateLimiter.RateLimiter
@@ -356,18 +374,31 @@ const makeClient = (options: HttpClientOptions) =>
       options.toleratedStatus !== undefined ||
       options.sanitizeError !== undefined ||
       options.idleTimeout !== undefined
+    // `HttpClient.retryTransient` retries every request: a `while` option can only add errors, never remove one. So the
+    // request in hand picks, per request, whether its response effect runs under the retry stage or alone.
+    const retrying = <E, R>(
+      response: Effect.Effect<HttpClientResponse.HttpClientResponse, E, R>,
+      request: HttpClientRequest.HttpClientRequest,
+    ) =>
+      HttpClient.makeWith<never, never, E, R>(() => response, Effect.succeed)
+        .pipe(
+          HttpClient.retryTransient({
+            retryOn: 'errors-and-responses',
+            times: retries,
+            schedule: Schedule.exponential('200 millis').pipe(
+              Schedule.while(HttpClient.retryAfterAtMost(retryAfterAtMost)),
+            ),
+          }),
+        )
+        .execute(request)
     return (ownSpan ? withClientSpan(base, options) : base).pipe(
       HttpClient.transform((response) =>
         Effect.provideService(response, FetchHttpClient.RequestInit, NO_REDIRECTS),
       ),
       HttpClient.withRateLimiter({ limiter, key: options.key, ...rate }),
-      HttpClient.retryTransient({
-        retryOn: 'errors-and-responses',
-        times: retries,
-        schedule: Schedule.exponential('200 millis').pipe(
-          Schedule.while(HttpClient.retryAfterAtMost(retryAfterAtMost)),
-        ),
-      }),
+      HttpClient.transform((response, request) =>
+        retryNonIdempotent || isRetryable(request) ? retrying(response, request) : response,
+      ),
       HttpClient.withCircuitBreaker({ breaker: circuit }),
     )
   })

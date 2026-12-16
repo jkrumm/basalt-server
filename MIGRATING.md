@@ -3,6 +3,20 @@
 One section per release a server has to act on, newest first. A server that runs without the packages starts at
 "Adopting 1.0". Sections for releases older than the oldest installed one are removed; git has them.
 
+## Unreleased: HttpClientLive retries only what is safe to send twice
+
+`HttpClientLive` used to send any request up to three times on a 5xx or a transport error, so a POST the upstream had
+committed before the connection broke could run twice. Now only GET, HEAD, OPTIONS, PUT and DELETE are retried, and a
+POST or PATCH that carries an `idempotency-key` header; any other request runs once. The rate limiter's handling of a
+429 and the circuit breaker are unchanged, for every method.
+
+1. **Find the writing calls** that went through the client: `rg 'HttpClientRequest\.(post|patch)'` in the files that use
+   `ResilientHttpClient` or `HttpClientLive`.
+2. **A write the upstream de-duplicates** sends `HttpClientRequest.setHeader('idempotency-key', id)` with an id that is
+   the same on each attempt: it is retried as before.
+3. **A call that writes nothing** (a POST that only asks) sets `retryNonIdempotent: true` on its `HttpClientLive`, which
+   restores the old behaviour for every method of that client. A client with `retries: 0` needs nothing.
+
 ## Strict level: basalt-server 3.1.0
 
 `basaltServer.strict` in `package.json` says how strict a server is, and doctor proves it. Nothing is required: absent

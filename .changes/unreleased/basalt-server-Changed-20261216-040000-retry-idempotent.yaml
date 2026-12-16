@@ -1,0 +1,4 @@
+project: basalt-server
+kind: Changed
+body: '`HttpClientLive` retries only GET, HEAD, OPTIONS, PUT, DELETE and a POST or PATCH with an `idempotency-key` header, so a write the upstream committed is no longer sent twice; `retryNonIdempotent: true` restores the old behaviour.'
+time: 2026-12-16T04:00:00.0+01:00

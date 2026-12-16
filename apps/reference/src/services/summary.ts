@@ -104,7 +104,10 @@ export const httpSummaries = (config: SummaryConfig) =>
             ),
       })
     }),
-  ).pipe(Layer.provide(HttpClientLive({ key: 'summary' })))
+  ).pipe(
+    // The summary POST writes nothing, so a repeated request is safe.
+    Layer.provide(HttpClientLive({ key: 'summary', retryNonIdempotent: true })),
+  )
 
 /** How many summaries of one request are asked at once. */
 export const SUMMARY_CONCURRENCY = 4
