@@ -43,6 +43,18 @@ test('writes every template file with the name filled in and nothing left to fil
   expect(await Bun.file(join(dir, 'src/telemetry.ts')).text()).toContain("serviceName: 'my-server'")
 })
 
+test('a generated server keeps error messages out of its exported log records', async () => {
+  const dir = join(scratch, 'messages')
+  await init([dir])
+  expect(await Bun.file(join(dir, 'src/telemetry.ts')).text()).toContain(
+    'logRecordProcessors: [dropLogErrorMessages]',
+  )
+  // The processor scrubs `exception.*` alone, so the report's body must not carry the message.
+  expect(await Bun.file(join(dir, 'src/main.ts')).text()).toContain(
+    "report: (error) => log.error('failed', { error }),",
+  )
+})
+
 test('every pin of the generated package.json is exact', async () => {
   const dir = join(scratch, 'pins')
   await init([dir])
