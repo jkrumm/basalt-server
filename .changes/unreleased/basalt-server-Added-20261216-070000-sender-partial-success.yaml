@@ -1,0 +1,4 @@
+project: basalt-server
+kind: Added
+body: '`createOtlpSender` reads a 2xx response and, where the collector reports a partial success, answers `accepted` with `rejected` (the records it refused) and `rejectedMessage`; any other 2xx is still plain `accepted`.'
+time: 2026-12-16T07:00:00.000000+01:00
