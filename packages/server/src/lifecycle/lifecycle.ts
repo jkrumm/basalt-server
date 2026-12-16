@@ -26,8 +26,11 @@ function exception(error: unknown): Attributes {
     'exception.message': errorLine(error),
   }
   if (error instanceof Error && typeof error.stack === 'string') {
-    const frames = FRAME.exec(error.stack)
-    if (frames) attributes['exception.stacktrace'] = error.stack.slice(frames.index)
+    // The message can run over several lines, one of them looking like a frame: look for the first one after it.
+    const message = error.stack.indexOf(error.message)
+    const from = message < 0 ? 0 : message + error.message.length
+    const frames = FRAME.exec(error.stack.slice(from))
+    if (frames) attributes['exception.stacktrace'] = error.stack.slice(from + frames.index)
   }
   return attributes
 }
