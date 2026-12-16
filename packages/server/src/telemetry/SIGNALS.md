@@ -13,6 +13,7 @@ await withSpan('invoice.render', { attributes: { 'invoice.format': 'pdf' } }, as
 | Metric | Instrument | Unit | Attributes | Emitted by |
 |-|-|-|-|-|
 | `process.uptime` | observable gauge | s | | `startTelemetry` |
+| `process.memory.usage` | observable up-down counter | By | | `startTelemetry`; the resident set size |
 | `basalt.event_loop.lag` | observable gauge | ms | | `startTelemetry`; `eventLoopLag: false` turns it off |
 | `basalt.job.runs` | counter | | `job`, `outcome` (`ok` or `error`) | `jobLayer`; `startJob` and `runJob` (`basalt-server/job`) |
 | `basalt.job.duration` | histogram | ms | `job` | `jobLayer`; `startJob` and `runJob` (`basalt-server/job`) |

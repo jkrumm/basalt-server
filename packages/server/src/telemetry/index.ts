@@ -146,6 +146,10 @@ export function startTelemetry(options: TelemetryOptions): Telemetry {
   meter
     .createObservableGauge('process.uptime', { unit: 's' })
     .addCallback((gauge) => gauge.observe(process.uptime()))
+  // The semantic conventions make it an up-down counter: resident set size, one series without attributes.
+  meter
+    .createObservableUpDownCounter('process.memory.usage', { unit: 'By' })
+    .addCallback((counter) => counter.observe(process.memoryUsage().rss))
 
   context.setGlobalContextManager(new AsyncLocalStorageContextManager().enable())
   propagation.setGlobalPropagator(new W3CTraceContextPropagator())

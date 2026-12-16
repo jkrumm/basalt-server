@@ -281,6 +281,23 @@ test('an observable gauge exports only the series observed in the current collec
   expect(bodies[3]).not.toContain('queue.waiting')
 })
 
+test('process.memory.usage leaves as an up-down counter of bytes without attributes', async () => {
+  const bodies: string[] = []
+  const server = Bun.serve({
+    port: 0,
+    hostname: '127.0.0.1',
+    async fetch(request) {
+      if (new URL(request.url).pathname === '/v1/metrics') bodies.push(await request.text())
+      return new Response()
+    },
+  })
+  servers.push(server)
+  await start({ endpoint: server.url.href }).shutdown()
+  const sent = bodies.join()
+  expect(sent).toContain('process.memory.usage')
+  expect(sent).toContain('By')
+})
+
 test('the event-loop lag gauge reports a stall once', async () => {
   const recording = recordingTelemetry()
   const stop = observeEventLoopLag(metrics.getMeter('basalt-server'))
