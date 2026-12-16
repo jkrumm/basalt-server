@@ -9,7 +9,7 @@ the package already owns each.
 | Command | What |
 |-|-|
 | `bun install` | once after the copy; commit `bun.lock` |
-| `make check` | the whole gate: format, lint, Effect lint, types, `basalt-server doctor`, tests |
+| `make check` | the whole gate: format, lint, Effect lint, types, pin compare, `basalt-server doctor`, tests |
 | `make check-fast` | the static checks only |
 | `make deploy`, `make verify`, `make version` | stubs that exit 1 and name what each must do: wire them for the host this server runs on |
 
