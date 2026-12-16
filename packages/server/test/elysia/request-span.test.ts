@@ -8,7 +8,7 @@ import {
   type TextMapPropagator,
 } from '@opentelemetry/api'
 import { AsyncLocalStorageContextManager } from '@opentelemetry/context-async-hooks'
-import { W3CTraceContextPropagator } from '@opentelemetry/core'
+import { isTracingSuppressed, W3CTraceContextPropagator } from '@opentelemetry/core'
 import {
   InMemorySpanExporter,
   SimpleSpanProcessor,
@@ -278,6 +278,43 @@ test('/health gets no span, and the app still answers it', async () => {
   await (await call('/notes')).arrayBuffer()
   await until(() => servers().length === 1, 'the span')
   expect(servers().map((span) => span.name)).toEqual(['GET /notes'])
+})
+
+test('an ignored or refused request runs with tracing suppressed, so its children record nothing', async () => {
+  const seen: boolean[] = []
+  const app = new Elysia()
+    .use(
+      requestSpan({
+        tracer,
+        ignorePaths: ['/health'],
+        shouldTrace: (request) => !new URL(request.url).pathname.startsWith('/private/'),
+      }),
+    )
+    .get('/:name', ({ params }) => {
+      seen.push(isTracingSuppressed(context.active()))
+      tracer.startActiveSpan('active-child', (span) => span.end())
+      const manual = tracer.startSpan('manual-child', {}, trace.setSpan(context.active(), trace.getActiveSpan()!))
+      manual.end()
+      return params.name
+    })
+    .get('/private/:id', () => {
+      seen.push(isTracingSuppressed(context.active()))
+      tracer.startActiveSpan('private-child', (span) => span.end())
+      return 'hidden'
+    })
+  const health = await app.handle(new Request('http://localhost/health'))
+  const hidden = await app.handle(new Request('http://localhost/private/1'))
+  expect([await health.text(), await hidden.text()]).toEqual(['health', 'hidden'])
+  expect(seen).toEqual([true, true])
+  expect(exporter.getFinishedSpans()).toEqual([])
+  // A traced request is not suppressed: its children and its span are recorded.
+  await app.handle(new Request('http://localhost/open'))
+  expect(seen).toEqual([true, true, false])
+  expect(exporter.getFinishedSpans().map((span) => span.name).toSorted()).toEqual([
+    'GET /:name',
+    'active-child',
+    'manual-child',
+  ])
 })
 
 test('an inbound traceparent continues its trace; without one the span is a root', async () => {

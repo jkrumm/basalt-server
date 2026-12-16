@@ -14,6 +14,7 @@
  */
 import {
   context,
+  createContextKey,
   propagation,
   ROOT_CONTEXT,
   SpanKind,
@@ -26,6 +27,10 @@ import {
   type Tracer,
 } from '@opentelemetry/api'
 import { Elysia, ParseError } from 'elysia'
+
+// The key `suppressTracing` of `@opentelemetry/core` sets (`Symbol.for`, so the same key): built here because core is an
+// optional peer and this module loads without it. A tracer reads it, and starts a non-recording span.
+const SUPPRESS_TRACING = createContextKey('OpenTelemetry SDK Context Key SUPPRESS_TRACING')
 
 const METHODS = new Set(['GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'])
 
@@ -119,7 +124,12 @@ export function requestSpan(options: RequestSpanOptions = {}) {
   }
   return new Elysia()
     .wrap((handle) => (request: Request, ...rest: unknown[]) => {
-      if (!traced(request)) return handle(request, ...rest)
+      // An ignored request has no span, and nothing it starts becomes a root trace of its own.
+      if (!traced(request)) {
+        return context.with(context.active().setValue(SUPPRESS_TRACING, true), () =>
+          handle(request, ...rest),
+        )
+      }
       const method = METHODS.has(request.method) ? request.method : '_OTHER'
       const parent = parentOf(request.headers)
       const span = tracer.startSpan(
