@@ -290,4 +290,9 @@ test('Postgres stops under load: requests answer 503 problems and /health degrad
   expect(refusedSpans.every((span) => span.status.code === SpanStatusCode.ERROR)).toBe(true)
   const jobSpans = telemetry.spans.filter((span) => span.name === 'outbox.deliver')
   expect(jobSpans.every((span) => span.kind === SpanKind.CONSUMER)).toBe(true)
+
+  // The probe ran every 50 ms through all of this and left no span: at 5 s each tick would be a root trace.
+  const queries = telemetry.spans.flatMap((span) => span.attributes['db.query.text'] ?? [])
+  expect(queries.length).toBeGreaterThan(0)
+  expect(queries.filter((text) => text === 'SELECT 1')).toEqual([])
 }, 90_000)

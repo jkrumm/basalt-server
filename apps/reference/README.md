@@ -74,7 +74,7 @@ Set `NODE_ENV=production` beside `APP_ENV=prod`: Elysia reads it to keep interna
 `docs/example.md` has the table: the upstream's 429 and 5xx storm (`test/summary.test.ts`, on a TestClock), Postgres stopping and starting
 under load, SIGTERM with a request, a stream and a socket open (`test/faults.server.test.ts`), a client that leaves and a
 fan-out that fails (`test/faults.test.ts`). While Postgres is away a request answers 503 `database_unavailable` with
-`Retry-After: 1`, and `/health` says `degraded` (`services/probe.ts` asks on a pool of its own every 5 s). `make dev-db` starts a
+`Retry-After: 1`, and `/health` says `degraded` (`services/probe.ts` asks on a pool of its own every 5 s, with the tracer off). `make dev-db` starts a
 local Postgres from `compose.yaml` for running the app by hand.
 
 ## Event stream
