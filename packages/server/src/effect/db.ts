@@ -27,12 +27,22 @@ export type PoolOptions = {
   readonly max: number
   /** shown in `pg_stat_activity` */
   readonly applicationName: string
-  /** Settings sent in every connection's startup packet, such as `statement_timeout`, in milliseconds as text. */
+  /**
+   * Settings sent in every connection's startup packet, such as `statement_timeout`, in milliseconds as text. A key
+   * given here replaces the pool's default (`idle_in_transaction_session_timeout`, below).
+   */
   readonly startupParameters?: Readonly<Record<string, string>>
 }
 
 /** Opening a connection, or waiting for a free one, fails after this instead of waiting forever. */
 const CONNECT_TIMEOUT = '10 seconds'
+
+/**
+ * What every serving connection starts with. `Effect.timeout` around `Transactions.run` does not end BEGIN, COMMIT or
+ * ROLLBACK (`EFFECT.md`, "Transactions and time limits"), so the server ends a session that holds a transaction open
+ * and does nothing. `statement_timeout` has no default: a server with a long statement would fail on the bump.
+ */
+const SERVING_PARAMETERS = { idle_in_transaction_session_timeout: '60000' }
 
 /** The serving pool. Nothing connects before the first query. */
 export const poolLayer = (options: PoolOptions) =>
@@ -40,7 +50,7 @@ export const poolLayer = (options: PoolOptions) =>
     url: Redacted.make(options.url),
     maxConnections: options.max,
     applicationName: options.applicationName,
-    ...(options.startupParameters ? { startupParameters: options.startupParameters } : {}),
+    startupParameters: { ...SERVING_PARAMETERS, ...options.startupParameters },
     connectTimeout: CONNECT_TIMEOUT,
     acquireTimeout: CONNECT_TIMEOUT,
   })

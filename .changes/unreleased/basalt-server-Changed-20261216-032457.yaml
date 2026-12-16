@@ -1,0 +1,4 @@
+project: basalt-server
+kind: Changed
+body: databaseLayer and poolLayer start every connection with idle_in_transaction_session_timeout at 60 s, because Effect.timeout around Transactions.run does not end a BEGIN, COMMIT or ROLLBACK that gets no answer; a startupParameters key replaces it, and statement_timeout stays the server's own.
+time: 2026-12-16T03:24:57.130649+01:00
