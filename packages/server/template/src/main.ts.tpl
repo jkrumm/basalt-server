@@ -4,7 +4,7 @@
  * reverse), then the telemetry flush. Signals, the deadline and the exit are `basalt-server/lifecycle`'s.
  */
 import { bootRuntime, runner } from 'basalt-server/effect'
-import { createLifecycle, drainListener, errorLine } from 'basalt-server/lifecycle'
+import { createLifecycle, drainListener } from 'basalt-server/lifecycle'
 import { createLog } from 'basalt-server/telemetry'
 import * as Layer from 'effect/Layer'
 import * as Logger from 'effect/Logger'
@@ -40,7 +40,8 @@ const app = createApp({
   health: lifecycle.health,
   tokens: env.tokens,
   run: runner(runtime),
-  report: (error) => log.error(`failed: ${errorLine(error)}`, { error }),
+  // The error goes beside the line, never into it: `dropLogErrorMessages` scrubs the `exception.*` attributes alone.
+  report: (error) => log.error('failed', { error }),
 })
 const server = await lifecycle.boot('listen', () => {
   const listening = app.listen({ port: env.port, hostname: env.host }).server

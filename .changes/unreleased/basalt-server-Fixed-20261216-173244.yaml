@@ -1,0 +1,4 @@
+project: basalt-server
+kind: Fixed
+body: 'A server scaffolded by `basalt-server init` keeps error messages out of its exported log records: its report line no longer carries the message, and it passes `dropLogErrorMessages`.'
+time: 2026-12-16T17:32:44.543396+01:00
