@@ -1,0 +1,4 @@
+project: basalt-server
+kind: Changed
+body: The lifecycle’s log records carry an error’s message in `exception.message` only, no longer in the body.
+time: 2026-12-16T15:58:42.60596+01:00

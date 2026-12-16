@@ -7,7 +7,7 @@
 import { bootRuntime, runner } from 'basalt-server/effect'
 import { underActiveSpan } from 'basalt-server/effect/tracing'
 import { createFeed } from 'basalt-server/elysia'
-import { createLifecycle, drainListener, errorLine } from 'basalt-server/lifecycle'
+import { createLifecycle, drainListener } from 'basalt-server/lifecycle'
 import { createLog } from 'basalt-server/telemetry'
 import * as Effect from 'effect/Effect'
 import * as Layer from 'effect/Layer'
@@ -73,7 +73,7 @@ const app = createApp({
   feed,
   sockets,
   relay: relaySender(env.otlpEndpoint, env.otlpHeaders),
-  report: (error) => log.error(`failed: ${errorLine(error)}`, { error }),
+  report: (error) => log.error('failed', { error }),
 })
 const server = await lifecycle.boot('listen', () => {
   const listening = app.listen({

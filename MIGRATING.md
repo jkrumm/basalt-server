@@ -3,6 +3,12 @@
 One section per release a server has to act on, newest first. A server that runs without the packages starts at
 "Adopting 1.0". Sections for releases older than the oldest installed one are removed; git has them.
 
+## basalt-server 3.5.0: error messages in log records
+
+`loggingLayer` sends a failure's message as it is. A server whose messages may hold what a user typed passes `logRecordProcessors: [dropLogErrorMessages]` (`basalt-server/telemetry`) to `startTelemetry`, and logs a cause or an `error` attribute rather than the message in the text (`src/telemetry/SIGNALS.md` says what is covered).
+
+The lifecycle's records no longer hold the message in the body: `boot failed at "<step>"`, `uncaughtException`, `drain: step "<name>" failed`. It is in `exception.message`; a search that matched it in the body moves there. The console lines are unchanged.
+
 ## basalt-server 3.4.0: database spans are named by their statement
 
 A statement's span used to be named by the database (`postgres` or the `db.namespace`), so every statement of a server grouped as one operation. It is now named by `db.query.summary`, `SELECT notes` or `INSERT shipping_details SELECT orders`, and carries `db.operation.name`; `db.query.text` is unchanged. A dashboard or alert that groups or filters by `SpanName` equal to the database name moves to `db.system.name` (or `db.namespace`) for the database and to the new names or `db.operation.name` for the statement. A transaction control (`BEGIN`, `COMMIT`) keeps its name.
@@ -11,7 +17,7 @@ A statement's span used to be named by the database (`postgres` or the `db.names
 
 `basalt-server doctor` has three more findings, each for a part the package ships that a server wrote for itself. A server may allow each with a reason; none fails an install.
 
-1. **`effect-logging`**: a file imports `tracingLayer` from `basalt-server/effect/tracing` and no file imports `loggingLayer`, so `Effect.log` stays on the console and its records carry no trace id. Provide `loggingLayer` beside `tracingLayer` (`Layer.provideMerge(loggingLayer)`). Tests are not read.
+1. **`effect-logging`**: a file imports `tracingLayer` from `basalt-server/effect/tracing` and no file imports `loggingLayer`, so `Effect.log` stays on the console and its records carry no trace id. Provide `loggingLayer` beside `tracingLayer` (`Layer.provideMerge(loggingLayer)`). Tests are not read. From 3.5.0, `logRecordProcessors: [dropLogErrorMessages]` on `startTelemetry` keeps error messages out of those records; a server whose messages may hold data passes it in the same change.
 2. **`local-request-span`**: a span of your own with kind SERVER (`kind: SpanKind.SERVER`, a kind table with `server: SpanKind.SERVER`). One that starts after the handler ran makes every server span a root. Use `requestSpan` from `basalt-server/elysia`, first on the app, so the handler's spans and logs are its children. Test files are not read.
 3. **`local-logger`**: a severity table of your own (`info: SeverityNumber.INFO`, or `SeverityNumber.INFO, 'INFO'` passed beside its text). Use `createLog` from `basalt-server/telemetry`: it writes the console line and the record. A single record emit with `severityNumber` is no finding; test files are not read.
 

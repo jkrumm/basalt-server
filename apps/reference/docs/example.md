@@ -84,7 +84,7 @@ bar the one in `test/stream.test.ts` that measures Bun's own idle timer.
 | Part | File | Test |
 |-|-|-|
 | `createLifecycle`, `drainListener` | `src/index.ts` | `test/smoke.server.test.ts` |
-| `errorLine` | `src/services/report.ts` | `test/jobs.server.test.ts` |
+| `errorLine` | `src/services/gateway.ts` | `test/jobs.server.test.ts` |
 | `createHealth` | `src/http/spec.ts` | `test/app.test.ts` |
 | `drainSockets` | `src/http/socket.ts` | `test/socket.test.ts`, `test/faults.server.test.ts` |
 | `DRAIN_CLOSE_CODE`, `SOCKETS_BOUND_MS` | `test/socket.test.ts` | `test/socket.test.ts` |
@@ -108,6 +108,7 @@ bar the one in `test/stream.test.ts` that measures Bun's own idle timer.
 |-|-|-|
 | `startTelemetry` | `src/telemetry.ts` | `test/telemetry.test.ts` |
 | `parseOtlpHeaders` | `src/core/env.ts` | `test/env.test.ts` |
+| `dropLogErrorMessages` | `src/telemetry.ts` | `test/telemetry.test.ts` |
 | `withSpan` | `test/telemetry.test.ts` | `test/telemetry.test.ts` |
 | `createLog` | `src/index.ts` | `test/telemetry.test.ts` |
 | `createOtlpSender` | `src/http/relay.ts` | `test/relay.test.ts` |

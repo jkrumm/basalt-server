@@ -36,7 +36,11 @@ function exception(error: unknown): Attributes {
   return attributes
 }
 
-/** One record on the global logger; a throw (a processor may) is dropped, so no exit depends on telemetry. */
+/**
+ * One record on the global logger. A body never holds an error's message: that is `exception.message`, which
+ * `dropLogErrorMessages` drops. A throw
+ * (a processor may) is dropped, so no exit depends on telemetry.
+ */
 function record(
   event: string,
   severityNumber: SeverityNumber,
@@ -201,10 +205,11 @@ export function createLifecycle(options: LifecycleOptions): Lifecycle {
         }
       } catch (error) {
         stepFailed = true
-        const line = `drain: step "${step.name}" failed: ${errorLine(error)}`
-        out.error(line)
-        record('drain.step.failed', SeverityNumber.ERROR, line, () => ({
+        const what = `drain: step "${step.name}" failed`
+        out.error(`${what}: ${errorLine(error)}`)
+        record('drain.step.failed', SeverityNumber.ERROR, what, () => ({
           'basalt.lifecycle.step': step.name,
+          ...exception(error),
         }))
       } finally {
         cancelStep?.()
@@ -227,7 +232,7 @@ export function createLifecycle(options: LifecycleOptions): Lifecycle {
       const line = `${crash}: ${errorLine(cause)}`
       if (options.console) out.error(line, cause)
       else out.error(line)
-      record('crash', SeverityNumber.ERROR, line, () => exception(cause))
+      record('crash', SeverityNumber.ERROR, crash, () => exception(cause))
       void drain(crash)
     })
   }
@@ -241,9 +246,9 @@ export function createLifecycle(options: LifecycleOptions): Lifecycle {
         return await run()
       } catch (error) {
         failed = true
-        const line = `boot failed at "${name}": ${errorLine(error)}`
-        out.error(line)
-        record('boot.failed', SeverityNumber.ERROR, line, () => exception(error))
+        const what = `boot failed at "${name}"`
+        out.error(`${what}: ${errorLine(error)}`)
+        record('boot.failed', SeverityNumber.ERROR, what, () => exception(error))
         void drain('boot failure')
         return new Promise<never>(() => {})
       }

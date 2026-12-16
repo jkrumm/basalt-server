@@ -6,6 +6,7 @@ import {
   type Lifecycle,
   type LifecycleOptions,
 } from '../../src/lifecycle/index.ts'
+import { dropLogErrorMessages } from '../../src/telemetry/index.ts'
 import { recordingTelemetry, type RecordingTelemetry } from '../../src/test-kit/telemetry.ts'
 
 type Event = Parameters<NonNullable<LifecycleOptions['process']>['on']>[0]
@@ -378,7 +379,7 @@ test.each(['uncaughtException', 'unhandledRejection'] as const)(
     const [log] = crashes
     expect(log?.scope).toBe('basalt-server/lifecycle')
     expect(log?.severityText).toBe('ERROR')
-    expect(log?.body).toBe(`${crash}: relation "users" does not exist`)
+    expect(log?.body).toBe(crash)
     expect(log?.attributes['exception.type']).toBe('TypeError')
     expect(log?.attributes['exception.message']).toBe('relation "users" does not exist')
     const stack = String(log?.attributes['exception.stacktrace'])
@@ -436,7 +437,7 @@ test('a failed boot step is one ERROR log record with its type and stack', async
   )
   expect(failed).toHaveLength(1)
   expect(failed[0]?.severityText).toBe('ERROR')
-  expect(failed[0]?.body).toBe('boot failed at "migration": relation "users" does not exist')
+  expect(failed[0]?.body).toBe('boot failed at "migration"')
   expect(failed[0]?.attributes['exception.type']).toBe('TypeError')
   expect(String(failed[0]?.attributes['exception.stacktrace'])).toStartWith('    at ')
   expect(JSON.stringify(recording.logs)).not.toContain('secret-param')
@@ -479,8 +480,9 @@ test('a failed step is a drain.step.failed record with the step name', async () 
   )
   expect(failed).toHaveLength(1)
   expect(failed[0]?.severityText).toBe('ERROR')
-  expect(failed[0]?.body).toBe('drain: step "listener" failed: boom')
+  expect(failed[0]?.body).toBe('drain: step "listener" failed')
   expect(failed[0]?.attributes['basalt.lifecycle.step']).toBe('listener')
+  expect(failed[0]?.attributes['exception.message']).toBe('boom')
 })
 
 test('a slow step is a WARN record and a step past the deadline a drain.stuck record', async () => {
@@ -505,6 +507,28 @@ test('a slow step is a WARN record and a step past the deadline a drain.stuck re
     { 'basalt.lifecycle.event': 'drain.stuck', 'basalt.lifecycle.step': 'listener' },
     'ERROR',
   ])
+})
+
+test('with dropLogErrorMessages no lifecycle record carries an error message', async () => {
+  recording = recordingTelemetry({ logRecordProcessors: [dropLogErrorMessages] })
+  const { lifecycle, emit, exited } = setup()
+  lifecycle.onDrain('listener', () => {
+    throw new Error('secret-step')
+  })
+  void lifecycle.boot('migration', () => {
+    throw new Error('secret-boot')
+  })
+  emit('uncaughtException', new Error('secret-crash'))
+  await exited
+
+  expect(recording.logs.map((log) => log.body)).toEqual(
+    expect.arrayContaining([
+      'boot failed at "migration"',
+      'uncaughtException',
+      'drain: step "listener" failed',
+    ]),
+  )
+  expect(JSON.stringify(recording.logs)).not.toContain('secret')
 })
 
 test('a log record processor that throws changes neither the drain nor the exit', async () => {
