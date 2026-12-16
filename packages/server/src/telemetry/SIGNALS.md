@@ -23,6 +23,8 @@ Logs: `createLifecycle` writes the drain, a slow or failed step, a failed boot a
 
 `runProcess` (`basalt-server/process`) runs in a span `process.run` with `process.executable.name` (the program's file name), `process.exit.code` (absent when a signal ended it) and `basalt.process.timed_out`. Its status is error on a timeout or anything but exit 0. No argument goes into it.
 
+`requestSpan` (`basalt-server/elysia`) sets the boolean `basalt.http.stream` on the server span of a streamed response (an SSE or chunked body). That span lasts as long as the stream, so a latency read leaves a span with it out.
+
 - These are the OpenTelemetry API (`trace`, `metrics`, `logs`, `context`, `propagation`); a log line is `createLog({ scope }).info(message, attributes)`, which writes the console line and one record in the active trace (`false` as `console` writes the record alone, a function writes the line itself; an `Error` attribute becomes `exception.*`). Effect code logs with `Effect.log` under `loggingLayer`. Without an endpoint the signals do nothing and a log keeps its console line.
 - **Create a meter (`metrics.getMeter(name).createCounter(...)`) after `startTelemetry`**, never at module top level (imports run first): an instrument made earlier stays silent for good.
 - An observable gauge exports only the attribute sets observed in its current callback; stop observing a set to end its series. An omitted series is not a zero: observe zero explicitly when a consumer needs it. No other instrument ends a series: a counter, histogram, up-down counter, observable (up-down) counter or `createGauge` repeats each attribute set until the process ends, so report a count that has to disappear or drop as an observable gauge.
