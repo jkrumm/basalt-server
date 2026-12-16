@@ -1,7 +1,7 @@
 /** The app's telemetry against a stub OTLP receiver. */
-import { expect, test } from 'bun:test'
+import { expect, spyOn, test } from 'bun:test'
 import { recordingTelemetry } from 'basalt-server/test'
-import { createOtlpSender, withSpan } from 'basalt-server/telemetry'
+import { createLog, createOtlpSender, withSpan } from 'basalt-server/telemetry'
 import { parseEnv } from '../src/core/env.ts'
 import { startAppTelemetry } from '../src/telemetry.ts'
 
@@ -164,6 +164,24 @@ test('work outside Effect runs in a span of its own', async () => {
     recording.stop()
   }
   expect(recording.spans).toMatchObject([{ name: 'notes.export', attributes: { format: 'json' } }])
+})
+
+test('a log line is recorded in the active trace', async () => {
+  const recording = recordingTelemetry()
+  const printed = spyOn(console, 'log').mockImplementation(() => {})
+  try {
+    const log = createLog({ scope: 'basalt-reference' })
+    await withSpan('notes.export', {}, () => log.info('exported', { notes: 2 }))
+    const [span] = recording.spans
+    expect(span).toBeDefined()
+    expect(recording.logs).toMatchObject([
+      { body: 'exported', attributes: { notes: 2 }, traceId: span?.traceId, spanId: span?.spanId },
+    ])
+    expect(printed).toHaveBeenCalledWith('exported {"notes":2}')
+  } finally {
+    printed.mockRestore()
+    recording.stop()
+  }
 })
 
 test('sends the uptime gauge with the resource attributes', async () => {

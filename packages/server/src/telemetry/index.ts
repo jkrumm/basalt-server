@@ -29,6 +29,7 @@ export { createOtlpSender, type OtlpSendResult, type OtlpSenderOptions } from '.
 import { telemetryResource, type ResourceOptions } from './resource.ts'
 import { idGenerator } from './root-span.ts'
 export { startRootSpan, type RootSpanOptions } from './root-span.ts'
+export { createLog, type Log, type LogLevel, type LogLine, type LogOptions } from './log.ts'
 export { withSpan, type WithSpanOptions } from './span.ts'
 import { deltaObservableGauges } from './temporality.ts'
 

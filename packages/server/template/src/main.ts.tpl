@@ -5,6 +5,7 @@
  */
 import { bootRuntime, runner } from 'basalt-server/effect'
 import { createLifecycle, drainListener, errorLine } from 'basalt-server/lifecycle'
+import { createLog } from 'basalt-server/telemetry'
 import * as Layer from 'effect/Layer'
 import * as Logger from 'effect/Logger'
 import { parseEnv } from './core/env.ts'
@@ -19,6 +20,7 @@ const lines = Logger.make(({ message, logLevel }) => {
   else console.log(text)
 })
 
+const log = createLog({ scope: '{{name}}' })
 const lifecycle = createLifecycle({ version: process.env['GIT_SHA'] })
 
 const env = await lifecycle.boot('env', () => parseEnv(process.env))
@@ -38,7 +40,7 @@ const app = createApp({
   health: lifecycle.health,
   tokens: env.tokens,
   run: runner(runtime),
-  report: (error) => console.error(`failed: ${errorLine(error)}`),
+  report: (error) => log.error(`failed: ${errorLine(error)}`, { error }),
 })
 const server = await lifecycle.boot('listen', () => {
   const listening = app.listen({ port: env.port, hostname: env.host }).server
@@ -47,4 +49,4 @@ const server = await lifecycle.boot('listen', () => {
   return listening
 })
 
-console.log(`listening on ${server.url.origin} (${env.appEnv}, ${env.version})`)
+log.info(`listening on ${server.url.origin} (${env.appEnv}, ${env.version})`)
