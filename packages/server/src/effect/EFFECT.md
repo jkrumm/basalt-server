@@ -23,7 +23,7 @@ Only `src/index.ts` reads `process.env`. A server with other folders names them 
 | `basalt-server/effect/tracing` (needs `@effect/opentelemetry`, `@opentelemetry/sdk-logs`, `@opentelemetry/resources`) | Effect's spans and logs through the OpenTelemetry bridge; "Tracing and logs" below |
 | `HttpClientLive({ key })`, `ResilientHttpClient` | rate limit, transient retries under `retryAfterAtMost`, circuit breaker last; no redirect is followed. Only GET, HEAD, OPTIONS, PUT, DELETE and a POST or PATCH with an `idempotency-key` header are retried: any other request runs once, unless `retryNonIdempotent: true`. Options: `retries`, `retryNonIdempotent`, `retryAfterAtMost` (5xx and 408 only: a 429 waits its `Retry-After` in the limiter, so put `Effect.timeout` on the call), `rate`, `breaker`; and three that are off by default and described under "Client spans". |
 | `Transactions` | `run(work)`: one ambient transaction; a database error is a defect (`createErrorProblem` answers an outage as a 503) |
-| `basalt-server/effect/db` | `databaseLayer({ url, max, applicationName, startupParameters })` (Drizzle's Effect driver and `Transactions` on one `@effect/sql-pg` pool), `Db`, `migrateOnStart({ url, migrationsFolder, migrationsSchema, applicationName, lockNamespace })` under an advisory lock; `isDatabaseUnavailable(error)`, which loads no Elysia, for a db layer that retries: a `SqlError` `ConnectionError` or `StatementTimeoutError`, or inside a SQL error Postgres's connection and shutdown codes, a cancelled statement (57014) and the socket and DNS codes, however Drizzle or a `Cause` wraps it |
+| `basalt-server/effect/db` | `databaseLayer({ url, max, applicationName, startupParameters })` (Drizzle's Effect driver and `Transactions` on one `@effect/sql-pg` pool; every connection starts with `idle_in_transaction_session_timeout` 60 s, a key of `startupParameters` replaces it, and `statement_timeout` is the server's own), `Db`, `migrateOnStart({ url, migrationsFolder, migrationsSchema, applicationName, lockNamespace })` under an advisory lock; `isDatabaseUnavailable(error)`, which loads no Elysia, for a db layer that retries: a `SqlError` `ConnectionError` or `StatementTimeoutError`, or inside a SQL error Postgres's connection and shutdown codes, a cancelled statement (57014) and the socket and DNS codes, however Drizzle or a `Cause` wraps it |
 | `basalt-server/effect/libpq` | `withLibpqDefaults(url, { host, port, user })`: `@effect/sql-pg` reads no `PG*` variable, so a URL without a host needs them folded in. Plain TypeScript: a core folder may import it. |
 | `basalt-server/test/effect` | `memoryTransactions` and `onCommit` (a fake store's writes apply when the transaction commits), `testRuntime(layer, { start })` (a `TestClock`; `advance(ms)`) |
 
@@ -81,3 +81,21 @@ Effect's `HttpClient` marks every 4xx and 5xx response a failed client span (`er
 ## Time limits
 
 `Effect.timeout` fits a call to a service with a known bound. An agent, LLM or Hermes run never gets one: it runs as long as the work takes, and only an idle watchdog (no output for N minutes) stops it.
+
+## Transactions and time limits
+
+`Effect.timeout` around `Transactions.run` does not bound BEGIN, COMMIT or ROLLBACK: Effect's `withTransaction` runs them under `uninterruptibleMask` and restores only the connection wait and the body ([Effect-TS/effect#11477](https://github.com/Effect-TS/effect/issues/11477), effect and `@effect/sql-pg` 4.2.0). When the database stops answering without closing the socket, the run outlives its deadline until the answer comes or the socket closes, and a pooled connection keeps its locks. `test/effect/transactions.server.test.ts` measures it with a TCP proxy that holds the client's bytes (`halt()` closes the sockets, so it shows a database that is gone, not one that is silent): a 1 s `Effect.timeout`, a pool of one, the proxy silent from the phase named.
+
+| Silent from | Ends at the deadline | Pool once the proxy forwards again | Locks while silent |
+|-|-|-|-|
+| BEGIN | no | serves | none: the server never saw BEGIN |
+| a statement of the body | no, its ROLLBACK waits as well | serves | held |
+| COMMIT | no | serves | held |
+| ROLLBACK of a failing body | no | serves | held |
+| COMMIT, `idle_in_transaction_session_timeout` 1 s | yes: the server ends the session at 1 s and the COMMIT fails | serves | released after 1 s |
+| `halt()` during the body | yes: the statement fails with a lost connection at once | serves after `resume()` | none |
+
+- A deadline around `Transactions.run` bounds the work between BEGIN and COMMIT only while the database answers. The server's limits end a session that does not: the pool sends `idle_in_transaction_session_timeout` 60 s on every connection, so a transaction that holds locks and does nothing is ended by the server within a minute. A key in `startupParameters` replaces it.
+- `statement_timeout` has no default, because a server with a long statement would fail on the bump. A server sets its own to bound a statement that never answers.
+- `migrateOnStart` uses a pool of its own without these settings.
+- The test asserts the table, so a fixed Effect turns it red: then drop this section's first paragraph and the four hang cases.

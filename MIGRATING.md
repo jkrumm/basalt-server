@@ -3,6 +3,10 @@
 One section per release a server has to act on, newest first. A server that runs without the packages starts at
 "Adopting 1.0". Sections for releases older than the oldest installed one are removed; git has them.
 
+## Unreleased: the pool ends an idle transaction after 60 s
+
+`databaseLayer` and `poolLayer` now start each connection with `idle_in_transaction_session_timeout` at 60 s, since a deadline around `Transactions.run` does not end a BEGIN, COMMIT or ROLLBACK that gets no answer (`src/effect/EFFECT.md`, "Transactions and time limits"). A server that holds a transaction open longer than a minute between statements passes its own value in `startupParameters`; `statement_timeout` stays yours to set.
+
 ## Unreleased: HttpClientLive retries only what is safe to send twice
 
 `HttpClientLive` used to send any request up to three times on a 5xx or a transport error, so a POST the upstream had
