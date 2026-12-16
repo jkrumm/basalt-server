@@ -337,6 +337,29 @@ test('an ignored or refused request runs with tracing suppressed, so its childre
   ).toEqual(['GET /:name', 'active-child', 'manual-child'])
 })
 
+test('the body of an ignored streamed response is read with tracing suppressed', async () => {
+  const app = new Elysia()
+    .use(requestSpan({ tracer, ignorePaths: ['/ticks'] }))
+    .get('/ticks', () => {
+      let sent = 0
+      // Every pull starts a span, in whatever context the reader is.
+      const body = new ReadableStream<Uint8Array>({
+        pull(controller) {
+          tracer.startActiveSpan('per-pull', (span) => span.end())
+          controller.enqueue(new TextEncoder().encode(`data: ${sent}\n\n`))
+          if (++sent === 3) controller.close()
+        },
+      })
+      return new Response(body, { headers: { 'content-type': 'text/event-stream' } })
+    })
+  const server = app.listen({ port: 0, hostname: '127.0.0.1' }).server
+  if (!server) throw new Error('no server')
+  stops.push(() => app.stop(true))
+  const body = await (await fetch(new URL('/ticks', server.url))).text()
+  expect(body).toContain('data: 2')
+  expect(exporter.getFinishedSpans()).toEqual([])
+})
+
 test('an inbound traceparent continues its trace; without one the span is a root', async () => {
   const { call } = serve()
   const traceId = '4bf92f3577b34da6a3ce929d0e0e4736'
