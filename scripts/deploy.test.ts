@@ -1,6 +1,7 @@
 /**
- * deploy.sh against a throwaway repo and home, with `launchctl`, `curl` and `bun` stubbed on PATH. The stubbed
- * service runs whatever `current` named at its last start, and a commit listed in `broken` never answers.
+ * deploy.sh against a throwaway repo and home, with `launchctl`, `curl`, `plutil`, `agw` and `bun` stubbed on PATH
+ * (`bun -e`, which verify parses answers with, runs the real one). The stubbed service runs whatever `current` named
+ * at its last start, and a commit listed in `broken` never answers.
  */
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
 import { existsSync } from 'node:fs'
@@ -29,7 +30,16 @@ case "$last" in
     [ -n "$running" ] && ! grep -qx "$running" "$STATE/broken" 2>/dev/null || exit 22
     printf '{"status":"ok","version":"%s"}' "$running" ;;
 esac`,
-  bun: `exit 0`,
+  bun: `[ "$1" = -e ] && exec "$REAL_BUN" "$@"
+exit 0`,
+  // The OTLP endpoint is set in the plist when the test says so; no value is ever read.
+  plutil: `[ -f "$STATE/plist-endpoint" ]`,
+  // What the collector's query tool answers: the source list, then a count whose body the test chose.
+  agw: `echo "$3 $4" >> "$STATE/agw"
+case "$3" in
+  clickstack_list_sources) cat "$STATE/sources.json" ;;
+  clickstack_table) cat "$STATE/points.json" ;;
+esac`,
   ps: `cat "$STATE/etime"`,
   sleep: `echo "$1" >> "$STATE/sleeps"`,
 }
@@ -100,6 +110,7 @@ beforeEach(async () => {
     BASALT_REFERENCE_HEALTH_WAIT_SECS: '2',
     STATE: state,
     ROOT_DIR: root,
+    REAL_BUN: process.execPath,
   }
   await run(['git', 'init', '-q', '--bare', '-b', 'master', join(tmp, 'origin.git')])
   await git('init', '-q', '-b', 'master')
@@ -216,4 +227,64 @@ describe('verify and version', () => {
     },
     TIMEOUT_MS,
   )
+})
+
+describe('verify telemetry', () => {
+  /** What the query tool answers, wrapped as `agw hdx query --format json` wraps it. */
+  const envelope = (body: unknown) => JSON.stringify({ isError: false, text: JSON.stringify(body) })
+  const answers = async (points: number) => {
+    await Bun.write(
+      join(state, 'sources.json'),
+      envelope({
+        sources: [
+          { id: 'logs-source', kind: 'log' },
+          { id: 'metrics-source', kind: 'metric' },
+        ],
+      }),
+    )
+    await Bun.write(
+      join(state, 'points.json'),
+      envelope({ result: { data: [{ points: String(points) }] } }),
+    )
+  }
+  const queries = async () => (await Bun.file(join(state, 'agw')).text()).trim().split('\n')
+  const verify = () => run(['bash', SCRIPT, 'verify'])
+  let sha: string
+
+  beforeEach(async () => {
+    sha = await commit()
+    expect((await deploy()).code).toBe(0)
+  })
+
+  test('is skipped with a line when no OTLP endpoint is set', async () => {
+    await answers(0)
+    const result = await verify()
+    expect(result.code).toBe(0)
+    expect(result.out).toContain('telemetry check skipped: no OTEL_EXPORTER_OTLP_ENDPOINT')
+    expect(existsSync(join(state, 'agw'))).toBe(false)
+  })
+
+  test('with the endpoint in env.tpl, passes on a point of the deployed version and asks the metric source', async () => {
+    await Bun.write(join(root, 'env.tpl'), 'API_TOKEN=token\nOTEL_EXPORTER_OTLP_ENDPOINT=x\n')
+    await answers(1)
+    const result = await verify()
+    expect(result.code).toBe(0)
+    expect(result.out).toContain(`telemetry: ${sha.slice(0, 7)} reports`)
+    const [, table] = await queries()
+    expect(table).toContain('clickstack_table')
+    expect(table).toContain('metrics-source')
+    expect(table).toContain('process.uptime')
+    expect(table).toContain(`\\u0027${sha.slice(0, 7)}\\u0027`)
+  })
+
+  test('with the endpoint in the plist, fails after the wait when the version sent no point', async () => {
+    await Bun.write(join(state, 'plist-endpoint'), '')
+    await answers(0)
+    const result = await verify()
+    expect(result.code).toBe(1)
+    expect(result.err).toContain(`no telemetry from ${sha.slice(0, 7)} in the last 15 minutes`)
+    // 120 s at 10 s a poll: 13 queries, 12 sleeps (the stub only records them).
+    expect((await queries()).filter((line) => line.startsWith('clickstack_table'))).toHaveLength(13)
+    expect((await Bun.file(join(state, 'sleeps')).text()).trim().split('\n')).toHaveLength(12)
+  })
 })

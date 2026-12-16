@@ -34,7 +34,10 @@ export type ProbeOptions = {
   readonly every?: Duration.Input
 }
 
-/** One check: a query that ends in 2 s, and the report it leaves. */
+/**
+ * One check: a query that ends in 2 s, and the report it leaves. It runs with the tracer off: a span per tick would
+ * be a root trace every 5 s, all of it noise.
+ */
 const check = Effect.gen(function* () {
   const sql = yield* SqlClient.SqlClient
   const readiness = yield* Readiness
@@ -45,7 +48,7 @@ const check = Effect.gen(function* () {
       onFailure: () => readiness.set('database', DATABASE_REASON),
     }),
   )
-})
+}).pipe(Effect.withTracerEnabled(false))
 
 /** Asks at once and then every `every`, as a fiber of the runtime that ends before the probe's pool closes. */
 export const probeLayer = (options: ProbeOptions) =>

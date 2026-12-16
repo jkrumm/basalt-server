@@ -2,7 +2,8 @@
 # Deploy and probe the reference app on its host, where launchd runs it.
 #
 #   deploy.sh [deploy]   release origin/master and switch to it; back to the last healthy release if it never answers
-#   deploy.sh verify     read-only: the service is loaded, healthy, on the recorded commit, and guards its notes
+#   deploy.sh verify     read-only: the service is loaded, healthy, on the recorded commit, guards its notes, and, with an
+#                        OTLP endpoint set, has sent telemetry from that commit
 #   deploy.sh version    print the recorded commit
 #
 #   ~/.basalt-reference/releases/<sha>   a clean export of that commit with its own node_modules
@@ -24,6 +25,9 @@ PLIST="$HOME/Library/LaunchAgents/$LABEL.plist"
 BASE_URL=http://127.0.0.1:7741 # the plist's PORT
 HEALTH_WAIT_SECS="${BASALT_REFERENCE_HEALTH_WAIT_SECS:-60}"
 KEEP_RELEASES=3
+TELEMETRY_WAIT_SECS="${BASALT_REFERENCE_TELEMETRY_WAIT_SECS:-120}"
+TELEMETRY_POLL_SECS=10
+TELEMETRY_WINDOW_MINUTES=15
 DOMAIN="gui/$(id -u)"
 
 log() { echo "[deploy] $*"; }
@@ -173,6 +177,56 @@ version() {
   }
 }
 
+# Why the telemetry check does not apply on this host, or nothing when it does. Names a key, never a value.
+telemetry_skip_reason() {
+  if ! grep -q '^OTEL_EXPORTER_OTLP_ENDPOINT=' "$ROOT/env.tpl" 2>/dev/null &&
+    ! plutil -extract EnvironmentVariables.OTEL_EXPORTER_OTLP_ENDPOINT raw "$PLIST" >/dev/null 2>&1; then
+    echo "no OTEL_EXPORTER_OTLP_ENDPOINT in env.tpl or the plist"
+  elif ! command -v agw >/dev/null 2>&1; then
+    echo "agw is not on PATH"
+  fi
+}
+
+# The result of an `agw hdx query` is an envelope whose `text` holds the tool's JSON; `bun -e` reads it from stdin.
+hdx() { agw hdx query "$1" "$2" --format json 2>/dev/null; }
+metric_source_id() {
+  hdx clickstack_list_sources '{}' | bun -e \
+    'const sources = JSON.parse(JSON.parse(await Bun.stdin.text()).text).sources; console.log(sources.find((s) => s.kind === "metric").id)' 2>/dev/null
+}
+uptime_points() { # <source id> <sha7>
+  local since query
+  since=$(date -u -v-"$TELEMETRY_WINDOW_MINUTES"M +%Y-%m-%dT%H:%M:%SZ 2>/dev/null ||
+    date -u -d "$TELEMETRY_WINDOW_MINUTES minutes ago" +%Y-%m-%dT%H:%M:%SZ)
+  query='{"sourceId":"'"$1"'","select":[{"aggFn":"count","metricType":"gauge","metricName":"process.uptime","alias":"points"}],'
+  query+='"where":"ServiceName = \u0027basalt-reference\u0027 AND ResourceAttributes[\u0027service.version\u0027] = \u0027'"$2"'\u0027",'
+  query+='"whereLanguage":"sql","startTime":"'"$since"'"}'
+  hdx clickstack_table "$query" | bun -e \
+    'console.log(Number(JSON.parse(JSON.parse(await Bun.stdin.text()).text).result.data[0].points))' 2>/dev/null
+}
+
+# A fresh process sends its first metrics after 60 s, so this polls: one `process.uptime` point of the deployed
+# version in the last 15 minutes. A metric, not a span: an idle app sends no span, but its uptime leaves every minute.
+verify_telemetry() { # <sha>
+  local sha7="${1:0:7}" reason source_id="" points
+  reason=$(telemetry_skip_reason)
+  if [[ -n "$reason" ]]; then
+    log "telemetry check skipped: $reason"
+    return 0
+  fi
+  local attempts=$((TELEMETRY_WAIT_SECS / TELEMETRY_POLL_SECS + 1)) i
+  for ((i = 0; i < attempts; i++)); do
+    ((i > 0)) && sleep "$TELEMETRY_POLL_SECS"
+    [[ -n "$source_id" ]] || source_id=$(metric_source_id)
+    [[ -n "$source_id" ]] || continue
+    points=$(uptime_points "$source_id" "$sha7")
+    if [[ "${points:-0}" =~ ^[0-9]+$ ]] && ((points >= 1)); then
+      log "telemetry: $sha7 reports"
+      return 0
+    fi
+  done
+  die "no telemetry from $sha7 in the last $TELEMETRY_WINDOW_MINUTES minutes"
+}
+
 verify() {
   local sha body code
   sha=$(version) || return 1
@@ -181,6 +235,7 @@ verify() {
   healthy_on "$body" "$sha" || die "health is not ok on $sha: $body"
   code=$(curl -s -m 5 -o /dev/null -w '%{http_code}' "$BASE_URL/notes")
   [[ "$code" == 401 ]] || die "GET /notes without a token answered $code, not 401"
+  verify_telemetry "$sha"
   log "verified: $sha is healthy and its notes need a token"
 }
 
