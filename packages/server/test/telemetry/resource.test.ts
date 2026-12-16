@@ -1,4 +1,6 @@
+import { SDK_INFO } from '@opentelemetry/core'
 import { expect, test } from 'bun:test'
+import { readFileSync } from 'node:fs'
 import { InMemorySpanExporter, SimpleSpanProcessor, TracerProvider } from '@opentelemetry/sdk-trace'
 
 import { telemetryResource, type ResourceOptions } from '../../src/telemetry/resource.ts'
@@ -22,6 +24,20 @@ async function exportedResource(input: ResourceOptions) {
   return exporter.getFinishedSpans()[0]?.resource.attributes
 }
 
+// The keys every resource carries beside the contract ones: the SDK, the package and the runtime.
+const manifest = JSON.parse(
+  readFileSync(new URL('../../package.json', import.meta.url), 'utf8'),
+) as { version: string }
+const identity = {
+  'telemetry.sdk.name': SDK_INFO['telemetry.sdk.name'],
+  'telemetry.sdk.language': 'nodejs',
+  'telemetry.sdk.version': SDK_INFO['telemetry.sdk.version'],
+  'telemetry.distro.name': 'basalt-server',
+  'telemetry.distro.version': manifest.version,
+  'process.runtime.name': 'bun',
+  'process.runtime.version': Bun.version,
+}
+
 test('a span carries the contract keys and a version of seven characters', async () => {
   expect(await exportedResource(options)).toEqual({
     'service.name': 'example-server',
@@ -29,7 +45,16 @@ test('a span carries the contract keys and a version of seven characters', async
     'service.version': '0123456',
     'deployment.environment.name': 'prod',
     'host.name': 'example-host',
+    ...identity,
   })
+})
+
+test("the resource names the SDK, the package and the runtime, which is Bun here and not SDK_INFO's node", async () => {
+  const attributes = await exportedResource(options)
+  expect(attributes?.['telemetry.sdk.version']).toMatch(/^\d+\.\d+\.\d+/)
+  expect(attributes?.['telemetry.distro.version']).toBe(manifest.version)
+  expect(attributes?.['process.runtime.name']).toBe('bun')
+  expect(SDK_INFO['process.runtime.name']).toBe('node')
 })
 
 test('dev needs no sha, and an empty host label stays unset', async () => {
@@ -38,6 +63,7 @@ test('dev needs no sha, and an empty host label stays unset', async () => {
     'service.name': 'example-server',
     'service.namespace': 'example',
     'deployment.environment.name': 'dev',
+    ...identity,
   })
 })
 
