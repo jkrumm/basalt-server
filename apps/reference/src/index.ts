@@ -8,6 +8,7 @@ import { bootRuntime, runner } from 'basalt-server/effect'
 import { underActiveSpan } from 'basalt-server/effect/tracing'
 import { createFeed } from 'basalt-server/elysia'
 import { createLifecycle, drainListener, errorLine } from 'basalt-server/lifecycle'
+import { createLog } from 'basalt-server/telemetry'
 import * as Effect from 'effect/Effect'
 import * as Layer from 'effect/Layer'
 import * as Logger from 'effect/Logger'
@@ -31,6 +32,7 @@ const lines = Logger.make(({ message, logLevel }) => {
   else console.log(text)
 })
 
+const log = createLog({ scope: 'basalt-reference' })
 const lifecycle = createLifecycle({ version: process.env['GIT_SHA'] })
 
 const env = await lifecycle.boot('env', () => parseEnv(process.env))
@@ -49,7 +51,7 @@ let stopListener: (() => Promise<void>) | undefined
 // in reverse). The telemetry flush is last, so it still sends what the steps before it recorded.
 lifecycle.onDrain('sockets', async () => {
   const left = await sockets.drain()
-  if (left > 0) console.log(`drain: ${left} sockets still open`)
+  if (left > 0) log.info(`drain: ${left} sockets still open`)
 })
 lifecycle.onDrain('event streams', async () => feed.close())
 lifecycle.onDrain('listener', () => stopListener?.())
@@ -71,7 +73,7 @@ const app = createApp({
   feed,
   sockets,
   relay: relaySender(env.otlpEndpoint, env.otlpHeaders),
-  report: (error) => console.error(`failed: ${errorLine(error)}`),
+  report: (error) => log.error(`failed: ${errorLine(error)}`, { error }),
 })
 const server = await lifecycle.boot('listen', () => {
   const listening = app.listen({
@@ -84,4 +86,4 @@ const server = await lifecycle.boot('listen', () => {
   return listening
 })
 
-console.log(`listening on ${server.url.origin} (${env.appEnv}, ${env.version})`)
+log.info(`listening on ${server.url.origin} (${env.appEnv}, ${env.version})`)

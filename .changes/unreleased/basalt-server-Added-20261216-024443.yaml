@@ -1,0 +1,4 @@
+project: basalt-server
+kind: Added
+body: 'basalt-server/telemetry exports createLog: one call writes a console line and an OpenTelemetry log record in the active trace.'
+time: 2026-12-16T02:44:43.758828+01:00
