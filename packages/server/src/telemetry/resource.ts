@@ -19,15 +19,25 @@ export type ResourceOptions = {
 /** A commit sha, which no placeholder (`local`, `dev`, `unknown`, `latest`, `0.0.0`) is. */
 const COMMIT_SHA = /^[0-9a-f]{7,64}$/i
 
-let distroVersion: string | undefined
-/** Read once, on the first resource: the release writes its tag into the manifest, so an installed copy reports its own version. */
-function distroVersionOf(): string {
-  distroVersion ??= (
-    JSON.parse(readFileSync(new URL('../../package.json', import.meta.url), 'utf8')) as {
-      version: string
-    }
-  ).version
-  return distroVersion
+/**
+ * The version a manifest names; the release writes its tag into the package's own, so an installed copy reports its
+ * release. `undefined` where the file is not there (a server that bundles this source): the key is left out, and the
+ * server still boots.
+ */
+export function manifestVersion(manifest: URL): string | undefined {
+  try {
+    const { version } = JSON.parse(readFileSync(manifest, 'utf8')) as { version?: unknown }
+    return typeof version === 'string' ? version : undefined
+  } catch {
+    return undefined
+  }
+}
+
+let distro: { version: string | undefined } | undefined
+/** Read once, on the first resource. */
+function distroVersionOf(): string | undefined {
+  distro ??= { version: manifestVersion(new URL('../../package.json', import.meta.url)) }
+  return distro.version
 }
 
 /** The runtime the process runs on; SDK_INFO says "node" under Bun. */
@@ -48,6 +58,7 @@ export function telemetryResource(options: ResourceOptions): Resource {
   if (appEnv === 'prod' && !COMMIT_SHA.test(gitSha ?? '')) {
     throw new Error('telemetry: GIT_SHA must be a commit sha in prod')
   }
+  const version = distroVersionOf()
   return resourceFromAttributes({
     'service.name': serviceName,
     'service.namespace': namespace,
@@ -56,7 +67,7 @@ export function telemetryResource(options: ResourceOptions): Resource {
     'telemetry.sdk.language': SDK_INFO['telemetry.sdk.language'],
     'telemetry.sdk.version': SDK_INFO['telemetry.sdk.version'],
     'telemetry.distro.name': 'basalt-server',
-    'telemetry.distro.version': distroVersionOf(),
+    ...(version ? { 'telemetry.distro.version': version } : {}),
     'process.runtime.name': RUNTIME.name,
     'process.runtime.version': RUNTIME.version,
     ...(gitSha ? { 'service.version': gitSha.slice(0, 7) } : {}),
