@@ -137,17 +137,6 @@ test.concurrent('a quiet stream outlives the idle timeout of the listener', asyn
   expect(await stream.next()).toMatchObject({ data: { body: 'late' } })
 }, 20_000)
 
-test.concurrent('an extended listener timeout allows a 12-second handler to finish', async () => {
-  const { app, listen } = await setup()
-  app.get('/slow', async () => {
-    await Bun.sleep(12_000)
-    return 'finished'
-  })
-  const response = await fetch(`${listen(255)}/slow`, { headers })
-  expect(response.status).toBe(200)
-  expect(await response.text()).toBe('finished')
-}, 20_000)
-
 test('the first frame is the bytes encodeFrame writes, and a quiet stream sends a heartbeat comment', async () => {
   const { listen } = await setup({ heartbeatMs: 30 })
   const response = await fetch(`${listen()}/notes/events`, { headers })

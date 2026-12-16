@@ -23,7 +23,7 @@ Paths are from `apps/reference`. A `*.server.test.ts` needs the PostgreSQL 16+ b
 
 Time that matters runs on a `TestClock`: the retry waits, the breaker's minute, the delivery ladder, the retention schedule. A
 test that waits on real I/O polls with `until`. `test/clock-discipline.test.ts` fails a wall-clock sleep over one second,
-bar the two in `test/stream.test.ts` that measure Bun's own idle timer.
+bar the one in `test/stream.test.ts` that measures Bun's own idle timer.
 
 ## Which part, where, proved by which test
 
