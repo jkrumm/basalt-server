@@ -20,6 +20,8 @@ await withSpan('invoice.render', { attributes: { 'invoice.format': 'pdf' } }, as
 
 Logs: `createLifecycle` writes the drain, a slow or failed step, a failed boot and a crash as records on the logger `basalt-server/lifecycle` (`basalt.lifecycle.event`; `src/lifecycle/DRAIN.md`).
 
+A trace or metric export that fails writes a WARN record on the logger `basalt-server/telemetry`: body `telemetry: <signal> export failed`, `basalt.telemetry.signal` (`traces` or `metrics`), `error.type` (the HTTP status or the error code, else the exporter's fixed text, such as `Request timed out`) and `basalt.telemetry.failures` (failures since the last record). One a signal in ten minutes, beside the stderr line; neither names the endpoint, a header or the collector's answer. A failed log export is the stderr line only, so it cannot feed itself. A `logRecordProcessors` entry sees the record.
+
 `basalt.event_loop.lag` is the latest a 1 s timer fired since the previous collection, so one stall shows however long the interval is. `jobLayer` (`basalt-server/effect`) emits the two `basalt.job.*` instruments, once a run (none for a run a drain ends under `interruptible`); a job without Effect is `startJob` of `basalt-server/job`, which emits the same two instruments and names, one root span `job.<name>` a run. Attribute values are fixed strings, never an id.
 
 `runProcess` (`basalt-server/process`) runs in a span `process.run` with `process.executable.name` (the program's file name), `process.exit.code` (absent when a signal ended it) and `basalt.process.timed_out`. Its status is error on a timeout or anything but exit 0. No argument goes into it.

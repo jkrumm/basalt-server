@@ -1,0 +1,4 @@
+project: basalt-server
+kind: Added
+body: A trace or metric export that fails now also sends a WARN record through the log signal, naming the signal and the status or error code; `telemetry.shutdown()` ends the logger provider after the other two, so a failure in the last flush is recorded too.
+time: 2026-12-16T16:41:23.712259+01:00

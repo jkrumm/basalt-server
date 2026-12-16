@@ -161,8 +161,13 @@ export function startTelemetry(options: TelemetryOptions): Telemetry {
   const stopEventLoopLag = options.eventLoopLag === false ? undefined : observeEventLoopLag(meter)
 
   const close = async () => {
-    const providers = [tracerProvider, loggerProvider, meterProvider]
-    const flushed = Promise.allSettled(providers.map(async (provider) => provider.shutdown()))
+    // The logger provider ends last: a trace or metric export that fails in this flush still writes its record. What
+    // is buffered now is sent at once, so it does not wait on the other two.
+    const flushed = Promise.allSettled([
+      tracerProvider.shutdown(),
+      meterProvider.shutdown(),
+      loggerProvider.forceFlush(),
+    ]).then(() => Promise.allSettled([loggerProvider.shutdown()]))
     // Past the bound the export is abandoned, not cancelled.
     const bound = Promise.withResolvers<void>()
     const timer = setTimeout(() => {
