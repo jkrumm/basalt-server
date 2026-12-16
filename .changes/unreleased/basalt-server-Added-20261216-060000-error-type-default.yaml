@@ -1,0 +1,4 @@
+project: basalt-server
+kind: Added
+body: '`startTelemetry` and `recordingTelemetry` give an error span that has no `error.type` the type of its first exception event, so an Effect span or a recorded exception can be grouped by error class; an `error.type` already set is kept.'
+time: 2026-12-16T06:00:00.000000+01:00

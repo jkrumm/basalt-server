@@ -1,7 +1,8 @@
 import * as OtelTracer from '@effect/opentelemetry/OtelTracer'
-import { SpanKind, trace } from '@opentelemetry/api'
+import { SpanKind, SpanStatusCode, trace } from '@opentelemetry/api'
 import { InMemorySpanExporter, SimpleSpanProcessor, TracerProvider } from '@opentelemetry/sdk-trace'
 import { afterEach, expect, test } from 'bun:test'
+import * as Data from 'effect/Data'
 import * as Effect from 'effect/Effect'
 import * as Layer from 'effect/Layer'
 import * as Logger from 'effect/Logger'
@@ -81,6 +82,26 @@ test.each([
   expect(await (await app.handle(new Request(`http://localhost${path}`))).text()).toBe('ok')
   await runtime.dispose()
   expect(telemetry.spans.map((span) => span.name).toSorted()).toEqual(names)
+})
+
+class Unreachable extends Data.TaggedError('Unreachable')<{}> {}
+
+test('a failing Effect span carries error.type from its exception, and a set one is kept', async () => {
+  telemetry = recordingTelemetry()
+  const runtime = ManagedRuntime.make(tracingLayer)
+  const fails = Effect.fail(new Unreachable()).pipe(Effect.withSpan('fails'))
+  const keeps = Effect.fail(new Unreachable()).pipe(
+    Effect.tapError(() => Effect.annotateCurrentSpan('error.type', '503')),
+    Effect.withSpan('keeps'),
+  )
+  await runtime.runPromise(Effect.exit(fails))
+  await runtime.runPromise(Effect.exit(keeps))
+  await runtime.dispose()
+
+  const spans = new Map(telemetry.spans.map((span) => [span.name, span]))
+  expect(spans.get('fails')?.status.code).toBe(SpanStatusCode.ERROR)
+  expect(spans.get('fails')?.attributes['error.type']).toBe('Unreachable')
+  expect(spans.get('keeps')?.attributes['error.type']).toBe('503')
 })
 
 test('underActiveSpan keeps the parent of the call, wherever the program runs', async () => {

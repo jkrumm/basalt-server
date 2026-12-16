@@ -28,6 +28,7 @@ export { parseOtlpHeaders } from './headers.ts'
 export { createOtlpSender, type OtlpSendResult, type OtlpSenderOptions } from './sender.ts'
 import { telemetryResource, type ResourceOptions } from './resource.ts'
 import { idGenerator } from './root-span.ts'
+import { spanDefaults } from './span-defaults.ts'
 export { startRootSpan, type RootSpanOptions } from './root-span.ts'
 export { createLog, type Log, type LogLevel, type LogLine, type LogOptions } from './log.ts'
 export { withSpan, type WithSpanOptions } from './span.ts'
@@ -76,7 +77,7 @@ export type TelemetryOptions = ResourceOptions & {
   readonly metricLabels?: Readonly<Record<string, readonly string[]>> | undefined
   /** `false` leaves out the `basalt.event_loop.lag` gauge and its timer. Default on. */
   readonly eventLoopLag?: boolean | undefined
-  /** Called in order before the trace exporter. Does not affect logs or metrics. */
+  /** Called in order before the trace exporter, after the package's own: an error span gets `error.type` from its exception first. Does not affect logs or metrics. */
   readonly spanProcessors?: readonly SpanProcessor[] | undefined
   /** Called in order on each log record before the log exporter. Does not affect spans or metrics. */
   readonly logRecordProcessors?: readonly LogRecordProcessor[] | undefined
@@ -109,6 +110,7 @@ export function startTelemetry(options: TelemetryOptions): Telemetry {
     resource,
     idGenerator,
     spanProcessors: [
+      spanDefaults(),
       ...(options.spanProcessors ?? []),
       new BatchSpanProcessor({
         exporter: reportExports('traces', new OTLPTraceExporter(target('traces'))),

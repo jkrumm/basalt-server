@@ -155,6 +155,39 @@ test('span processors run in order before OTLP export', async () => {
   expect(sent).not.toContain('original-')
 })
 
+test('an error span leaves with error.type from its exception, which a processor of the server already sees', async () => {
+  const bodies: string[] = []
+  const server = Bun.serve({
+    port: 0,
+    hostname: '127.0.0.1',
+    async fetch(request) {
+      if (new URL(request.url).pathname === '/v1/traces') bodies.push(await request.text())
+      return new Response()
+    },
+  })
+  servers.push(server)
+  const seen: unknown[] = []
+  const started = start({
+    endpoint: server.url.href,
+    spanProcessors: [
+      {
+        onStart() {},
+        onEnding: (span) => void seen.push(span.attributes['error.type']),
+        onEnd() {},
+        forceFlush: () => Promise.resolve(),
+        shutdown: () => Promise.resolve(),
+      },
+    ],
+  })
+  const span = trace.getTracer('test').startSpan('failing', {}, ROOT_CONTEXT)
+  span.recordException(new RangeError('out of range'))
+  span.setStatus({ code: SpanStatusCode.ERROR })
+  span.end()
+  await started.shutdown()
+  expect(seen).toEqual(['RangeError'])
+  expect(bodies.join()).toContain('error.type')
+})
+
 test('log record processors scrub bodies and attributes before OTLP export, in order', async () => {
   const bodies: string[] = []
   const server = Bun.serve({

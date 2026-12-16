@@ -42,6 +42,7 @@ import {
 } from '@opentelemetry/sdk-trace'
 
 import { idGenerator } from '../telemetry/root-span.ts'
+import { spanDefaults } from '../telemetry/span-defaults.ts'
 import { deltaObservableGauges } from '../telemetry/temporality.ts'
 
 export type RecordedSpan = {
@@ -272,7 +273,7 @@ export function recordingTelemetry(options: RecordingTelemetryOptions = {}): Rec
     throw new Error('recordingTelemetry: telemetry is already registered in this process')
   }
   recording = true
-  activeProcessors = [...(options.spanProcessors ?? [])]
+  activeProcessors = [spanDefaults(), ...(options.spanProcessors ?? [])]
   activeLogProcessors = [...(options.logRecordProcessors ?? [])]
   spans.reset()
   records.reset()
