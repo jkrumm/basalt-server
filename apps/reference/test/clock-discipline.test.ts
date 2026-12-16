@@ -1,6 +1,6 @@
 /**
- * A test of this app waits on a TestClock where time matters, and sleeps no more than a second on the wall's. The two
- * that cannot are the ones that measure Bun's own idle timer; they are named here, and any other long sleep fails.
+ * A test of this app waits on a TestClock where time matters, and sleeps no more than a second on the wall's. The one
+ * that cannot is the one that measures Bun's own idle timer; it is named here, and any other long sleep fails.
  */
 import { expect, test } from 'bun:test'
 import { readdir, readFile } from 'node:fs/promises'
@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url'
 
 const TESTS = fileURLToPath(new URL('.', import.meta.url))
 const LIMIT_MS = 1000
-/** Bun's idle timeout is real time, and what these two assert is that it is lifted. */
+/** Bun's idle timeout is real time, and what this one asserts is that it is lifted. */
 const MEASURES_BUN = new Set(['stream.test.ts'])
 
 async function sources(dir: string): Promise<string[]> {
@@ -22,7 +22,7 @@ async function sources(dir: string): Promise<string[]> {
   return found
 }
 
-test('no test sleeps over a second on the wall clock, bar the two that measure Bun', async () => {
+test('no test sleeps over a second on the wall clock, bar the one that measures Bun', async () => {
   const long: string[] = []
   for (const file of await sources(TESTS)) {
     if (file.endsWith('clock-discipline.test.ts')) continue
