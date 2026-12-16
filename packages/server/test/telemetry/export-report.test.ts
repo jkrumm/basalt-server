@@ -1,6 +1,8 @@
 import { expect, spyOn, test } from 'bun:test'
+import { logs } from '@opentelemetry/api'
 import { ExportResultCode } from '@opentelemetry/core'
 
+import { recordingTelemetry } from '../../src/test-kit/telemetry.ts'
 import { exportReport, reportExports } from '../../src/telemetry/export-report.ts'
 
 const ok = { code: ExportResultCode.SUCCESS }
@@ -49,6 +51,51 @@ test('a failure without an error still gets a line', () => {
   const { lines, send } = report()
   send(failed())
   expect(lines).toEqual(['telemetry: traces export failed: unknown error'])
+})
+
+test('a warning record repeats as the line does, and the log signal writes none', () => {
+  const recording = recordingTelemetry()
+  try {
+    const clock = { at: 0 }
+    const [traces, logSignal] = (['traces', 'logs'] as const).map((signal) =>
+      exportReport({ signal, now: () => clock.at, write: () => {} }),
+    )
+    traces?.(failed(coded(503)))
+    traces?.(failed(coded(503)))
+    logSignal?.(failed(coded(503)))
+    clock.at = 600_000
+    traces?.(failed(new Error('Request timed out')))
+    expect(recording.logs.map((record) => [record.body, record.attributes])).toEqual([
+      [
+        'telemetry: traces export failed',
+        {
+          'basalt.telemetry.signal': 'traces',
+          'basalt.telemetry.failures': 1,
+          'error.type': '503',
+        },
+      ],
+      [
+        'telemetry: traces export failed',
+        {
+          'basalt.telemetry.signal': 'traces',
+          'basalt.telemetry.failures': 2,
+          'error.type': 'Request timed out',
+        },
+      ],
+    ])
+  } finally {
+    recording.stop()
+  }
+})
+
+test('a log record processor that throws stops neither the line nor the report', () => {
+  using getLogger = spyOn(logs, 'getLogger').mockImplementation(() => {
+    throw new Error('processor')
+  })
+  const { lines, send } = report()
+  expect(() => send(failed(coded(503)))).not.toThrow()
+  expect(getLogger).toHaveBeenCalled()
+  expect(lines).toEqual(['telemetry: traces export failed: HTTP 503'])
 })
 
 test('the SDK gets a result even when saying it throws', () => {

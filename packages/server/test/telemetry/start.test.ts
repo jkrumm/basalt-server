@@ -380,6 +380,49 @@ test('a refused export writes one line a signal to stderr and quotes nothing', a
   ])
 })
 
+test.each(['traces', 'metrics'])(
+  'a refused %s export leaves as a warning on the log signal that quotes nothing',
+  async (signal) => {
+    using stderr = spyOn(console, 'error').mockImplementation(() => {})
+    const bodies: string[] = []
+    const server = Bun.serve({
+      port: 0,
+      hostname: '127.0.0.1',
+      async fetch(request) {
+        const { pathname } = new URL(request.url)
+        if (pathname === `/v1/${signal}`) return new Response('collector-answer', { status: 400 })
+        if (pathname === '/v1/logs') bodies.push(await request.text())
+        return new Response()
+      },
+    })
+    servers.push(server)
+    const started = start({ endpoint: server.url.href, headers: { 'x-key': 'header-value' } })
+    trace.getTracer('test').startSpan('work').end()
+    // The failure happens inside this flush.
+    await started.shutdown()
+    expect(stderr).toHaveBeenCalledWith(`telemetry: ${signal} export failed: HTTP 400`)
+    const sent = bodies.join()
+    expect(sent).toContain(`telemetry: ${signal} export failed`)
+    expect(sent).toContain('basalt.telemetry.signal')
+    expect(sent).toContain('error.type')
+    expect(sent).toContain('400')
+    for (const secret of ['collector-answer', 'header-value', server.url.host, 'Bad Request']) {
+      expect(sent).not.toContain(secret)
+    }
+  },
+)
+
+test('a refused log export stays on stderr and sends nothing after it', async () => {
+  using stderr = spyOn(console, 'error').mockImplementation(() => {})
+  const { seen, endpoint } = receiver(() => new Response(null, { status: 400 }))
+  const started = start({ endpoint, eventLoopLag: false })
+  logs.getLogger('test').emit({ body: 'working' })
+  await started.shutdown()
+  // One for the server's record, one for the metric export's warning.
+  expect(seen.filter((request) => request.path === '/v1/logs').length).toBeLessThanOrEqual(2)
+  expect(stderr).toHaveBeenCalledWith('telemetry: logs export failed: HTTP 400')
+})
+
 test('a root span leaves on the trace id the caller chose', async () => {
   const { endpoint } = receiver(() => new Response())
   start({ endpoint })

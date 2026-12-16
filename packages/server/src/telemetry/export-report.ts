@@ -1,7 +1,9 @@
 /**
- * Says on stderr that an export failed: the SDK reports it to a diagnostics logger nobody registers. A line
- * names the signal and the status or error code, never the endpoint, a header or the collector's answer.
+ * Says that an export failed: the SDK reports it to a diagnostics logger nobody registers. A stderr line, and for
+ * traces and metrics a WARN record, which a failing log export must not make: it would feed itself. Both name the
+ * signal and the status or error code, never the endpoint, a header or the collector's answer.
  */
+import { logs, ROOT_CONTEXT, SeverityNumber, type Attributes } from '@opentelemetry/api'
 import { ExportResultCode, type ExportResult } from '@opentelemetry/core'
 
 /** While a signal keeps failing it gets one line in this time, not one per batch. */
@@ -12,6 +14,17 @@ export type ExportReportOptions = {
   /** A clock in milliseconds that never goes back. */
   readonly now?: () => number
   readonly write?: (line: string) => void
+}
+
+/** On the provider `startTelemetry` registered. The root context: an export belongs to no request's trace. */
+function emitWarn(body: string, attributes: Attributes) {
+  logs.getLogger('basalt-server/telemetry').emit({
+    severityNumber: SeverityNumber.WARN,
+    severityText: 'WARN',
+    body,
+    attributes,
+    context: ROOT_CONTEXT,
+  })
 }
 
 export function exportReport(options: ExportReportOptions): (result: ExportResult) => void {
@@ -31,20 +44,37 @@ export function exportReport(options: ExportReportOptions): (result: ExportResul
     if (now() - writtenAt < REPEAT_MS) return
     const count = failures > 1 ? ` (${failures} failures since the last such line)` : ''
     write(`telemetry: ${signal} export failed: ${reason(error)}${count}`)
+    const attributes = {
+      'basalt.telemetry.signal': signal,
+      'basalt.telemetry.failures': failures,
+      'error.type': errorType(error),
+    }
     failures = 0
     writtenAt = now()
     open = true
+    if (signal === 'logs') return
+    try {
+      emitWarn(`telemetry: ${signal} export failed`, attributes)
+    } catch {
+      // A server's log record processor that throws: the line is out, and a throw here would reach the exporter.
+    }
   }
 }
+
+type ExportError = (Error & { code?: unknown }) | undefined
 
 /**
  * An HTTP status or an error code where there is one: such a message may quote the host. The exporter's errors
  * without a code carry fixed texts (`Request timed out`).
  */
-function reason(error: (Error & { code?: unknown }) | undefined): string {
-  if (typeof error?.code === 'number') return `HTTP ${error.code}`
-  if (typeof error?.code === 'string') return error.code
+function errorType(error: ExportError): string {
+  if (typeof error?.code === 'number' || typeof error?.code === 'string') return String(error.code)
   return error?.message.split('\n')[0] || 'unknown error'
+}
+
+/** For the line, where a bare number would not say what it counts. */
+function reason(error: ExportError): string {
+  return typeof error?.code === 'number' ? `HTTP ${error.code}` : errorType(error)
 }
 
 type Export<Items> = (items: Items, done: (result: ExportResult) => void) => void
