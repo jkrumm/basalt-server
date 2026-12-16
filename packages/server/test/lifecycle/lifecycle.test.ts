@@ -1,4 +1,4 @@
-import { expect, test } from 'bun:test'
+import { afterEach, expect, test } from 'bun:test'
 
 import {
   createLifecycle,
@@ -6,6 +6,7 @@ import {
   type Lifecycle,
   type LifecycleOptions,
 } from '../../src/lifecycle/index.ts'
+import { recordingTelemetry, type RecordingTelemetry } from '../../src/test-kit/telemetry.ts'
 
 type Event = Parameters<NonNullable<LifecycleOptions['process']>['on']>[0]
 
@@ -346,4 +347,159 @@ test.each([
 
 test.each([-1, Number.NaN, DRAIN_DEADLINE_MS])('a linger of %p ms is refused', (lingerMs) => {
   expect(() => setup({ lingerMs })).toThrow('lingerMs must be from 0 to below 20000')
+})
+
+let recording: RecordingTelemetry | undefined
+afterEach(() => {
+  recording?.stop()
+  recording = undefined
+})
+
+const events = (telemetry: RecordingTelemetry) =>
+  telemetry.logs.map((log) => log.attributes['basalt.lifecycle.event'])
+
+/** A query error: the outer message holds the parameters, the cause is what the database said. */
+const queryError = () =>
+  new TypeError('select * from users where email = $1 -- params: secret-param', {
+    cause: new Error('relation "users" does not exist'),
+  })
+
+test.each(['uncaughtException', 'unhandledRejection'] as const)(
+  'an %s is one ERROR log record with its type and stack, never a query error message',
+  async (crash) => {
+    recording = recordingTelemetry()
+    const { emit, exited } = setup()
+    emit(crash, queryError())
+    expect(await exited).toBe(1)
+    const crashes = recording.logs.filter(
+      (log) => log.attributes['basalt.lifecycle.event'] === 'crash',
+    )
+    expect(crashes).toHaveLength(1)
+    const [log] = crashes
+    expect(log?.scope).toBe('basalt-server/lifecycle')
+    expect(log?.severityText).toBe('ERROR')
+    expect(log?.body).toBe(`${crash}: relation "users" does not exist`)
+    expect(log?.attributes['exception.type']).toBe('TypeError')
+    expect(log?.attributes['exception.message']).toBe('relation "users" does not exist')
+    const stack = String(log?.attributes['exception.stacktrace'])
+    expect(stack).toStartWith('    at ')
+    expect(stack).toContain('lifecycle.test.ts')
+    expect(JSON.stringify(recording.logs)).not.toContain('secret-param')
+  },
+)
+
+test('a thrown value that is no Error has the type _OTHER and no stack', async () => {
+  recording = recordingTelemetry()
+  const { emit, exited } = setup()
+  emit('unhandledRejection', 'broken')
+  await exited
+  const [log] = recording.logs.filter(
+    (entry) => entry.attributes['basalt.lifecycle.event'] === 'crash',
+  )
+  expect(log?.attributes['exception.type']).toBe('_OTHER')
+  expect(log?.attributes['exception.message']).toBe('broken')
+  expect(log?.attributes).not.toHaveProperty('exception.stacktrace')
+})
+
+test('a failed boot step is one ERROR log record with its type and stack', async () => {
+  recording = recordingTelemetry()
+  const { lifecycle, exited } = setup()
+  void lifecycle.boot('migration', () => Promise.reject(queryError()))
+  expect(await exited).toBe(1)
+  const failed = recording.logs.filter(
+    (log) => log.attributes['basalt.lifecycle.event'] === 'boot.failed',
+  )
+  expect(failed).toHaveLength(1)
+  expect(failed[0]?.severityText).toBe('ERROR')
+  expect(failed[0]?.body).toBe('boot failed at "migration": relation "users" does not exist')
+  expect(failed[0]?.attributes['exception.type']).toBe('TypeError')
+  expect(String(failed[0]?.attributes['exception.stacktrace'])).toStartWith('    at ')
+  expect(JSON.stringify(recording.logs)).not.toContain('secret-param')
+})
+
+test('a SIGTERM drain records its start and, before the last steps, its steps done', async () => {
+  recording = recordingTelemetry()
+  const { lifecycle, emit, exited } = setup()
+  const seen: unknown[] = []
+  lifecycle.onDrain('telemetry', () => seen.push(...events(recording!)), { last: true })
+  lifecycle.onDrain('database', () => {})
+  emit('SIGTERM')
+  expect(await exited).toBe(0)
+  expect(seen).toEqual(['drain.start', 'drain.steps_done'])
+  expect(events(recording)).toEqual(['drain.start', 'drain.steps_done'])
+  expect(recording.logs.map((log) => [log.severityText, log.body])).toEqual([
+    ['INFO', 'SIGTERM: draining'],
+    ['INFO', 'drain: steps done'],
+  ])
+})
+
+test('a drain with no last step records its steps done at the end', async () => {
+  recording = recordingTelemetry()
+  const { emit, exited } = setup()
+  emit('SIGINT')
+  await exited
+  expect(events(recording)).toEqual(['drain.start', 'drain.steps_done'])
+})
+
+test('a failed step is a drain.step.failed record with the step name', async () => {
+  recording = recordingTelemetry()
+  const { lifecycle, emit, exited } = setup()
+  lifecycle.onDrain('listener', () => {
+    throw new Error('boom')
+  })
+  emit('SIGTERM')
+  expect(await exited).toBe(1)
+  const failed = recording.logs.filter(
+    (log) => log.attributes['basalt.lifecycle.event'] === 'drain.step.failed',
+  )
+  expect(failed).toHaveLength(1)
+  expect(failed[0]?.severityText).toBe('ERROR')
+  expect(failed[0]?.body).toBe('drain: step "listener" failed: boom')
+  expect(failed[0]?.attributes['basalt.lifecycle.step']).toBe('listener')
+})
+
+test('a slow step is a WARN record and a step past the deadline a drain.stuck record', async () => {
+  recording = recordingTelemetry()
+  const { lifecycle, emit, advance, timer, exits } = setup({ slowStepMs: 100 })
+  lifecycle.onDrain('jobs', async () => {
+    advance(150)
+  })
+  lifecycle.onDrain('listener', () => new Promise(() => {}))
+  emit('SIGTERM')
+  await settle()
+  timer.fire?.()
+  expect(exits).toEqual([1])
+  const [slow, stuck] = recording.logs.filter(
+    (log) => log.attributes['basalt.lifecycle.step'] !== undefined,
+  )
+  expect([slow?.attributes, slow?.severityText]).toEqual([
+    { 'basalt.lifecycle.event': 'drain.step.slow', 'basalt.lifecycle.step': 'jobs' },
+    'WARN',
+  ])
+  expect([stuck?.attributes, stuck?.severityText]).toEqual([
+    { 'basalt.lifecycle.event': 'drain.stuck', 'basalt.lifecycle.step': 'listener' },
+    'ERROR',
+  ])
+})
+
+test('a log record processor that throws changes neither the drain nor the exit', async () => {
+  recording = recordingTelemetry({
+    logRecordProcessors: [
+      {
+        onEmit() {
+          throw new Error('processor')
+        },
+        forceFlush: () => Promise.resolve(),
+        shutdown: () => Promise.resolve(),
+      },
+    ],
+  })
+  const { lifecycle, emit, errors, exited } = setup()
+  const ran: string[] = []
+  lifecycle.onDrain('database', () => ran.push('database'))
+  emit('uncaughtException', new Error('broken'))
+  expect(await exited).toBe(1)
+  expect(ran).toEqual(['database'])
+  expect(errors).toEqual(['uncaughtException: broken'])
+  expect(recording.logs).toEqual([])
 })
