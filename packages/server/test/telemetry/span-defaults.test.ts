@@ -176,7 +176,7 @@ test('a span a server named itself, or one that has a summary or no system, keep
   expect(plain?.attributes['db.query.summary']).toBeUndefined()
 })
 
-test('the default name Effect gives falls back from the namespace to the address, the system and sql.execute', async () => {
+test('the default name Effect gives falls back from the namespace to the address and then the system', async () => {
   const cases: [Record<string, string | number>, string][] = [
     [
       { 'db.system.name': 'postgresql', 'server.address': 'db.example.com', 'server.port': 5432 },
