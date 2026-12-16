@@ -5,7 +5,8 @@
  *
  * `wrap` runs around the whole fetch handler, so a request the guard refuses and an unknown path get a span too (named
  * by the method alone: neither reaches routing). The route is only known after routing, so a global `onTransform`
- * adds it, and a global `onError` for a body that does not parse, which never gets that far: `.use` this plugin before
+ * adds it, and a global `onError` for a body that does not parse or has a content type no parser reads (415), which never
+ * get that far: `.use` this plugin before
  * the routes and before any hook that answers in `onTransform` or `onError`. `wrap` turns off Bun's native static
  * responses for the app.
  *
@@ -27,7 +28,7 @@ import {
   type Span,
   type Tracer,
 } from '@opentelemetry/api'
-import { Elysia, ParseError } from 'elysia'
+import { Elysia, ElysiaStatus, ParseError } from 'elysia'
 
 // The key `suppressTracing` of `@opentelemetry/core` sets (`Symbol.for`, so the same key): built here because core is an
 // optional peer and this module loads without it. A tracer reads it, and starts a non-recording span.
@@ -184,6 +185,10 @@ export function requestSpan(options: RequestSpanOptions = {}) {
       if (!entry) return
       entry.thrown = errorType(error)
       // `bodyUsed`: a parser ran, so routing did and `path` is the route's own, not whatever a stranger asked for.
+      // Elysia's own 415 comes from the body step before any parser, so `bodyUsed` is false there: it is thrown only on a
+      // matched route. A hook that answers 415 for an unknown path would name the span by that path: answer 415 on matches.
       if (error instanceof ParseError && request.bodyUsed) nameByRoute(entry, route ?? path)
+      else if (error instanceof ElysiaStatus && error.status === 415)
+        nameByRoute(entry, route ?? path)
     })
 }

@@ -257,6 +257,37 @@ test.each([
   expect(everything(servers()[0]!)).not.toContain('SECRET')
 })
 
+test.each([
+  ['a static route', '/notes', 415, 'POST /notes', '/notes'],
+  ['a dynamic route', '/notes/SECRET-path', 415, 'POST /notes/:id', '/notes/:id'],
+  ['an unknown path', '/nothing/SECRET-path', 404, 'POST', undefined],
+])(
+  'a body no parser reads (415) is named by its route, %s',
+  async (_name, path, code, name, route) => {
+    const app = new Elysia()
+      .use(requestSpan({ tracer }))
+      .post('/notes', { body: t.Object({ n: t.Number() }) }, () => 'a')
+      .post('/notes/:id', { body: t.Object({ n: t.Number() }) }, () => 'a')
+    const server = app.listen({ port: 0, hostname: '127.0.0.1' }).server
+    if (!server) throw new Error('no server')
+    stops.push(() => app.stop(true))
+    const response = await fetch(new URL(path, server.url), {
+      method: 'POST',
+      body: 'SECRET-body',
+      headers: { 'content-type': 'text/plain' },
+    })
+    expect(response.status).toBe(code)
+    await until(() => servers().length === 1, 'the span')
+    expect(servers()[0]?.name).toBe(name)
+    expect(servers()[0]?.attributes).toEqual({
+      'http.request.method': 'POST',
+      'http.response.status_code': code,
+      ...(route === undefined ? {} : { 'http.route': route }),
+    })
+    expect(everything(servers()[0]!)).not.toContain('SECRET')
+  },
+)
+
 test('a ParseError thrown before routing never names the span by the raw path', async () => {
   const app = new Elysia()
     .use(requestSpan({ tracer }))
