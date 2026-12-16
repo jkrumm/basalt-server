@@ -17,6 +17,8 @@ await withSpan('invoice.render', { attributes: { 'invoice.format': 'pdf' } }, as
 | `basalt.job.runs` | counter | | `job`, `outcome` (`ok` or `error`) | `jobLayer` |
 | `basalt.job.duration` | histogram | ms | `job` | `jobLayer` |
 
+Logs: `createLifecycle` writes the drain, a slow or failed step, a failed boot and a crash as records on the logger `basalt-server/lifecycle` (`basalt.lifecycle.event`; `src/lifecycle/DRAIN.md`).
+
 `basalt.event_loop.lag` is the latest a 1 s timer fired since the previous collection, so one stall shows however long the interval is. `jobLayer` (`basalt-server/effect`) emits the two `basalt.job.*` instruments, once a run (none for a run a drain ends under `interruptible`); a runner of your own uses the same names. Attribute values are fixed strings, never an id.
 
 `runProcess` (`basalt-server/process`) runs in a span `process.run` with `process.executable.name` (the program's file name), `process.exit.code` (absent when a signal ended it) and `basalt.process.timed_out`. Its status is error on a timeout or anything but exit 0. No argument goes into it.

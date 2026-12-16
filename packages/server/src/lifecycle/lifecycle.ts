@@ -2,6 +2,8 @@
  * The process between start and stop: named boot steps, one drain with a deadline for a signal or a crash, and
  * the health body that says which of the two it is in.
  */
+import { logs, SeverityNumber, type Attributes } from '@opentelemetry/api'
+
 import { errorLine } from './error-line.ts'
 import { createHealth, type Health } from './health.ts'
 
@@ -9,6 +11,45 @@ import { createHealth, type Health } from './health.ts'
 export const DRAIN_DEADLINE_MS = 20_000
 
 const SLOW_STEP_MS = 500
+
+const EVENT = 'basalt.lifecycle.event'
+
+const FRAME = /^[ \t]+at /m
+
+/**
+ * The type, message and stack of what was thrown, for a log record. The stack starts at its first frame: the lines
+ * before it repeat the message, which can carry a query's parameters (`error-line.ts`).
+ */
+function exception(error: unknown): Attributes {
+  const attributes: Attributes = {
+    'exception.type': error instanceof Error ? error.constructor.name : '_OTHER',
+    'exception.message': errorLine(error),
+  }
+  if (error instanceof Error && typeof error.stack === 'string') {
+    const frames = FRAME.exec(error.stack)
+    if (frames) attributes['exception.stacktrace'] = error.stack.slice(frames.index)
+  }
+  return attributes
+}
+
+/** One record on the global logger; a throw (a processor may) is dropped, so no exit depends on telemetry. */
+function record(
+  event: string,
+  severityNumber: SeverityNumber,
+  body: string,
+  attributes: () => Attributes = () => ({}),
+) {
+  try {
+    logs.getLogger('basalt-server/lifecycle').emit({
+      severityNumber,
+      severityText: SeverityNumber[severityNumber],
+      body,
+      attributes: { [EVENT]: event, ...attributes() },
+    })
+  } catch {
+    // dropped
+  }
+}
 
 export type LifecycleOptions = {
   /** `GIT_SHA` as the environment holds it */
@@ -86,6 +127,13 @@ export function createLifecycle(options: LifecycleOptions): Lifecycle {
     yield* steps
     yield* finalSteps
   }
+  let stepsDone = false
+  // Once, before the first last step: the telemetry flush is one, and a record after it never leaves.
+  const recordStepsDone = () => {
+    if (stepsDone) return
+    stepsDone = true
+    record('drain.steps_done', SeverityNumber.INFO, 'drain: steps done')
+  }
   let draining = false
   let failed = false
   let stepFailed = false
@@ -102,11 +150,16 @@ export function createLifecycle(options: LifecycleOptions): Lifecycle {
     draining = true
     health.drain()
     out.log(`${cause}: draining`)
+    record('drain.start', SeverityNumber.INFO, `${cause}: draining`)
     const began = clock.now()
     let current = 'none'
     // The timer keeps the process alive, so a step that holds no handle still ends in the deadline.
     const cancel = timers.after(deadlineMs, () => {
-      out.error(`drain: stuck in step "${current}" after ${deadlineMs} ms`)
+      const line = `drain: stuck in step "${current}" after ${deadlineMs} ms`
+      out.error(line)
+      record('drain.stuck', SeverityNumber.ERROR, line, () => ({
+        'basalt.lifecycle.step': current,
+      }))
       end(1)
     })
     if (linger > 0) {
@@ -118,6 +171,7 @@ export function createLifecycle(options: LifecycleOptions): Lifecycle {
     // Each queue is read as it grows. The exit does not wait for a boot step in flight.
     for (const step of drainSteps()) {
       if (ended) return
+      if (finalSteps.includes(step)) recordStepsDone()
       current = step.name
       let cancelStep: (() => void) | undefined
       const stepBegan = clock.now()
@@ -134,15 +188,26 @@ export function createLifecycle(options: LifecycleOptions): Lifecycle {
           ])
         }
         const took = clock.now() - stepBegan
-        if (took >= slowStepMs) out.log(`drain: step "${step.name}" took ${Math.round(took)} ms`)
+        if (took >= slowStepMs) {
+          const line = `drain: step "${step.name}" took ${Math.round(took)} ms`
+          out.log(line)
+          record('drain.step.slow', SeverityNumber.WARN, line, () => ({
+            'basalt.lifecycle.step': step.name,
+          }))
+        }
       } catch (error) {
         stepFailed = true
-        out.error(`drain: step "${step.name}" failed: ${errorLine(error)}`)
+        const line = `drain: step "${step.name}" failed: ${errorLine(error)}`
+        out.error(line)
+        record('drain.step.failed', SeverityNumber.ERROR, line, () => ({
+          'basalt.lifecycle.step': step.name,
+        }))
       } finally {
         cancelStep?.()
       }
     }
     if (ended) return
+    recordStepsDone()
     cancel()
     out.log(`drained in ${Math.round(clock.now() - began)} ms`)
     end(failed ? 1 : (exitCode ?? (stepFailed ? 1 : 0)))
@@ -158,6 +223,7 @@ export function createLifecycle(options: LifecycleOptions): Lifecycle {
       const line = `${crash}: ${errorLine(cause)}`
       if (options.console) out.error(line, cause)
       else out.error(line)
+      record('crash', SeverityNumber.ERROR, line, () => exception(cause))
       void drain(crash)
     })
   }
@@ -171,7 +237,9 @@ export function createLifecycle(options: LifecycleOptions): Lifecycle {
         return await run()
       } catch (error) {
         failed = true
-        out.error(`boot failed at "${name}": ${errorLine(error)}`)
+        const line = `boot failed at "${name}": ${errorLine(error)}`
+        out.error(line)
+        record('boot.failed', SeverityNumber.ERROR, line, () => exception(error))
         void drain('boot failure')
         return new Promise<never>(() => {})
       }
