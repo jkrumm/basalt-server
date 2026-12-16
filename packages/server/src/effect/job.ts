@@ -10,6 +10,7 @@ import * as Exit from 'effect/Exit'
 import * as Layer from 'effect/Layer'
 import * as Predicate from 'effect/Predicate'
 import type * as Schedule from 'effect/Schedule'
+import { DURATION_BOUNDARIES } from '../job.ts'
 
 export type JobOptions<E, R, ScheduleError, ScheduleServices, ReportServices> = {
   /** a fixed string, never an id: the span is `job.<name>`, and `<name>` the `job` attribute of both metrics */
@@ -25,11 +26,6 @@ export type JobOptions<E, R, ScheduleError, ScheduleServices, ReportServices> = 
   /** true runs once at start and then follows the schedule; false waits for the schedule's first step */
   readonly immediate: boolean
 }
-
-/** Milliseconds, up to an hour: the SDK's default buckets stop at ten seconds. */
-const DURATION_BOUNDARIES = [
-  10, 50, 100, 500, 1000, 5000, 10_000, 30_000, 60_000, 300_000, 900_000, 3_600_000,
-]
 
 /**
  * Runs `run` on `schedule` until the layer's scope closes, and starts no run after that. A run is uninterruptible, so

@@ -31,6 +31,7 @@
     "./effect/tracing": "./src/effect/tracing.ts",
     "./elysia": "./src/elysia/index.ts",
     "./env": "./src/env.ts",
+    "./job": "./src/job.ts",
     "./lifecycle": "./src/lifecycle/index.ts",
     "./oxlint-effect.json": "./oxlint-effect.json",
     "./oxlint-strict.json": "./oxlint-strict.json",

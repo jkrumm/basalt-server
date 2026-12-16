@@ -1,0 +1,4 @@
+project: basalt-server
+kind: Added
+body: basalt-server/job runs a named job without Effect on an interval, a cron line or a computed delay, with a root span and the basalt.job metrics per run.
+time: 2026-12-16T03:20:22.428415+01:00

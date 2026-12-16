@@ -90,6 +90,12 @@ bar the one in `test/stream.test.ts` that measures Bun's own idle timer.
 | `DRAIN_CLOSE_CODE`, `SOCKETS_BOUND_MS` | `test/socket.test.ts` | `test/socket.test.ts` |
 | `DRAIN_DEADLINE_MS` | `test/faults.server.test.ts` | `test/faults.server.test.ts`, `test/smoke.server.test.ts` |
 
+### `basalt-server/job`
+
+| Part | File | Test |
+|-|-|-|
+| `startJob`, `runJob`, `DURATION_BOUNDARIES` | `test/job.test.ts` | `test/job.test.ts` |
+
 ### `basalt-server/env`
 
 | Part | File | Test |
