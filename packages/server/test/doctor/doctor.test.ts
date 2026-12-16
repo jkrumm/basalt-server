@@ -958,7 +958,7 @@ describe('effect-logging, local-request-span and local-logger', () => {
   test('tracingLayer without loggingLayer is a finding at the import', async () => {
     const dir = await server({ files: { 'src/services/layer.ts': tracingOnly } })
     expect(await findings(dir)).toEqual([
-      "src/services/layer.ts:1: effect-logging: tracingLayer without loggingLayer: Effect.log stays on the console; provide loggingLayer from 'basalt-server/effect/tracing' beside it",
+      "src/services/layer.ts:1: effect-logging: tracingLayer without loggingLayer: Effect.log stays on the console; provide loggingLayer from 'basalt-server/effect/tracing' beside it (dropLogErrorMessages of 'basalt-server/telemetry' keeps error messages out of the records)",
     ])
   })
 
@@ -975,7 +975,7 @@ describe('effect-logging, local-request-span and local-logger', () => {
       },
     })
     expect(await findings(dir)).toEqual([
-      "src/services/layer.ts:2: effect-logging: tracingLayer without loggingLayer: Effect.log stays on the console; provide loggingLayer from 'basalt-server/effect/tracing' beside it",
+      "src/services/layer.ts:2: effect-logging: tracingLayer without loggingLayer: Effect.log stays on the console; provide loggingLayer from 'basalt-server/effect/tracing' beside it (dropLogErrorMessages of 'basalt-server/telemetry' keeps error messages out of the records)",
     ])
   })
 

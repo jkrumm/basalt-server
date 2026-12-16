@@ -5,6 +5,7 @@ import { until } from '../../src/test-kit/until.ts'
 import { observeEventLoopLag } from '../../src/telemetry/event-loop.ts'
 import {
   context,
+  dropLogErrorMessages,
   logs,
   metrics,
   propagation,
@@ -228,6 +229,32 @@ test('log record processors scrub bodies and attributes before OTLP export, in o
   expect(sent).toContain('refused')
   expect(sent).not.toContain('example-token')
   expect(sent).not.toContain('exception.stacktrace')
+})
+
+test.each([
+  [
+    'frames only, as the lifecycle records them',
+    '    at run (/app/a.ts:1:2)',
+    '    at run (/app/a.ts:1:2)',
+  ],
+  [
+    "Bun's frame forms",
+    'Error: m\n    at /a.ts:1:2\n    at async b (file:///b.ts:3:4) {\n    at native\n    at moduleEvaluation (native:1:11)\n}',
+    '    at /a.ts:1:2\n    at async b (file:///b.ts:3:4)\n    at native\n    at moduleEvaluation (native:1:11)',
+  ],
+  ['no frame at all', 'Error: m', undefined],
+])('dropLogErrorMessages keeps the frames: %s', async (_, stack, kept) => {
+  const recorded = recordingTelemetry({ logRecordProcessors: [dropLogErrorMessages] })
+  logs.getLogger('test').emit({
+    body: 'failed',
+    attributes: { 'exception.message': 'm', 'exception.stacktrace': stack },
+  })
+  recorded.stop()
+  await dropLogErrorMessages.forceFlush()
+  await dropLogErrorMessages.shutdown()
+  expect(recorded.logs.map((record) => record.attributes)).toEqual([
+    kept === undefined ? {} : { 'exception.stacktrace': kept },
+  ])
 })
 
 test('metricLabels exports only the listed attributes of its instrument', async () => {

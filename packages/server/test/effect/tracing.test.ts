@@ -18,7 +18,7 @@ import {
 } from '../../src/effect/tracing.ts'
 import { requestSpan } from '../../src/elysia/index.ts'
 import { createLifecycle } from '../../src/lifecycle/index.ts'
-import { startTelemetry } from '../../src/telemetry/index.ts'
+import { createLog, dropLogErrorMessages, startTelemetry } from '../../src/telemetry/index.ts'
 import { recordingTelemetry, type RecordingTelemetry } from '../../src/test-kit/telemetry.ts'
 
 let telemetry: RecordingTelemetry | undefined
@@ -136,6 +136,34 @@ test('loggingLayer adds to the loggers beneath it', async () => {
 
   expect(lines).toEqual([['both']])
   expect(telemetry.logs.map((record) => record.body)).toEqual(['both'])
+})
+
+test('with dropLogErrorMessages a defect leaves no record that carries its message', async () => {
+  telemetry = recordingTelemetry({ logRecordProcessors: [dropLogErrorMessages] })
+  const runtime = ManagedRuntime.make(loggingLayer)
+  // A second line written like a frame, a cause, a second defect and two that are no `Error`.
+  const defect = new Error(
+    'room secret-room\n    at secret-frame (/x.ts:1:1)\n    at secret-time 14:30:00',
+    {
+      cause: new Error('secret-cause\n    at secret-place'),
+    },
+  )
+  for (const thrown of [defect, 'secret-string', { room: 'secret-object' }]) {
+    await runtime.runPromise(
+      Effect.die(thrown).pipe(Effect.catchCause((cause) => Effect.logError('failed', cause))),
+    )
+  }
+  createLog({ scope: 'test', console: false }).error('failed', { error: defect })
+  await runtime.dispose()
+
+  expect(telemetry.logs).toHaveLength(4)
+  expect(JSON.stringify(telemetry.logs)).not.toContain('secret')
+  for (const record of [telemetry.logs[0], telemetry.logs[3]]) {
+    expect(record?.attributes['exception.type']).toBe('Error')
+    expect(record?.attributes['exception.message']).toBeUndefined()
+    // The frames stay, this file's among them.
+    expect(record?.attributes['exception.stacktrace']).toContain('tracing.test.ts:')
+  }
 })
 
 test("a caller's provider: its own spans, no global read or written, left open on dispose", async () => {

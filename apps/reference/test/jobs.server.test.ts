@@ -90,7 +90,7 @@ test('an error of the queue in the background is reported as a line, and the pro
       await runtime.runPromise(Jobs.use((jobs) => jobs.work('polled', () => Effect.void)))
       // The worker's next poll finds no table.
       await runtime.runPromise(SqlClient.SqlClient.use((sql) => sql`DROP SCHEMA reference CASCADE`))
-      await until(() => logged.lines.some((line) => line.startsWith('failed: ')), 'the error line')
+      await until(() => logged.lines.some((line) => line === 'failed'), 'the error line')
     } finally {
       await runtime.dispose().catch(() => {})
     }

@@ -105,10 +105,7 @@ test('a failed run is reported and the next one still runs', async () => {
   )
   await result
   expect(calls).toBe(2)
-  expect(lines.slice(1)).toEqual([
-    'failed: database gone',
-    'retention: deleted 0 notes older than 30 days',
-  ])
+  expect(lines.slice(1)).toEqual(['failed', 'retention: deleted 0 notes older than 30 days'])
 })
 
 test('without a retention nothing is scheduled', async () => {

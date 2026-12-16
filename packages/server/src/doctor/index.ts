@@ -662,7 +662,7 @@ async function diagnose(dir: string, entry?: string): Promise<Report> {
         relative(root, path),
         content.slice(0, match.index).split('\n').length,
         'effect-logging',
-        "tracingLayer without loggingLayer: Effect.log stays on the console; provide loggingLayer from 'basalt-server/effect/tracing' beside it",
+        "tracingLayer without loggingLayer: Effect.log stays on the console; provide loggingLayer from 'basalt-server/effect/tracing' beside it (dropLogErrorMessages of 'basalt-server/telemetry' keeps error messages out of the records)",
       )
     }
   }

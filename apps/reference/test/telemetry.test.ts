@@ -270,6 +270,35 @@ test('work outside Effect runs in a span of its own', async () => {
   expect(recording.spans).toMatchObject([{ name: 'notes.export', attributes: { format: 'json' } }])
 })
 
+test("the app's export carries no error message of a log record", async () => {
+  const bodies: string[] = []
+  const receiver = Bun.serve({
+    port: 0,
+    hostname: '127.0.0.1',
+    async fetch(request) {
+      if (new URL(request.url).pathname === '/v1/logs') bodies.push(await request.text())
+      return new Response()
+    },
+  })
+  const telemetry = startAppTelemetry(
+    parseEnv({
+      DATABASE_URL: 'postgres://postgres@127.0.0.1:5432/postgres',
+      API_TOKENS: `ci:${'a'.repeat(32)}`,
+      OTEL_EXPORTER_OTLP_ENDPOINT: receiver.url.href,
+    }),
+  )
+  const printed = spyOn(console, 'error').mockImplementation(() => {})
+  try {
+    createLog({ scope: 'basalt-reference' }).error('failed', { error: new Error('secret-note') })
+  } finally {
+    await telemetry.shutdown()
+    printed.mockRestore()
+    await receiver.stop(true)
+  }
+  expect(bodies.join()).toContain('exception.stacktrace')
+  expect(bodies.join()).not.toContain('secret-note')
+})
+
 test('a log line is recorded in the active trace', async () => {
   const recording = recordingTelemetry()
   const printed = spyOn(console, 'log').mockImplementation(() => {})

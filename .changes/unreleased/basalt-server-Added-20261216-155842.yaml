@@ -1,0 +1,4 @@
+project: basalt-server
+kind: Added
+body: '`dropLogErrorMessages` of `basalt-server/telemetry`, passed in `logRecordProcessors`, keeps error messages out of exported log records.'
+time: 2026-12-16T15:58:42.504084+01:00
