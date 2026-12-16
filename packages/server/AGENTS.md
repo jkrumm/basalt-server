@@ -81,7 +81,7 @@ new Elysia()
 
 - `parseTokens`, `matchToken` and `NamedToken` also come from `basalt-server/tokens`, which imports no Elysia, for a server on an older one.
 - `bearer`: `name:token` pairs, tokens 32 characters or more, names unique; deny by default in `onRequest` (never `onTransform` or `derive`), before routing: an unknown path is a 401 with a problem document. Before wiring a cookie session (`authenticate`), a SPA shell (`guardedPrefixes`) or `onCaller`, read `src/elysia/BEARER.md`.
-- `requestSpan`: one server span `{METHOD} {route}` (status, `error.type` on a thrown 5xx; no message, header, body, cookie or query); an inbound `traceparent` continues; on a public door set `ignoreRemoteUnsampled: true`. `shouldTrace(request)` leaves a request out; `attributes(request)` adds your values, never the client's.
+- `requestSpan`: one server span `{METHOD} {route}` (status, `error.type` on a 5xx: the class of a thrown error, else the status code; no message, header, body, cookie or query); an inbound `traceparent` continues; on a public door set `ignoreRemoteUnsampled: true`. `shouldTrace(request)` leaves a request out; `attributes(request)` adds your values, never the client's.
 - Before writing a stream route (`sseResponse`, `sseSchema`, `createFeed`) or a handler slower than Bun's 10 s idle timeout, read `src/elysia/STREAMS.md`.
 - Without Effect, answer errors with `.onError(({ error }) => problemFromError(error, report))`; with it, `createErrorProblem`.
 - `optionalJson`: `parse: optionalJson` on an optional body; empty is `{}`, non-JSON 400.

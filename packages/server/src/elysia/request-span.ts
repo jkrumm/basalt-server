@@ -9,8 +9,8 @@
  * the routes and before any hook that answers in `onTransform` or `onError`. `wrap` turns off Bun's native static
  * responses for the app.
  *
- * A thrown error answered with a 5xx adds `error.type`, its class name (`_OTHER` for a value that is no `Error`),
- * never its message or stack. A 5xx that was returned has no `error.type`. A streamed response's span carries
+ * A 5xx adds `error.type`: the class name of a thrown error (`_OTHER` for a value that is no `Error`, never its message
+ * or stack), else the status code as a string. A streamed response's span carries
  * `basalt.http.stream`: it lasts as long as the stream.
  */
 import {
@@ -152,7 +152,7 @@ export function requestSpan(options: RequestSpanOptions = {}) {
         span.setAttribute('http.response.status_code', response.status)
         if (response.status >= 500) {
           span.setStatus({ code: SpanStatusCode.ERROR })
-          if (entry.thrown !== undefined) span.setAttribute('error.type', entry.thrown)
+          span.setAttribute('error.type', entry.thrown ?? String(response.status))
         }
         if (response.body && isStream(response)) {
           span.setAttribute('basalt.http.stream', true)

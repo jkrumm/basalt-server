@@ -172,7 +172,7 @@ test('no header, body, cookie, query or path value is recorded', async () => {
   )
   const keys = [...new Set(spans.flatMap((span) => Object.keys(span.attributes)))].toSorted()
   expect(leaks).toEqual([])
-  // `/boom` alone adds `error.type`: the class, not the message.
+  // `/boom` alone adds `error.type` here: the class, not the message.
   expect(keys).toEqual([
     'error.type',
     'http.request.method',
@@ -184,16 +184,20 @@ test('no header, body, cookie, query or path value is recorded', async () => {
 })
 
 test.each([
-  ['a thrown error', '/boom', 500, SpanStatusCode.ERROR],
-  ['a returned 503', '/unavailable', 503, SpanStatusCode.ERROR],
-  ['a 404', '/nothing', 404, SpanStatusCode.UNSET],
-])('%s: status code %p, span status %p', async (_name, path, code, spanStatus) => {
-  const { call } = serve()
-  expect((await call(path)).status).toBe(code)
-  await until(() => servers().length === 1, 'the span')
-  expect(servers()[0]?.attributes['http.response.status_code']).toBe(code)
-  expect(servers()[0]?.status.code).toBe(spanStatus)
-})
+  ['a thrown error', '/boom', 500, SpanStatusCode.ERROR, 'Error'],
+  ['a returned 503', '/unavailable', 503, SpanStatusCode.ERROR, '503'],
+  ['a 404', '/nothing', 404, SpanStatusCode.UNSET, undefined],
+])(
+  '%s: status code %p, span status %p, error.type %p',
+  async (_name, path, code, spanStatus, type) => {
+    const { call } = serve()
+    expect((await call(path)).status).toBe(code)
+    await until(() => servers().length === 1, 'the span')
+    expect(servers()[0]?.attributes['http.response.status_code']).toBe(code)
+    expect(servers()[0]?.status.code).toBe(spanStatus)
+    expect(servers()[0]?.attributes['error.type']).toBe(type)
+  },
+)
 
 class StoreError extends Error {}
 
@@ -211,7 +215,7 @@ test.each([
   expect(everything(servers()[0]!)).not.toContain('secret')
 })
 
-test('the type is recorded where the app’s own onError answers, only on a 5xx', async () => {
+test('a thrown type is recorded where the app’s own onError answers, only on a 5xx', async () => {
   const app = new Elysia()
     .use(requestSpan({ tracer }))
     .onError(({ path }) => status(path === '/down' ? 503 : 409, 'mapped'))
@@ -304,7 +308,11 @@ test('an ignored or refused request runs with tracing suppressed, so its childre
     .get('/:name', ({ params }) => {
       seen.push(isTracingSuppressed(context.active()))
       tracer.startActiveSpan('active-child', (span) => span.end())
-      const manual = tracer.startSpan('manual-child', {}, trace.setSpan(context.active(), trace.getActiveSpan()!))
+      const manual = tracer.startSpan(
+        'manual-child',
+        {},
+        trace.setSpan(context.active(), trace.getActiveSpan()!),
+      )
       manual.end()
       return params.name
     })
@@ -321,11 +329,12 @@ test('an ignored or refused request runs with tracing suppressed, so its childre
   // A traced request is not suppressed: its children and its span are recorded.
   await app.handle(new Request('http://localhost/open'))
   expect(seen).toEqual([true, true, false])
-  expect(exporter.getFinishedSpans().map((span) => span.name).toSorted()).toEqual([
-    'GET /:name',
-    'active-child',
-    'manual-child',
-  ])
+  expect(
+    exporter
+      .getFinishedSpans()
+      .map((span) => span.name)
+      .toSorted(),
+  ).toEqual(['GET /:name', 'active-child', 'manual-child'])
 })
 
 test('an inbound traceparent continues its trace; without one the span is a root', async () => {
