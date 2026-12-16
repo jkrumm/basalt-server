@@ -7,8 +7,18 @@
  * A dev-host tool: it needs the server checked out under $HOME/SourceRoot.
  *
  * A package-dir with its own bun.lock is installed there, not at the root: no root install reaches
- * it. make-target is the part of the server's gate to run, for a server whose `check` also builds
- * what the packages never reach.
+ * it, and a root run that cannot reach such a package is refused. make-target is the part of the
+ * server's gate to run, for a server whose `check` also builds what the packages never reach: a full
+ * gate costs minutes and over 1 GiB, so name the target that covers the package-dir. A target that
+ * runs nothing is refused.
+ *
+ * The scratch worktree is of the commit `origin/HEAD` names as last fetched (else the local `master`
+ * or `main`). There a server lagging a basalt-config tool pin is aligned to the tree's (beside
+ * `@effect/tsgo` as a whole `effect-tools.json` set), each package is packed at the exact version the
+ * server pins it to (a range keeps its own), and a dependency of the release in the server's
+ * `bun.lock` that the tree made an optional peer is declared, as `MIGRATING.md` asks of an upgrading
+ * server. A red result is a finding about the packages or the server. It is no part of `make check`
+ * or CI.
  *
  * usage: bun scripts/consumer-check.ts <name> [package-dir] [make-target]
  *        (package-dir: default the root; make-target: default check)
