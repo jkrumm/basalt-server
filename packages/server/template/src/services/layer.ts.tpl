@@ -1,8 +1,9 @@
 /**
  * The server's services as one layer, in the order they are acquired: the database pool, then what stands on it. A
- * runtime built from it releases them in reverse. Effect spans go to the OpenTelemetry provider the process started.
+ * runtime built from it releases them in reverse. Effect spans and log lines go to the OpenTelemetry provider the
+ * process started.
  */
-import { tracingLayer } from 'basalt-server/effect/tracing'
+import { loggingLayer, tracingLayer } from 'basalt-server/effect/tracing'
 import { databaseLayer } from 'basalt-server/effect/db'
 import * as Layer from 'effect/Layer'
 import { Upstream } from './upstream.ts'
@@ -31,4 +32,5 @@ export const servicesLayer = (config: ServicesConfig) =>
       }),
     ),
     Layer.provideMerge(tracingLayer),
+    Layer.provideMerge(loggingLayer),
   )

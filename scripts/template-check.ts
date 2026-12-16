@@ -106,7 +106,12 @@ try {
   await Bun.write(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`)
   await pass('install the generated server', ['bun', 'install'], server)
 
-  await pass('make check', ['make', 'check'], server)
+  const checked = await pass('make check', ['make', 'check'], server)
+  // A gate that went quiet cannot pass for a clean one: the pin compare has to have run.
+  if (!checked.includes('==> pin compare')) {
+    throw new Error(`the generated server's check-fast did not run the pin compare:\n${checked}`)
+  }
+  console.log('    check-fast ran: pin compare')
   // Exit 0 is a report of nothing: a finding exits 1.
   const report = await pass(
     'doctor',
