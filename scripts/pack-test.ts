@@ -252,18 +252,9 @@ async function productionInstallLacksTools(
   }
 }
 
-/**
- * A server with no OpenAPI document typechecks and bundles `basalt-server/elysia` without `@elysia/openapi`, an
- * optional peer: the package ships TypeScript source, so the consumer's compiler and bundler read every import in it.
- */
-async function elysiaWithoutOpenApi(consumer: string): Promise<void> {
-  if (await Bun.file(join(consumer, 'node_modules/@elysia/openapi/package.json')).exists()) {
-    throw new Error('the consumer holds @elysia/openapi: its typecheck would prove nothing')
-  }
-  await Bun.write(
-    join(consumer, 'typecheck.ts'),
-    "export { problemResponse } from 'basalt-server/elysia'\n",
-  )
+/** `tsc` over one file of `source` in `consumer`, under the flags of the shipped base. */
+async function typecheck(consumer: string, source: string): Promise<void> {
+  await Bun.write(join(consumer, 'typecheck.ts'), source)
   await Bun.write(
     join(consumer, 'tsconfig.json'),
     JSON.stringify({
@@ -273,6 +264,55 @@ async function elysiaWithoutOpenApi(consumer: string): Promise<void> {
     }),
   )
   await run(['bun', '--no-install', 'node_modules/typescript/bin/tsc', '-p', '.'], consumer)
+}
+
+/** The optional peers `basalt-server/test` loads: the in-memory SDK of `recordingTelemetry`, no exporter. */
+const TEST_KIT_PEERS = ['context-async-hooks', 'core', 'sdk-logs', 'sdk-metrics', 'sdk-trace'].map(
+  (name) => `@opentelemetry/${name}`,
+)
+
+/**
+ * A server that records its telemetry in tests and exports none installs no OTLP exporter. Its compiler follows a
+ * type import into the shipped source as it does a value import, so no module `basalt-server/test` reaches may
+ * name one.
+ */
+async function testKitAlone(
+  consumer: string,
+  tarballs: Record<string, string>,
+  pins: Record<string, string>,
+): Promise<void> {
+  await Bun.write(
+    join(consumer, 'package.json'),
+    JSON.stringify({
+      private: true,
+      dependencies: {
+        ...Object.fromEntries(TEST_KIT_PEERS.map((name) => [name, pins[name]])),
+        ...tarballs,
+      },
+      devDependencies: await rootPins(TYPE_TOOLS),
+      overrides: tarballs,
+    }),
+  )
+  // Hoisted: every installed package is at the top of node_modules, where the check below looks.
+  await run(['bun', 'install', '--linker', 'hoisted'], consumer)
+  const exporters = (await installedFrom(consumer, 'hoisted', '@opentelemetry')).filter((name) =>
+    name.includes('exporter'),
+  )
+  if (exporters.length > 0) {
+    throw new Error(`the test-kit consumer holds ${exporters.join(', ')}`)
+  }
+  await typecheck(consumer, "export * from 'basalt-server/test'\n")
+}
+
+/**
+ * A server with no OpenAPI document typechecks and bundles `basalt-server/elysia` without `@elysia/openapi`, an
+ * optional peer: the package ships TypeScript source, so the consumer's compiler and bundler read every import in it.
+ */
+async function elysiaWithoutOpenApi(consumer: string): Promise<void> {
+  if (await Bun.file(join(consumer, 'node_modules/@elysia/openapi/package.json')).exists()) {
+    throw new Error('the consumer holds @elysia/openapi: its typecheck would prove nothing')
+  }
+  await typecheck(consumer, "export { problemResponse } from 'basalt-server/elysia'\n")
   // Minified too: a bundler that folds constants follows more specifiers.
   for (const flags of [[], ['--minify']]) {
     await run(
@@ -464,6 +504,9 @@ export async function packTest(packageDirs: string[]): Promise<string[]> {
       for (const linker of ['hoisted', 'isolated'] as const) {
         await tracingAlone(join(scratch, `tracing-consumer-${linker}`), tarballs, pins, linker)
       }
+    }
+    if (imports.includes(`${PRESET}/test`)) {
+      await testKitAlone(join(scratch, 'test-kit-consumer'), tarballs, pins)
     }
     const absent: string[] = []
     for (const { manifest } of packed) {

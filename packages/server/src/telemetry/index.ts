@@ -24,6 +24,7 @@ import { BatchSpanProcessor, TracerProvider, type SpanProcessor } from '@opentel
 export type { ReadableSpan, SpanProcessor } from '@opentelemetry/sdk-trace'
 import { observeEventLoopLag } from './event-loop.ts'
 import { reportExports } from './export-report.ts'
+import type { MetricLabels } from './metric-labels.ts'
 export { parseOtlpHeaders } from './headers.ts'
 export { createOtlpSender, type OtlpSendResult, type OtlpSenderOptions } from './sender.ts'
 import { telemetryResource, type ResourceOptions } from './resource.ts'
@@ -74,7 +75,7 @@ export type TelemetryOptions = ResourceOptions & {
   /** How often metrics are collected and sent. Default one minute. */
   readonly metricIntervalMs?: number | undefined
   /** The attribute keys each instrument keeps, by instrument name: any other attribute of it is dropped before export. */
-  readonly metricLabels?: Readonly<Record<string, readonly string[]>> | undefined
+  readonly metricLabels?: MetricLabels | undefined
   /** `false` leaves out the `basalt.event_loop.lag` gauge and its timer. Default on. */
   readonly eventLoopLag?: boolean | undefined
   /** Called in order before the trace exporter, after the package's own: an error span gets `error.type` from its exception first. Does not affect logs or metrics. */
