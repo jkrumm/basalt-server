@@ -400,6 +400,19 @@ test('a message line that looks like a frame does not start the stack', async ()
   expect(JSON.stringify(log?.attributes['exception.stacktrace'])).not.toContain('secret-param')
 })
 
+test('a stack that does not hold its message is not recorded', async () => {
+  recording = recordingTelemetry()
+  const { emit, exited } = setup()
+  const error = new Error('select 1\n  at $1 -- params: secret-param')
+  error.stack = 'Error: rewritten\n    at somewhere (file.ts:1:1)\n  at $1 -- params: secret-param'
+  emit('uncaughtException', error)
+  await exited
+  const [log] = recording.logs.filter(
+    (entry) => entry.attributes['basalt.lifecycle.event'] === 'crash',
+  )
+  expect(log?.attributes).not.toHaveProperty('exception.stacktrace')
+})
+
 test('a thrown value that is no Error has the type _OTHER and no stack', async () => {
   recording = recordingTelemetry()
   const { emit, exited } = setup()

@@ -27,9 +27,10 @@ function exception(error: unknown): Attributes {
   }
   if (error instanceof Error && typeof error.stack === 'string') {
     // The message can run over several lines, one of them looking like a frame: look for the first one after it.
+    // A stack that does not hold its message (rewritten) has no safe start: none is recorded.
     const message = error.stack.indexOf(error.message)
-    const from = message < 0 ? 0 : message + error.message.length
-    const frames = FRAME.exec(error.stack.slice(from))
+    const from = message + error.message.length
+    const frames = message < 0 ? null : FRAME.exec(error.stack.slice(from))
     if (frames) attributes['exception.stacktrace'] = error.stack.slice(from + frames.index)
   }
   return attributes
