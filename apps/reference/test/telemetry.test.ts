@@ -156,6 +156,110 @@ test('relays a browser body with the exporter headers and none of the client, wi
   }
 })
 
+/** A collector answering every POST with the same 2xx response. */
+async function answering(response: () => Response, batch: { encoding: 'json' | 'protobuf' }) {
+  const receiver = Bun.serve({ port: 0, hostname: '127.0.0.1', fetch: response })
+  try {
+    const sender = createOtlpSender({
+      endpoint: receiver.url.href,
+      timeoutMs: 5_000,
+      maxInFlight: 1,
+    })
+    return await sender.send(
+      batch.encoding === 'json'
+        ? { signal: 'logs', encoding: 'json', body: '{}' }
+        : { signal: 'logs', encoding: 'protobuf', body: new ArrayBuffer(0) },
+    )
+  } finally {
+    await receiver.stop(true)
+  }
+}
+
+/** A varint, a length-delimited field and a message, as a collector's protobuf response is written. */
+const varint = (value: number) => {
+  const bytes: number[] = []
+  let rest = value
+  while (rest >= 0x80) {
+    bytes.push((rest % 0x80) | 0x80)
+    rest = Math.floor(rest / 0x80)
+  }
+  return [...bytes, rest]
+}
+const delimited = (field: number, payload: number[]) => [
+  (field << 3) | 2,
+  ...varint(payload.length),
+  ...payload,
+]
+const partialResponse = (rejected: number, message: string) =>
+  new Uint8Array(
+    delimited(1, [(1 << 3) | 0, ...varint(rejected), ...delimited(2, [...Buffer.from(message)])]),
+  )
+
+test('reports a JSON partial success of a 2xx response, and only a partial success', async () => {
+  const json = (body: unknown) => () =>
+    new Response(JSON.stringify(body), { headers: { 'content-type': 'application/json' } })
+  expect(
+    await answering(
+      json({ partialSuccess: { rejectedLogRecords: '3', errorMessage: 'too old' } }),
+      {
+        encoding: 'json',
+      },
+    ),
+  ).toEqual({ outcome: 'accepted', rejected: 3, rejectedMessage: 'too old' })
+  expect(
+    await answering(json({ partialSuccess: { rejectedLogRecords: 2 } }), { encoding: 'json' }),
+  ).toEqual({ outcome: 'accepted', rejected: 2, rejectedMessage: '' })
+  expect(
+    await answering(json({ partialSuccess: { errorMessage: 'x'.repeat(300) } }), {
+      encoding: 'json',
+    }),
+  ).toEqual({ outcome: 'accepted', rejected: 0, rejectedMessage: 'x'.repeat(200) })
+  // Cut at 200 characters, never inside a surrogate pair.
+  expect(
+    await answering(json({ partialSuccess: { errorMessage: 'a'.repeat(199) + '😀😀' } }), {
+      encoding: 'json',
+    }),
+  ).toEqual({ outcome: 'accepted', rejected: 0, rejectedMessage: 'a'.repeat(199) + '😀' })
+  for (const body of [
+    {},
+    { partialSuccess: {} },
+    { partialSuccess: { rejectedLogRecords: '0' } },
+  ]) {
+    expect(await answering(json(body), { encoding: 'json' })).toEqual({ outcome: 'accepted' })
+  }
+})
+
+test('reports a protobuf partial success of a 2xx response', async () => {
+  const protobuf = (body: Uint8Array) => () =>
+    new Response(body, { headers: { 'content-type': 'application/x-protobuf' } })
+  expect(
+    await answering(protobuf(partialResponse(300, 'queue full')), { encoding: 'protobuf' }),
+  ).toEqual({ outcome: 'accepted', rejected: 300, rejectedMessage: 'queue full' })
+  expect(await answering(protobuf(partialResponse(0, '')), { encoding: 'protobuf' })).toEqual({
+    outcome: 'accepted',
+  })
+})
+
+test('an empty, undecodable or oversized 2xx body is plain accepted', async () => {
+  const bodies = [
+    () => new Response(),
+    () => new Response('{}'),
+    () => new Response('not a response at all'),
+    () => new Response(partialResponse(5, 'cut').subarray(0, 4)),
+    () =>
+      new Response('{"partialSuccess":{"rejectedLogRecords":1', {
+        headers: { 'content-type': 'application/json' },
+      }),
+    () =>
+      new Response(JSON.stringify({ partialSuccess: { errorMessage: 'a'.repeat(70_000) } }), {
+        headers: { 'content-type': 'application/json' },
+      }),
+  ]
+  for (const body of bodies) {
+    expect(await answering(body, { encoding: 'json' })).toEqual({ outcome: 'accepted' })
+  }
+})
+
 test('work outside Effect runs in a span of its own', async () => {
   const recording = recordingTelemetry()
   try {
