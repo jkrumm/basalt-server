@@ -8,11 +8,12 @@ help: ## List available targets
 	@grep -hE '^[a-zA-Z0-9_-]+:.*## .*$$' $(MAKEFILE_LIST) \
 		| awk 'BEGIN {FS = ":.*## "}; {printf "  \033[36m%-12s\033[0m %s\n", $$1, $$2}'
 
-check-fast: ## Static checks: format, lint, Effect lint, types, doctor
+check-fast: ## Static checks: format, lint, Effect lint, types, pin compare, doctor
 	@$(call step,format (oxfmt --check),bunx --no-install oxfmt --check)
 	@$(call step,lint (oxlint),bunx --no-install oxlint --type-aware --deny-warnings)
 	@$(call step,Effect lint (effect-tsgo oxlint),bunx --no-install effect-tsgo oxlint --type-aware --deny-warnings -c oxlint.effect.json src)
 	@$(call step,types (tsc),bunx --no-install tsc -p tsconfig.json)
+	@$(call step,pin compare (basalt-config),bun node_modules/basalt-config/src/pins.ts package.json)
 	@$(call step,doctor (basalt-server),bunx --no-install basalt-server doctor . --entry src/main.ts)
 
 check: ## The whole gate: the static checks, then the tests
