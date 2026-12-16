@@ -42,7 +42,7 @@ import {
   type SpanProcessor,
 } from '@opentelemetry/sdk-trace'
 
-import type { TelemetryOptions } from '../telemetry/index.ts'
+import type { MetricLabels } from '../telemetry/metric-labels.ts'
 import { idGenerator } from '../telemetry/root-span.ts'
 import { spanDefaults } from '../telemetry/span-defaults.ts'
 import { deltaObservableGauges } from '../telemetry/temporality.ts'
@@ -118,7 +118,7 @@ export type RecordingTelemetryOptions = {
   /** Run in order on each log record before recording; the caller owns processor cleanup. */
   readonly logRecordProcessors?: readonly LogRecordProcessor[] | undefined
   /** As `startTelemetry`: the attribute keys each listed instrument keeps. `metrics()` drops the rest and merges the points that then match. */
-  readonly metricLabels?: TelemetryOptions['metricLabels']
+  readonly metricLabels?: MetricLabels | undefined
 }
 
 function recordedSpan(span: ReadableSpan): RecordedSpan {
@@ -232,7 +232,7 @@ function mergeValues(
 /** The view `startTelemetry` applies, at read: the listed keys of a listed instrument, equal attribute sets merged. */
 function applyLabels(
   points: readonly (RecordedMetric & { type: DataPointType })[],
-  metricLabels: TelemetryOptions['metricLabels'],
+  metricLabels: MetricLabels | undefined,
 ): RecordedMetric[] {
   const result: RecordedMetric[] = []
   const merged = new Map<string, number>()
@@ -262,7 +262,7 @@ function applyLabels(
 async function recordedMetrics(
   reader: MetricReader,
   recording: number,
-  metricLabels: TelemetryOptions['metricLabels'],
+  metricLabels: MetricLabels | undefined,
 ): Promise<RecordedMetric[]> {
   const { resourceMetrics, errors } = await reader.collect()
   if (errors.length > 0) {

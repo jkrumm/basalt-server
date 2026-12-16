@@ -1,0 +1,4 @@
+project: basalt-server
+kind: Fixed
+body: A server that imports `basalt-server/test` without the OTLP exporter peers typechecks again.
+time: 2026-12-16T09:42:26.706963+01:00
