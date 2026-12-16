@@ -1,0 +1,4 @@
+project: basalt-server
+kind: Added
+body: 'doctor reports effect-logging, local-request-span and local-logger: a server that keeps its own may allow each with a reason.'
+time: 2026-12-16T06:13:36.496703+01:00
