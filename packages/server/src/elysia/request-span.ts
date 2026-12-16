@@ -10,7 +10,8 @@
  * responses for the app.
  *
  * A thrown error answered with a 5xx adds `error.type`, its class name (`_OTHER` for a value that is no `Error`),
- * never its message or stack. A 5xx that was returned has no `error.type`.
+ * never its message or stack. A 5xx that was returned has no `error.type`. A streamed response's span carries
+ * `basalt.http.stream`: it lasts as long as the stream.
  */
 import {
   context,
@@ -154,6 +155,7 @@ export function requestSpan(options: RequestSpanOptions = {}) {
           if (entry.thrown !== undefined) span.setAttribute('error.type', entry.thrown)
         }
         if (response.body && isStream(response)) {
+          span.setAttribute('basalt.http.stream', true)
           return new Response(follow(response.body, active, span), response)
         }
         end(span)

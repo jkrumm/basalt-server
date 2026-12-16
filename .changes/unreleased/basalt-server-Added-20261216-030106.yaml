@@ -1,0 +1,4 @@
+project: basalt-server
+kind: Added
+body: The server span of a streamed response carries the boolean attribute basalt.http.stream, so a latency read can leave out a span that lasts as long as its stream.
+time: 2026-12-16T03:01:06.861166+01:00

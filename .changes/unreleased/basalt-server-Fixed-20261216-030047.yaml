@@ -1,4 +1,4 @@
 project: basalt-server
 kind: Fixed
-body: An ignored request, or one  refuses, now runs with tracing suppressed, so a span its handler starts (OpenTelemetry or Effect) is no longer exported as a root trace of its own.
+body: An ignored request, or one that `shouldTrace` refuses, now runs with tracing suppressed, so a span its handler starts (OpenTelemetry or Effect) is no longer exported as a root trace of its own.
 time: 2026-12-16T03:00:47.462915+01:00

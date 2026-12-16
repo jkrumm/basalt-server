@@ -127,6 +127,17 @@ test.each([
   },
 )
 
+test('only a streamed response marks its span as a stream', async () => {
+  const { call } = serve()
+  await (await call('/notes')).arrayBuffer()
+  await (await call('/events')).arrayBuffer()
+  await until(() => servers().length === 2, 'the spans')
+  const marks = Object.fromEntries(
+    servers().map((span) => [span.name, span.attributes['basalt.http.stream']]),
+  )
+  expect(marks).toEqual({ 'GET /notes': undefined, 'GET /events': true })
+})
+
 test('a refused request has a span named by the method, with status 401 and no route', async () => {
   const { call } = serve()
   const response = await call('/notes/abc', { headers: { authorization: 'Bearer wrong' } })
@@ -385,6 +396,7 @@ test('an SSE span ends with the stream, not at the first byte', async () => {
   await until(() => servers().length === 1, 'the span')
   const [span] = servers()
   expect(span?.attributes['http.response.status_code']).toBe(200)
+  expect(span?.attributes['basalt.http.stream']).toBe(true)
   expect(span ? span.duration[0] * 1000 + span.duration[1] / 1e6 : 0).toBeGreaterThan(50)
 })
 
