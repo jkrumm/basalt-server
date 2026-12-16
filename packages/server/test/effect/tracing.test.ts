@@ -56,6 +56,33 @@ test('in a request, a span and a log record join the request span and its trace'
   ])
 })
 
+test.each([
+  ['an ignored route', '/health', []],
+  ['a refused route', '/private', []],
+  ['a traced route', '/open', ['GET /open', 'step']],
+])('an Effect program of %s records the spans it should', async (_name, path, names) => {
+  telemetry = recordingTelemetry()
+  const runtime = ManagedRuntime.make(tracingLayer)
+  const run = runner(runtime)
+  const program = Effect.void.pipe(Effect.withSpan('step'))
+  const route = ({ request }: { request: Request }) =>
+    run(underActiveSpan(program), request).then(() => 'ok')
+  const app = new Elysia()
+    .use(
+      requestSpan({
+        ignorePaths: ['/health'],
+        shouldTrace: (request) => !new URL(request.url).pathname.startsWith('/private'),
+      }),
+    )
+    .get('/health', route)
+    .get('/private', route)
+    .get('/open', route)
+
+  expect(await (await app.handle(new Request(`http://localhost${path}`))).text()).toBe('ok')
+  await runtime.dispose()
+  expect(telemetry.spans.map((span) => span.name).toSorted()).toEqual(names)
+})
+
 test('underActiveSpan keeps the parent of the call, wherever the program runs', async () => {
   telemetry = recordingTelemetry()
   const runtime = ManagedRuntime.make(tracingLayer)
