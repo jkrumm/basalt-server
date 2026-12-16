@@ -155,6 +155,41 @@ test('runs processors for this recording, including on spans from a cached trace
   expect(next.spans).toMatchObject([{ name: 'unprocessed', attributes: {}, events: [] }])
 })
 
+test('an error span with an exception event gets error.type first, before a processor of the server', () => {
+  const seen: unknown[] = []
+  telemetry = recordingTelemetry({
+    spanProcessors: [
+      {
+        onStart() {},
+        onEnding: (span) => void seen.push(span.attributes['error.type']),
+        onEnd() {},
+        forceFlush: () => Promise.resolve(),
+        shutdown: () => Promise.resolve(),
+      },
+    ],
+  })
+  const fail = (name: string, code: SpanStatusCode, error?: Error, set?: string) => {
+    const span = tracer.startSpan(name)
+    if (set) span.setAttribute('error.type', set)
+    if (error) span.recordException(error)
+    span.setStatus({ code })
+    span.end()
+  }
+  fail('named', SpanStatusCode.ERROR, new TypeError('bad'))
+  fail('coded', SpanStatusCode.ERROR, Object.assign(new Error('refused'), { code: 'ECONNREFUSED' }))
+  fail('kept', SpanStatusCode.ERROR, new TypeError('bad'), '503')
+  fail('no-exception', SpanStatusCode.ERROR)
+  fail('ok', SpanStatusCode.OK, new TypeError('bad'))
+  expect(telemetry.spans.map((span) => span.attributes['error.type'])).toEqual([
+    'TypeError',
+    'ECONNREFUSED',
+    '503',
+    undefined,
+    undefined,
+  ])
+  expect(seen).toEqual(['TypeError', 'ECONNREFUSED', '503', undefined, undefined])
+})
+
 test('runs log record processors for this recording only, including on a cached logger', () => {
   telemetry = recordingTelemetry({
     logRecordProcessors: [
