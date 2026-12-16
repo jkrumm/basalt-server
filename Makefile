@@ -17,6 +17,11 @@ TEST_WORKERS = 2
 # that needs longer takes its own timeout.
 TEST_TIMEOUT_MS = 30000
 
+# JavaScriptCore sizes its heap by the host's RAM, so a test worker on the 32 GiB mini lets garbage pile up (317 to 368 MiB
+# a worker). Told the host has 1 GiB it collects sooner: on 2026-12-16 the test step peaked at 593 to 652 MiB without it
+# (six runs) and 545 to 558 with it (three), in the same 47 to 50 s. Bun's own --smol did nothing to the workers.
+JSC_LEAN = BUN_JSC_forceRAMSize=1073741824
+
 # The Go type checkers behind the type-aware lint (tsgolint, effect-tsgo) hold a heap per thread: on 2026-12-10 the lint
 # step peaked at 755 to 1016 MiB and the lint test at about 500 MiB beside the workers. One Go thread and a soft heap
 # limit take the heap down and the lint takes about 4 s instead of 2. It changes no finding.
@@ -78,9 +83,9 @@ node-kit: ## Rewrite the bundle basalt-server/test/node from its TypeScript sour
 # In a step container the host's uid has no passwd entry, and the test kit's initdb needs one (scripts/step-image/Dockerfile).
 test: ## bun test with coverage: the memory-heavy files alone, then the others in 2 workers
 	@if ! getent passwd $$(id -u) >/dev/null 2>&1 && [ -w /etc/passwd ]; then echo "step:x:$$(id -u):$$(id -g)::$${HOME:-/tmp}:/bin/sh" >> /etc/passwd; fi
-	@$(GO_LEAN) bun test $(SOLO_TESTS:%=./%) --timeout=$(TEST_TIMEOUT_MS) $(call JUNIT,solo) || { rc=$$?; bun scripts/coverage-floor.ts; exit $$rc; }
+	@$(JSC_LEAN) $(GO_LEAN) bun test $(SOLO_TESTS:%=./%) --timeout=$(TEST_TIMEOUT_MS) $(call JUNIT,solo) || { rc=$$?; bun scripts/coverage-floor.ts; exit $$rc; }
 	@rm -f coverage/lcov.info
-	@$(GO_LEAN) bun test --parallel=$(TEST_WORKERS) $(SOLO_TESTS:%=--path-ignore-patterns '%') --timeout=$(TEST_TIMEOUT_MS) $(call JUNIT,unit) || { rc=$$?; bun scripts/coverage-floor.ts; exit $$rc; }
+	@$(JSC_LEAN) $(GO_LEAN) bun test --parallel=$(TEST_WORKERS) $(SOLO_TESTS:%=--path-ignore-patterns '%') --timeout=$(TEST_TIMEOUT_MS) $(call JUNIT,unit) || { rc=$$?; bun scripts/coverage-floor.ts; exit $$rc; }
 
 pack-test: ## Pack both packages, install the tarballs outside the workspace, import every export
 	@bun scripts/pack-test.ts
