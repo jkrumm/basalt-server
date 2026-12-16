@@ -14,6 +14,10 @@ const PARAM = /\$[0-9]+/y
 const DOLLAR_TAG = /\$[\p{L}_]*\$/uy
 const SPACE = /\s+/y
 
+/** Whether the quote at `at` opens an escape string: an `E` right before it that no longer word holds. */
+const isEscapeString = (text: string, at: number): boolean =>
+  /[eE]/.test(text[at - 1] ?? '') && !/[\p{L}\p{N}_$]/u.test(text[at - 2] ?? '')
+
 /** The tokens of a text: comments and blanks dropped, a literal one token whatever it holds. */
 function tokenize(text: string): Token[] {
   const tokens: Token[] = []
@@ -22,11 +26,13 @@ function tokenize(text: string): Token[] {
     pattern.lastIndex = at
     return pattern.exec(text)?.[0]
   }
-  // The end of a literal opened at `at`, its closing quote doubled to stand for itself.
-  const quoted = (quote: string): string => {
+  // The end of a literal opened at `at`, its closing quote doubled to stand for itself; in an escape string
+  // (`E'...'`) a backslash also takes the next character.
+  const quoted = (quote: string, escapes = false): string => {
     let end = at + 1
     while (end < text.length) {
-      if (text[end] !== quote) end += 1
+      if (escapes && text[end] === '\\') end += 2
+      else if (text[end] !== quote) end += 1
       else if (text[end + 1] === quote) end += 2
       else return text.slice(at, end + 1)
     }
@@ -45,8 +51,13 @@ function tokenize(text: string): Token[] {
       continue
     }
     if (text.startsWith('/*', at)) {
-      const end = text.indexOf('*/', at + 2)
-      at = end === -1 ? text.length : end + 2
+      // PostgreSQL nests block comments.
+      let depth = 0
+      do {
+        if (text.startsWith('/*', at)) depth += 1
+        else if (text.startsWith('*/', at)) depth -= 1
+        at += text.startsWith('/*', at) || text.startsWith('*/', at) ? 2 : 1
+      } while (depth > 0 && at < text.length)
       continue
     }
     let token: Token
@@ -54,7 +65,7 @@ function tokenize(text: string): Token[] {
     const tag = match(DOLLAR_TAG)
     const word = match(WORD)
     const number = match(NUMBER)
-    if (char === "'") token = { kind: 'string', text: quoted(char) }
+    if (char === "'") token = { kind: 'string', text: quoted(char, isEscapeString(text, at)) }
     else if (char === '"' || char === '`') token = { kind: 'quoted', text: quoted(char) }
     else if (param !== undefined) token = { kind: 'other', text: param }
     else if (tag !== undefined) {

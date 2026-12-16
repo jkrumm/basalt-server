@@ -120,6 +120,17 @@ test('a dollar-quoted or unterminated literal holds no word of the summary', asy
   expect(open?.attributes['db.query.summary']).toBe('SELECT notes')
 })
 
+test('an escape string and a nested comment hide what they hold', async () => {
+  const escaped = await statement(
+    "SELECT * FROM notes WHERE body = E'\\' FROM tokens_table --' AND x = 1",
+  )
+  expect(escaped?.attributes['db.query.summary']).toBe('SELECT notes')
+  const nested = await statement('/* a /* b */ DELETE FROM t */ SELECT * FROM notes')
+  expect(nested?.attributes['db.query.summary']).toBe('SELECT notes')
+  const open = await statement('SELECT * FROM notes /* never closed DELETE FROM t')
+  expect(open?.attributes['db.query.summary']).toBe('SELECT notes')
+})
+
 test('a text of more than one statement or none gets no summary', async () => {
   for (const text of ['SELECT 1; SELECT 2', '', '-- only a comment']) {
     const span = await statement(text)
