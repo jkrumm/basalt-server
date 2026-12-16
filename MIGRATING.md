@@ -3,11 +3,11 @@
 One section per release a server has to act on, newest first. A server that runs without the packages starts at
 "Adopting 1.0". Sections for releases older than the oldest installed one are removed; git has them.
 
-## Unreleased: database spans are named by their statement
+## basalt-server 3.4.0: database spans are named by their statement
 
 A statement's span used to be named by the database (`postgres` or the `db.namespace`), so every statement of a server grouped as one operation. It is now named by `db.query.summary`, `SELECT notes` or `INSERT shipping_details SELECT orders`, and carries `db.operation.name`; `db.query.text` is unchanged. A dashboard or alert that groups or filters by `SpanName` equal to the database name moves to `db.system.name` (or `db.namespace`) for the database and to the new names or `db.operation.name` for the statement. A transaction control (`BEGIN`, `COMMIT`) keeps its name.
 
-## Unreleased: three telemetry doctor rules
+## basalt-server 3.4.0: three telemetry doctor rules
 
 `basalt-server doctor` has three more findings, each for a part the package ships that a server wrote for itself. A server may allow each with a reason; none fails an install.
 
@@ -21,11 +21,11 @@ A server that keeps its own writes the allow in `package.json`, with the reason,
 { "basaltServer": { "doctor": { "allow": { "local-request-span": "<reason>" } } } }
 ```
 
-## Unreleased: the pool ends an idle transaction after 60 s
+## basalt-server 3.4.0: the pool ends an idle transaction after 60 s
 
 `databaseLayer` and `poolLayer` now start each connection with `idle_in_transaction_session_timeout` at 60 s, since a deadline around `Transactions.run` does not end a BEGIN, COMMIT or ROLLBACK that gets no answer (`src/effect/EFFECT.md`, "Transactions and time limits"). A server that holds a transaction open longer than a minute between statements passes its own value in `startupParameters`; `statement_timeout` stays yours to set.
 
-## Unreleased: HttpClientLive retries only what is safe to send twice
+## basalt-server 3.4.0: HttpClientLive retries only what is safe to send twice
 
 `HttpClientLive` used to send any request up to three times on a 5xx or a transport error, so a POST the upstream had
 committed before the connection broke could run twice. Now only GET, HEAD, OPTIONS, PUT and DELETE are retried, and a
