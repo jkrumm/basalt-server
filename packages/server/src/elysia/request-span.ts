@@ -5,9 +5,9 @@
  *
  * `wrap` runs around the whole fetch handler, so a request the guard refuses and an unknown path get a span too (named
  * by the method alone: neither reaches routing). The route is only known after routing, so a global `onTransform`
- * adds it, and a global `onError` for a body that does not parse, which never gets that far: `.use` this plugin before
- * the routes and before any hook that answers in `onTransform` or `onError`. `wrap` turns off Bun's native static
- * responses for the app.
+ * adds it, and a global `onError` for a body that does not parse or has a content type no parser reads (415), which
+ * never gets that far: `.use` this plugin before the routes and before any hook that answers in `onTransform` or
+ * `onError`. `wrap` turns off Bun's native static responses for the app.
  *
  * A 5xx adds `error.type`: the class name of a thrown error (`_OTHER` for a value that is no `Error`, never its message
  * or stack), else the status code as a string. A streamed response's span carries
@@ -27,7 +27,7 @@ import {
   type Span,
   type Tracer,
 } from '@opentelemetry/api'
-import { Elysia, ParseError } from 'elysia'
+import { Elysia, ElysiaStatus, ParseError, type AnyElysia } from 'elysia'
 
 // The key `suppressTracing` of `@opentelemetry/core` sets (`Symbol.for`, so the same key): built here because core is an
 // optional peer and this module loads without it. A tracer reads it, and starts a non-recording span.
@@ -41,7 +41,27 @@ const end = (span: Span) => {
 
 const errorType = (error: unknown) => (error instanceof Error ? error.constructor.name : '_OTHER')
 
-type Entry = { readonly span: Span; readonly method: string; thrown?: string }
+type Entry = {
+  readonly span: Span
+  readonly method: string
+  readonly templateOf: (method: string, path: string) => string | undefined
+  thrown?: string
+}
+
+/**
+ * The registered template a request's path is, if it is one. For an error that carries no `route` and may come from
+ * before routing: what this returns was written by the server, never by a stranger. A trailing slash matches too.
+ */
+function templatesOf(app: AnyElysia) {
+  let known: Set<string> | undefined
+  return (method: string, path: string) => {
+    // Read on first use: `routes` composes every route's hooks, and in production on every read.
+    const all = (known ??= new Set(app.routes.map((route) => `${route.method} ${route.path}`)))
+    return [path, path.replace(/(?<=.)\/$/, '')].find(
+      (candidate) => all.has(`${method} ${candidate}`) || all.has(`* ${candidate}`),
+    )
+  }
+}
 
 const nameByRoute = ({ span, method }: Entry, route: string) => {
   span.updateName(`${method} ${route}`)
@@ -124,53 +144,56 @@ export function requestSpan(options: RequestSpanOptions = {}) {
     return trace.setSpanContext(inbound, { ...caller, traceFlags })
   }
   return new Elysia()
-    .wrap((handle) => (request: Request, ...rest: unknown[]) => {
-      // An ignored request has no span, and nothing it starts becomes a root trace of its own.
-      if (!traced(request)) {
-        return context.with(context.active().setValue(SUPPRESS_TRACING, true), () =>
-          handle(request, ...rest),
+    .wrap((handle, app) => {
+      const templateOf = templatesOf(app)
+      return (request: Request, ...rest: unknown[]) => {
+        // An ignored request has no span, and nothing it starts becomes a root trace of its own.
+        if (!traced(request)) {
+          return context.with(context.active().setValue(SUPPRESS_TRACING, true), () =>
+            handle(request, ...rest),
+          )
+        }
+        const method = METHODS.has(request.method) ? request.method : '_OTHER'
+        const parent = parentOf(request.headers)
+        const span = tracer.startSpan(
+          method === '_OTHER' ? 'HTTP' : method,
+          {
+            kind: SpanKind.SERVER,
+            attributes: { ...options.attributes?.(request), 'http.request.method': method },
+          },
+          parent,
         )
-      }
-      const method = METHODS.has(request.method) ? request.method : '_OTHER'
-      const parent = parentOf(request.headers)
-      const span = tracer.startSpan(
-        method === '_OTHER' ? 'HTTP' : method,
-        {
-          kind: SpanKind.SERVER,
-          attributes: { ...options.attributes?.(request), 'http.request.method': method },
-        },
-        parent,
-      )
-      const active = trace.setSpan(parent, span)
-      const entry: Entry = { span, method }
-      open.set(request, entry)
-      // A client that goes away ends the span, whatever the handler still does.
-      request.signal.addEventListener('abort', () => end(span), { once: true })
+        const active = trace.setSpan(parent, span)
+        const entry: Entry = { span, method, templateOf }
+        open.set(request, entry)
+        // A client that goes away ends the span, whatever the handler still does.
+        request.signal.addEventListener('abort', () => end(span), { once: true })
 
-      const answer = (response: Response) => {
-        if (!span.isRecording()) return response
-        span.setAttribute('http.response.status_code', response.status)
-        if (response.status >= 500) {
-          span.setStatus({ code: SpanStatusCode.ERROR })
-          span.setAttribute('error.type', entry.thrown ?? String(response.status))
+        const answer = (response: Response) => {
+          if (!span.isRecording()) return response
+          span.setAttribute('http.response.status_code', response.status)
+          if (response.status >= 500) {
+            span.setStatus({ code: SpanStatusCode.ERROR })
+            span.setAttribute('error.type', entry.thrown ?? String(response.status))
+          }
+          if (response.body && isStream(response)) {
+            span.setAttribute('basalt.http.stream', true)
+            return new Response(follow(response.body, active, span), response)
+          }
+          end(span)
+          return response
         }
-        if (response.body && isStream(response)) {
-          span.setAttribute('basalt.http.stream', true)
-          return new Response(follow(response.body, active, span), response)
+        const refuse = (error: unknown): never => {
+          span.setAttribute('error.type', errorType(error))
+          fail(span)
+          throw error
         }
-        end(span)
-        return response
-      }
-      const refuse = (error: unknown): never => {
-        span.setAttribute('error.type', errorType(error))
-        fail(span)
-        throw error
-      }
-      try {
-        const result = context.with(active, () => handle(request, ...rest))
-        return result instanceof Promise ? result.then(answer, refuse) : answer(result)
-      } catch (error) {
-        return refuse(error)
+        try {
+          const result = context.with(active, () => handle(request, ...rest))
+          return result instanceof Promise ? result.then(answer, refuse) : answer(result)
+        } catch (error) {
+          return refuse(error)
+        }
       }
     })
     .onTransform('global', ({ request, route, path }) => {
@@ -185,5 +208,10 @@ export function requestSpan(options: RequestSpanOptions = {}) {
       entry.thrown = errorType(error)
       // `bodyUsed`: a parser ran, so routing did and `path` is the route's own, not whatever a stranger asked for.
       if (error instanceof ParseError && request.bodyUsed) nameByRoute(entry, route ?? path)
+      // Elysia's own 415 is thrown before any parser, and looks like a `status(415)` a hook threw before routing.
+      else if (error instanceof ElysiaStatus && error.status === 415) {
+        const template = route ?? entry.templateOf(request.method, path)
+        if (template !== undefined) nameByRoute(entry, template)
+      }
     })
 }
