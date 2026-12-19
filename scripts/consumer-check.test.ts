@@ -271,7 +271,11 @@ describe('consumer check', () => {
       const base = join(root, 'lagging', 'basalt-config')
       await Bun.write(
         join(base, 'package.json'),
-        JSON.stringify({ name: 'basalt-config', version: '1.9.0', toolPins: { oxfmt: '0.81.0' } }),
+        JSON.stringify({
+          name: 'basalt-config',
+          version: '1.9.0',
+          toolPins: { oxfmt: '0.81.0', bun: '1.5.0' },
+        }),
       )
       await Bun.write(
         join(base, 'src', 'pins.ts'),
@@ -283,6 +287,7 @@ describe('consumer check', () => {
       const { name } = await server('lagging', {
         'package.json': JSON.stringify({
           private: true,
+          packageManager: 'bun@1.4.5',
           dependencies: { 'basalt-config': '1.8.0' },
           devDependencies: { oxfmt: '0.80.0' },
           overrides: { oxfmt: 'file:./tools/oxfmt' },
@@ -354,7 +359,7 @@ describe('consumer check', () => {
     async (_verb, which, oxlint, asked, [tsgo, apiOxlint, apiTsgolint]) => {
       const fixture = `effect-${which.replaceAll(' ', '-')}`
       const base = join(root, fixture, 'basalt-config')
-      const toolPins = { oxlint, 'oxlint-tsgolint': '7.0.2009' }
+      const toolPins = { oxlint }
       await Bun.write(
         join(base, 'package.json'),
         JSON.stringify({ name: 'basalt-config', version: '1.9.0', toolPins }),
