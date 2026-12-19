@@ -255,6 +255,22 @@ The snippet restores the 1.0.0 behaviour, so the code needs no change. Without i
 TS2322, TS2345 or TS2769 around optional properties and index reads (`process.env.X`). A server that never had both
 flags on skips this step.
 
+## basalt-config 2.0.0: Bun 1.5.0 and a smaller pin table
+
+basalt-config 2.0.0 pins Bun 1.5.0 and compares a tool only where the repo declares it. Per repo, in one commit with
+`make check` green after it:
+
+1. **Bun.** `packageManager` is `bun@1.5.0` and `@types/bun` is 1.5.0. Both are younger than the seven-day cooldown until
+   2026-12-26: `bun add -d -E @types/bun@1.5.0 --minimum-release-age-excludes=@types/bun,bun-types`, per command and
+   never in `bunfig.toml`. A pipeline or a Dockerfile that names the Bun version moves with it.
+2. **`basalt-config` as a direct `devDependency`** beside every config that extends one of its presets, at 2.0.0.
+3. **The tools.** `oxfmt` and `oxlint-tsgolint` are no pins of the base any more: a repo may keep, move or drop either
+   (the pin compare no longer names them). `oxlint` and `typescript` stay at the versions in the README's table.
+4. **`unicorn/no-invalid-fetch-options` is off in the base** (README, "Off for Bun 1.5.0"): delete a local switch or a
+   disable comment that works around Bun 1.5.0's report on a `GET` with `body: undefined`.
+
+A repo that does not declare Bun (no `bun@` `packageManager`, no `@types/bun`) is not compared on it.
+
 ## Adopting 1.0
 
 `basalt-server` and `basalt-config` both start at 1.0.0. A server takes them in this order, one commit per step, with
@@ -279,8 +295,8 @@ This file describes the newest source, which can be ahead of the release you ins
    bun add --exact $(jq -r 'to_entries[] | select(.key | startswith("@opentelemetry/")) | "\(.key)@\(.value)"' node_modules/basalt-server/versions.json)
    ```
 
-   Also declare the four tools
-   `basalt-config` names (oxlint, oxfmt, oxlint-tsgolint, typescript) in `devDependencies` at its versions, and run its
+   Also declare the tools
+   `basalt-config` names (oxlint, typescript, and Bun as `packageManager` and `@types/bun`) in `devDependencies` at its versions, and run its
    pin compare in `make check` (`bun node_modules/basalt-config/src/pins.ts`). A dead-code gate fails an installed
    package that nothing imports yet (`basalt-server` is first imported in step 3): there, commit steps 1 to 4 together.
 2. **Extend by path, copy nothing.** `.oxlintrc.json`, the format keys and `tsconfig` extend the files in

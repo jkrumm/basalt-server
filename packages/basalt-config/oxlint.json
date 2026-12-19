@@ -23,7 +23,8 @@
     "typescript/consistent-return": "off",
     "typescript/no-base-to-string": "off",
     "unicorn/consistent-function-scoping": "off",
-    "no-shadow": "off"
+    "no-shadow": "off",
+    "unicorn/no-invalid-fetch-options": "off"
   },
   "overrides": [
     {

@@ -1,0 +1,4 @@
+project: basalt-config
+kind: Changed
+body: The base switches unicorn/no-invalid-fetch-options off, because Bun 1.5.0 reports it on a GET whose body is undefined.
+time: 2026-12-19T18:55:16.193718+01:00

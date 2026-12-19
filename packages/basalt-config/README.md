@@ -6,23 +6,26 @@ extend this base; nothing in it is specific to either.
 Part of the [`basalt-server`](https://github.com/jkrumm/basalt-server) repo, where its
 [releases](https://github.com/jkrumm/basalt-server/releases) say what changed. License: Apache-2.0.
 
-A repo declares `basalt-config` and the four tools below, and extends each file by path. Nothing is copied into it.
+A repo declares `basalt-config` beside every config that extends a preset (a direct `devDependency`, not one that arrives through another package), declares the tools it runs, and extends each file by path. Nothing is copied into it.
 
 ## Tool versions
 
 Exact `toolPins` in `package.json`, not `peerDependencies`: a peer is installed by a production install of every server that
-depends on this package, about 80 MB of tools a running server never loads. A repo declares the four in its
+depends on this package, about 80 MB of tools a running server never loads. A repo declares the tools it runs in its
 `devDependencies` at the same versions.
 
-| Tool | Version |
-|-|-|
-| `oxlint` | 1.96.0 |
-| `oxfmt` | 0.81.0 |
-| `oxlint-tsgolint` | 7.0.2009 |
-| `typescript` | 7.0.2 |
+| Tool | Version | Where a repo declares it |
+|-|-|-|
+| `bun` | 1.5.0 | `packageManager` as `bun@1.5.0`, and `@types/bun` |
+| `oxlint` | 1.96.0 | `devDependencies` |
+| `typescript` | 7.0.2 | `devDependencies` |
 
-The pin compare fails a repo whose tool is missing, asked for in another version or as a range, or installed in another
-version, and names the tool and both versions. Add it to `make check`. The script ships in the installed package, not in this repo: run `bun node_modules/basalt-config/src/pins.ts` where `package.json` is.
+`oxfmt` and `oxlint-tsgolint` are no pins of the base: a repo that formats or lints type-aware takes the versions its
+own `oxlint` and Effect lint set name (a server: `basalt-server`'s `effect-tools.json`).
+
+The pin compare fails a repo whose declared tool is asked for in another version or as a range, or installed in another
+version, and names the tool and both versions. A tool the repo does not declare is not compared. It reads Bun from
+`packageManager` and `@types/bun`, never from the Bun that runs it. Add it to `make check`. The script ships in the installed package, not in this repo: run `bun node_modules/basalt-config/src/pins.ts` where `package.json` is.
 
 ## Lint
 
@@ -39,7 +42,7 @@ A server or an app normally extends its backend or frontend preset instead, and 
 `ignorePatterns`, `env`, `globals` and `settings` are not inherited through `extends`, so each repo writes its own.
 
 The base holds the categories `correctness` and `suspicious` at `error`, type-aware linting, the plugins
-`typescript`, `import`, `unicorn`, `promise` and `oxc`, ten rules, and six rules switched off. Nothing is a warning.
+`typescript`, `import`, `unicorn`, `promise` and `oxc`, ten rules, and seven rules switched off (six below, one in "Off for Bun 1.5.0"). Nothing is a warning.
 
 A frontend preset beside the base goes first in `extends`, the base or a backend preset last: a later entry wins, so the
 base's levels hold. In the other order the preset's `suspicious: "warn"` turns every finding of the category into a
@@ -101,6 +104,14 @@ Type-aware rules read the repo's `tsconfig`. A directory without one (a `scripts
 includes it, or the tool reports Bun and Node types as errors. A `// oxlint-disable` comment may not reach a type-aware
 finding; one consumer saw `typescript/no-unnecessary-type-parameters` ignore it. Where that happens, set the rule off for
 the file in an `overrides` entry.
+
+### Off for Bun 1.5.0
+
+`unicorn/no-invalid-fetch-options` is off. Bun 1.5.0 reports it on a `fetch` whose `body` is `undefined` for a `GET`
+(`{ method: 'GET', body: undefined }`, as a helper that passes the body through writes it), which is valid; the base
+enables the rule through its category. Drop the switch when the oxlint that Bun lints with is newer than the one that
+reports it. The note lives here and not in `oxlint.json`: a `//` comment in the file breaks
+`import ... with { type: 'json' }` on Bun 1.4.5 and 1.5.0.
 
 ## Format
 
