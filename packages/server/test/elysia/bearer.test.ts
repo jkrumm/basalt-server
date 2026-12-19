@@ -1,5 +1,6 @@
 import { expect, test } from 'bun:test'
 import { Elysia, t } from 'elysia'
+import { createGuard } from '../../src/elysia/bearer.ts'
 import { bearer, matchToken, parseTokens, type Door } from '../../src/elysia/index.ts'
 import { until } from '../../src/test-kit/index.ts'
 
@@ -267,6 +268,31 @@ test('a cleared cookie rides a refusal with a plain header record', async () => 
   const response = await call('/private', cookie)
   expect(response.status).toBe(401)
   expect(response.headers.getSetCookie()).toEqual(['session=; Max-Age=0; Path=/'])
+})
+
+test('the guard stays a synchronous hook unless authenticate returns a promise', async () => {
+  // Elysia 2 rc.5 answers 500 to a route's first request behind an async onRequest and autoHead (MIGRATING.md).
+  const hook = (authenticate: (request: Request) => Door | Promise<Door>) => {
+    const { onRequest } = createGuard({
+      tokens: parseTokens(`ci:${first}`),
+      publicPaths: [],
+      authenticate,
+    })
+    return (headers: Record<string, string>) =>
+      onRequest({
+        request: new Request('http://localhost/private', { headers }),
+        set: { headers: {} },
+      })
+  }
+  const sync = hook(session)
+  expect(sync({ authorization: `Bearer ${first}` })).toBeUndefined()
+  expect(sync(cookie)).toBeUndefined()
+  expect(sync({})).toBeInstanceOf(Response)
+  const promised = hook(() => Promise.resolve('browser'))
+  expect(promised({ authorization: `Bearer ${first}` })).toBeUndefined()
+  const pending = promised(cookie)
+  expect(pending).toBeInstanceOf(Promise)
+  expect(await pending).toBeUndefined()
 })
 
 test('a rejection from authenticate admits nothing and is the server’s own error', async () => {

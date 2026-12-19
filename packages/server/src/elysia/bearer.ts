@@ -84,12 +84,20 @@ function guardedBy(prefixes: readonly string[] | undefined): (path: string) => b
   return (path) => roots.some((root) => path === root || path.startsWith(`${root}/`))
 }
 
-export function bearer(options: BearerOptions) {
+/** What the hook reads of Elysia's context; the test calls the hook with it directly. */
+export type GuardContext = {
+  readonly request: Request
+  readonly set: { status?: unknown; headers: Record<string, string | string[] | number> }
+}
+
+/** The guard's `onRequest` and its record of who was admitted, apart from Elysia so a test can call the hook. */
+export function createGuard(options: BearerOptions) {
   const guards = guardedBy(options.guardedPrefixes)
   const publicPaths = new Set(options.publicPaths)
   const callers = new WeakMap<Request, string>()
-  return new Elysia()
-    .onRequest((context) => {
+  return {
+    callerOf: (request: Request) => callers.get(request),
+    onRequest: (context: GuardContext): Response | Promise<Response | undefined> | undefined => {
       const { request } = context
       // The path the router matches on, which the hook's type leaves out. Missing or unreadable, it is guarded.
       const path = 'path' in context ? context.path : undefined
@@ -139,9 +147,16 @@ export function bearer(options: BearerOptions) {
       if (token !== undefined) return decide(token)
       const answer = options.authenticate?.(request)
       return isThenable(answer) ? answer.then(decide) : decide(answer)
-    })
+    },
+  }
+}
+
+export function bearer(options: BearerOptions) {
+  const guard = createGuard(options)
+  return new Elysia()
+    .onRequest((context) => guard.onRequest(context))
     .derive('global', ({ request }) => ({
       /** the caller's name (a token's, or `authenticate`'s), never the token; absent on a public or unguarded path */
-      caller: callers.get(request),
+      caller: guard.callerOf(request),
     }))
 }
