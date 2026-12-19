@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test'
 import { Elysia, t } from 'elysia'
-import { bearer, matchToken, parseTokens } from '../../src/elysia/index.ts'
+import { bearer, matchToken, parseTokens, type Door } from '../../src/elysia/index.ts'
 import { until } from '../../src/test-kit/index.ts'
 
 const first = 'a'.repeat(32)
@@ -135,7 +135,7 @@ test('onCaller names the caller of a request refused before the handler', async 
   expect(named).toHaveLength(3)
 })
 
-function doors(authenticate: (request: Request) => string | undefined) {
+function doors(authenticate: (request: Request) => Door | Promise<Door>) {
   const asked: string[] = []
   const named: string[] = []
   const ran: string[] = []
@@ -211,11 +211,69 @@ test.each([
   ['an empty name', ''],
   ['null', null],
   ['true', true],
-  ['a promise', Promise.resolve('browser')],
+  ['a promise of null', Promise.resolve(null)],
+  ['an object with no name', { caller: undefined }],
+  ['an object with an empty name', { caller: '' }],
+  ['an object with a number', { caller: 7 }],
 ])('%s from a loosely typed hook admits nothing', async (_, answer) => {
   const { call, ran } = doors(() => answer as never)
   expect((await call('/private', cookie)).status).toBe(401)
   expect(ran).toEqual([])
+})
+
+test('an async authenticate that resolves a name admits and names the caller', async () => {
+  const { call, named, ran } = doors(async (request) => {
+    await Promise.resolve()
+    return session(request)
+  })
+  const response = await call('/private', cookie)
+  expect([response.status, await response.json()]).toEqual([200, { caller: 'browser' }])
+  expect((await call('/private')).status).toBe(401)
+  expect([named, ran]).toEqual([['browser'], ['private']])
+})
+
+test('a Set-Cookie from authenticate reaches the response on both paths', async () => {
+  const cookies = new Headers()
+  cookies.append('set-cookie', 'session=fresh; Path=/; HttpOnly')
+  cookies.append('set-cookie', 'theme=dark; Path=/')
+  cookies.set('x-session', 'refreshed')
+  const { call, ran } = doors(async (request) => {
+    await Promise.resolve()
+    return { caller: session(request), headers: cookies }
+  })
+  for (const [headers, status] of [
+    [cookie, 200],
+    [{}, 401],
+  ] as const) {
+    const response = await call('/private', headers)
+    expect(response.status).toBe(status)
+    expect(response.headers.getSetCookie()).toEqual([
+      'session=fresh; Path=/; HttpOnly',
+      'theme=dark; Path=/',
+    ])
+    expect(response.headers.get('x-session')).toBe('refreshed')
+  }
+  const refused = await call('/private')
+  expect(refused.headers.get('www-authenticate')).toBe('Bearer')
+  expect(refused.headers.get('content-type')).toBe('application/problem+json')
+  expect(ran).toEqual(['private'])
+})
+
+test('a cleared cookie rides a refusal with a plain header record', async () => {
+  const { call } = doors(() => ({
+    caller: undefined,
+    headers: { 'set-cookie': 'session=; Max-Age=0; Path=/' },
+  }))
+  const response = await call('/private', cookie)
+  expect(response.status).toBe(401)
+  expect(response.headers.getSetCookie()).toEqual(['session=; Max-Age=0; Path=/'])
+})
+
+test('a rejection from authenticate admits nothing and is the server’s own error', async () => {
+  const { call, named, ran } = doors(() => Promise.reject(new Error('session store down')))
+  expect((await call('/private', cookie)).status).toBe(500)
+  expect((await call('/private', cookie, '{"n":1}')).status).toBe(500)
+  expect([named, ran]).toEqual([[], []])
 })
 
 test('a throw from authenticate admits nothing and is the server’s own error', async () => {
