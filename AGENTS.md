@@ -86,7 +86,7 @@ to run each new Elysia candidate, and a candidate stays seven days there before 
 | `make logs` | the last lines of both log files |
 
 It runs under launchd (label `com.jkrumm.basalt-reference`, loopback port 7741) from `~/.basalt-reference`:
-`releases/<sha>` (a clean export with its own frozen install and the app bundled into `apps/reference/dist`, which launchd runs; the last three kept), the `current` symlink and the
+`releases/<sha>` (a clean export with its own frozen install, the last three kept), the `current` symlink and the
 `deployed-sha` file, written only after a healthy answer. The plist is installed by the host's setup, not by this repo;
 `make deploy` loads it the first time. `scripts/launch.sh` takes the version from the release directory's name and
 reads `API_TOKEN` through `secrets-run` from `~/.basalt-reference/env.tpl`, a host file, because no tracked file may
