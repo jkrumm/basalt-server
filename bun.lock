@@ -44,6 +44,7 @@
       "devDependencies": {
         "@effect/tsgo": "0.74.4",
         "@elysia/eden": "2.0.0-rc.1",
+        "basalt-config": "workspace:*",
         "drizzle-kit": "1.0.0-rc.6",
         "oxlint": "1.96.0",
         "oxlint-tsgolint": "7.0.2009",
@@ -75,7 +76,7 @@
         "@opentelemetry/sdk-logs": "3.1.2",
         "@opentelemetry/sdk-metrics": "3.1.2",
         "@opentelemetry/sdk-trace": "3.1.2",
-        "basalt-config": "1.1.1",
+        "basalt-config": "2.0.0",
         "drizzle-orm": "1.0.0-rc.6",
         "effect": "4.2.0",
         "elysia": "2.0.0-rc.5",
@@ -96,7 +97,7 @@
         "@opentelemetry/sdk-logs": "3.1.2",
         "@opentelemetry/sdk-metrics": "3.1.2",
         "@opentelemetry/sdk-trace": "3.1.2",
-        "basalt-config": "^1.1.1",
+        "basalt-config": "^2.0.0",
         "drizzle-orm": "1.0.0-rc.6",
         "effect": "4.2.0",
         "elysia": "2.0.0-rc.5",
@@ -395,7 +396,7 @@
 
     "zod": ["zod@4.6.7", "", {}, "sha512-g8W2D2kU6a8untc053fX1uVBKzM7yqAxW/3zwk83+6RyF2+SKOuV+c0wBDhUwzV1PaGapmZH+rmcUzPf+3CGwg=="],
 
-    "basalt-server/basalt-config": ["basalt-config@1.1.1", "", {}, "sha512-Z8Mo3d0WHtIa592FWVhbCv0znPaHV+G/AeLGKzqK6MB6p6lQ/adb7nNmJOwubo1nuO03L1hhksHQWo722Oumdg=="],
+    "basalt-server/basalt-config": ["basalt-config@2.0.0", "", {}, "sha512-N38tctUe8uonH4QBYR/13v/g5rij1QIHLHl2M9rYD7zupdeb2WC83OxncjO/WsR7/krV7a6iwmTDW7lZpMYwkA=="],
 
     "bun-types/undici-types": ["undici-types@8.13.1", "", {}, "sha512-wEtfquPVc1e9umZh73XVwnPauVuGQp20M/u/4ENuWMRkZ8NZx0ut6q3HLLdMUb9awNlxxHcsaGVhaerZu/2SSw=="],
   }

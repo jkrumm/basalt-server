@@ -30,6 +30,7 @@
   "devDependencies": {
     "@effect/tsgo": "0.74.4",
     "@elysia/eden": "2.0.0-rc.1",
+    "basalt-config": "workspace:*",
     "drizzle-kit": "1.0.0-rc.6",
     "oxlint": "1.96.0",
     "oxlint-tsgolint": "7.0.2009"

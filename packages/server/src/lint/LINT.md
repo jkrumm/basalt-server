@@ -6,7 +6,7 @@
 { "extends": ["./node_modules/basalt-server/oxlint.json"], "ignorePatterns": ["node_modules", "dist", "coverage"] }
 ```
 
-Run `oxlint --type-aware --deny-warnings`. On top of the `basalt-config` base:
+Run `bun lint --no-script --type-aware --deny-warnings` (or `oxlint --type-aware --deny-warnings`). The preset reads `../basalt-config/oxlint.json` beside itself, so the folder that lints declares `basalt-config` in its own `package.json` (a workspace member too): doctor `config-direct` names a folder that does not. On top of the `basalt-config` base:
 
 - Elysia (`elysia`, `@elysia/*`, `@elysiajs/*`) only in `src/app.ts`, `src/http/` and `test/`. The `@opentelemetry/*` ban holds in `test/` too.
 - No `mock.module`: make the dependency a port with a fake.

@@ -57,6 +57,53 @@ test('a server that uses what the package ships is clean, exit 0', async () => {
   })
 })
 
+describe('config-direct', () => {
+  const PRESET = JSON.stringify({ extends: ['./node_modules/basalt-server/oxlint.json'] })
+  const message = (name: string) =>
+    expect.stringContaining(`package.json:1: config-direct: ${name} extends a basalt-server preset`)
+
+  test('a config that extends the preset with no basalt-config declared is one finding', async () => {
+    const dir = await server({ files: { '.oxlintrc.json': PRESET, 'oxlint.other.json': PRESET } })
+    expect(await findings(dir)).toEqual([message('.oxlintrc.json')])
+  })
+
+  test('basalt-config in any dependency section is clean', async () => {
+    for (const section of ['dependencies', 'devDependencies', 'peerDependencies']) {
+      const dir = await server({
+        manifest: { [section]: { 'basalt-server': '1.0.0', 'basalt-config': '2.0.0' } },
+        files: { '.oxlintrc.json': PRESET },
+      })
+      expect(await findings(dir)).toEqual([])
+    }
+  })
+
+  test('a config that extends no preset, or no config at all, is clean', async () => {
+    expect(await findings(await server({ files: { '.oxlintrc.json': '{"rules": {}}' } }))).toEqual(
+      [],
+    )
+    expect(await findings(await server())).toEqual([])
+  })
+
+  test('a chain through a local config and the strict preset is found', async () => {
+    const dir = await server({
+      files: {
+        '.oxlintrc.json': '{"extends": ["./oxlint.base.json"]}',
+        'oxlint.base.json': '{"extends": ["./node_modules/basalt-server/oxlint-strict.json"]}',
+      },
+    })
+    expect(await findings(dir)).toEqual([message('.oxlintrc.json')])
+  })
+
+  test('a parent folder that declares basalt-config does not count', async () => {
+    const dir = await server({ files: { '.oxlintrc.json': PRESET } })
+    await Bun.write(
+      join(dir, '..', 'package.json'),
+      JSON.stringify({ devDependencies: { 'basalt-config': '2.0.0' } }),
+    )
+    expect(await findings(dir)).toEqual([message('.oxlintrc.json')])
+  })
+})
+
 describe('local-telemetry', () => {
   test('an @opentelemetry import and an own OTLP fetch are findings with file:line', async () => {
     const dir = await server({
@@ -501,6 +548,7 @@ const strictServer = ({
       dependencies: { 'basalt-server': '1.0.0', effect: '4.2.0' },
       devDependencies: {
         '@effect/tsgo': '0.74.4',
+        'basalt-config': '2.0.0',
         oxlint: '1.96.0',
         'oxlint-tsgolint': '7.0.2009',
       },
@@ -1184,7 +1232,12 @@ test('node_modules, dist and dot directories are not scanned', async () => {
 })
 
 describe('effect', () => {
-  const trio = { '@effect/tsgo': '0.74.4', oxlint: '1.96.0', 'oxlint-tsgolint': '7.0.2009' }
+  const trio = {
+    '@effect/tsgo': '0.74.4',
+    'basalt-config': '2.0.0',
+    oxlint: '1.96.0',
+    'oxlint-tsgolint': '7.0.2009',
+  }
   const LINT = JSON.stringify({
     extends: [
       './node_modules/@effect/tsgo/oxlint-presets/recommended.json',
@@ -1358,6 +1411,7 @@ describe('effect', () => {
       manifest: {
         devDependencies: {
           '@effect/tsgo': '0.74.1',
+          'basalt-config': '2.0.0',
           oxlint: '1.95.0',
           'oxlint-tsgolint': '7.0.2009',
         },
@@ -1371,7 +1425,9 @@ describe('effect', () => {
   })
 
   test('a tool left out is named', async () => {
-    const dir = await effectServer({ manifest: { devDependencies: {} } })
+    const dir = await effectServer({
+      manifest: { devDependencies: { 'basalt-config': '2.0.0' } },
+    })
     expect(await findings(dir)).toEqual([
       expect.stringContaining('effect-tools: @effect/tsgo, oxlint, oxlint-tsgolint not declared'),
     ])
