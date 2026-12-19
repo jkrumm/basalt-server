@@ -67,6 +67,27 @@ jobs:
           bun-version: ${{ inputs.bun-version }}
           bun-version-file: package.json
       - run: bun install --frozen-lockfile
+      # Only a critical advisory in a production dependency fails the run; anything lower stays a filed finding. `bun audit`
+      # exits 1 both for a finding and for an unreachable registry, so only a `  critical: ` line fails: any other failure
+      # retries, then warns and passes, because a red gate on a flaky endpoint teaches people to ignore it.
+      # scripts/check-workflow.test.ts runs this text with a fake bun.
+      - name: critical advisories
+        shell: bash
+        run: |
+          for try in 1 2 3; do
+            if out=$(bun audit --production --audit-level=critical 2>&1); then
+              exit 0
+            fi
+            if grep -Eq '^\s+critical: ' <<<"$out"; then
+              printf '%s\n' "$out"
+              echo "::error::a critical advisory in a production dependency"
+              exit 1
+            fi
+            if [ "$try" -lt 3 ]; then
+              sleep "${ADVISORY_RETRY_SLEEP:-10}"
+            fi
+          done
+          echo "::warning::the advisory service did not answer"
       # Caller text reaches the shell as an environment value, never as part of a script.
       - name: PostgreSQL binaries
         if: inputs.pg-bin-dir != ''
