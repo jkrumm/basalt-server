@@ -93,7 +93,8 @@ build_release() { # <sha>
   mkdir -p "$release" || return 1
   log "building release $1"
   if git -C "$REPO" archive "$1" | tar -x -C "$release" &&
-    (cd "$release" && bun install --frozen-lockfile) &&
+    (cd "$release" && bun install --frozen-lockfile &&
+      bun build apps/reference/src/index.ts --target=bun --outdir apps/reference/dist) &&
     touch "$release/.complete"; then
     return 0
   fi
@@ -147,7 +148,7 @@ deploy() {
     log "dry run, nothing is changed (origin/master as last fetched)"
     git -C "$REPO" merge-base --is-ancestor HEAD origin/master ||
       log "would refuse: HEAD of $REPO is not on origin/master"
-    log "release $sha into $RELEASES/$sha and run bun install --frozen-lockfile in it"
+    log "release $sha into $RELEASES/$sha run bun install --frozen-lockfile in it and bundle the app"
     log "point $CURRENT at it and $(loaded && echo "restart" || echo "load") $LABEL"
     log "wait up to ${HEALTH_WAIT_SECS}s for $BASE_URL/health to report it, then write $MARKER"
     log "if it does not: $([[ -n "$previous" ]] && echo "back to $previous" || echo "no earlier healthy release to go back to")"
