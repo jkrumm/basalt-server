@@ -31,7 +31,8 @@ case "$last" in
     printf '{"status":"ok","version":"%s"}' "$running" ;;
 esac`,
   bun: `[ "$1" = -e ] && exec "$REAL_BUN" "$@"
-exit 0`,
+echo "$*" >> "$STATE/bun"
+[ "$1" != build ] || [ ! -f "$STATE/build-fails" ]`,
   // The OTLP endpoint is set in the plist when the test says so; no value is ever read.
   plutil: `[ -f "$STATE/plist-endpoint" ]`,
   // What the collector's query tool answers: the source list, then a count whose body the test chose.
@@ -183,6 +184,26 @@ describe('deploy', () => {
       expect(await calls()).toContain('bootout')
       expect(existsSync(join(root, 'current'))).toBe(false)
       expect(existsSync(join(root, 'deployed-sha'))).toBe(false)
+    },
+    TIMEOUT_MS,
+  )
+
+  test(
+    'bundles the app after the install, and switches nothing when the bundle fails',
+    async () => {
+      const good = await commit()
+      expect((await deploy()).code).toBe(0)
+      expect((await Bun.file(join(state, 'bun')).text()).trim().split('\n')).toEqual([
+        'install --frozen-lockfile',
+        'build apps/reference/src/index.ts --target=bun --outdir apps/reference/dist',
+      ])
+      await Bun.write(join(state, 'build-fails'), '')
+      const bad = await commit()
+      const result = await deploy()
+      expect(result.code).toBe(1)
+      expect(result.err).toContain(`building release ${bad} failed; nothing was switched`)
+      expect(await current()).toBe(good)
+      expect(await readdir(join(root, 'releases'))).toEqual([good])
     },
     TIMEOUT_MS,
   )

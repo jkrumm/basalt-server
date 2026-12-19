@@ -28,4 +28,4 @@ export DATABASE_URL="postgres:///basalt_reference"
 export NODE_ENV=production
 
 cd "$release" || refuse "cannot enter ${release}"
-exec bun apps/reference/src/index.ts
+exec bun apps/reference/dist/index.js
