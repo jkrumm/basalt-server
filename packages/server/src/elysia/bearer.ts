@@ -153,10 +153,8 @@ export function createGuard(options: BearerOptions) {
 
 export function bearer(options: BearerOptions) {
   const guard = createGuard(options)
-  return new Elysia()
-    .onRequest((context) => guard.onRequest(context))
-    .derive('global', ({ request }) => ({
-      /** the caller's name (a token's, or `authenticate`'s), never the token; absent on a public or unguarded path */
-      caller: guard.callerOf(request),
-    }))
+  return new Elysia().onRequest(guard.onRequest).derive('global', ({ request }) => ({
+    /** the caller's name (a token's, or `authenticate`'s), never the token; absent on a public or unguarded path */
+    caller: guard.callerOf(request),
+  }))
 }
