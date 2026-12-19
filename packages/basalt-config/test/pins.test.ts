@@ -28,7 +28,7 @@ async function repo(
   name: string,
   declared: Record<string, string>,
   installed: Record<string, string> = declared,
-  extra: Record<string, unknown> = {},
+  extra: Record<string, unknown> = { packageManager: `bun@${peers['bun']}` },
 ): Promise<string> {
   const dir = join(root, name)
   await Bun.write(
@@ -56,7 +56,7 @@ async function run(path: string): Promise<{ code: number; output: string }> {
 
 describe('the pin compare', () => {
   test('is green for a repo that matches', async () => {
-    const path = await repo('matching', held, held, { packageManager: `bun@${peers['bun']}` })
+    const path = await repo('matching', held)
     expect(await comparePins(path)).toEqual([])
     expect((await run(path)).code).toBe(0)
   })
@@ -124,6 +124,13 @@ describe('the pin compare', () => {
     expect(await comparePins(hashed)).toEqual([])
     const old = await repo('lone', {}, {}, { packageManager: 'bun@1.4.5' })
     expect((await comparePins(old)).map(({ tool }) => tool)).toEqual(['packageManager'])
+  })
+
+  test('is red for @types/bun with no bun packageManager beside it', async () => {
+    const path = await repo('types-alone', held, held, { packageManager: undefined })
+    expect((await run(path)).output).toBe(
+      `packageManager: basalt-config pins bun ${peers['bun']}, package.json asks for nothing`,
+    )
   })
 
   test('is red for @types/bun of another version or a range', async () => {

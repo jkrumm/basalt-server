@@ -28,7 +28,10 @@ test('writes every template file with the name filled in and nothing left to fil
   const result = await init([dir, '--name', 'my-server'])
   expect(result).toEqual({
     code: 0,
-    stdout: [`my-server: 22 files in ${dir}`, `next: cd ${dir} && bun install && make check`],
+    stdout: [
+      `my-server: 22 files in ${dir}`,
+      `next: cd ${dir} && bun install --minimum-release-age-excludes=@types/bun,bun-types && make check`,
+    ],
     stderr: [],
   })
   const written = await files(dir)
