@@ -9,7 +9,8 @@ import { ConnectionError, isSqlError, StatementTimeoutError } from 'effect/sql/S
 /**
  * What a Postgres or socket error carries when the server is away, refuses to start a session, ends one or cannot
  * answer in time: shutdown (57P01, 57P02), starting up (57P03), a statement cancelled by `statement_timeout` or an
- * operator (57014), a connection class (08), the socket's own and a host name that does not resolve. They count only
+ * operator (57014), a connection class (08), the socket's own (Bun 1.5.0 reports an unreachable host or network as
+ * EHOSTUNREACH or ENETUNREACH where 1.4.5 said ECONNREFUSED) and a host name that does not resolve. They count only
  * inside a SQL error: the same socket code from an HTTP upstream is no database outage.
  */
 const AWAY_CODES = new Set([
@@ -19,6 +20,8 @@ const AWAY_CODES = new Set([
   '57014',
   'ECONNREFUSED',
   'ECONNRESET',
+  'EHOSTUNREACH',
+  'ENETUNREACH',
   'EPIPE',
   'ETIMEDOUT',
   'ENOTFOUND',

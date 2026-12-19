@@ -408,9 +408,34 @@ type Proof = {
 
 const TEST_FILE = /(?:^|\/)test\/|\.test\.tsx?$/
 const PRESET = /(?:^|\/)basalt-server\/oxlint\.json$/
+/** A preset of this package; each extends `oxlint.json`, which extends `../basalt-config/oxlint.json`. */
+const ANY_PRESET = /(?:^|\/)basalt-server\/oxlint(?:-strict|-effect)?\.json$/
 const EFFECT_LINT = /(?:^|\/)basalt-server\/oxlint-effect\.json$/
 /** A name per package the core's import ban covers. */
 const BANNED_IN_CORE = ['effect', 'elysia', '@effect/sql-pg', '@elysiajs/cors']
+
+/**
+ * The preset reads `../basalt-config/oxlint.json` beside itself, so `basalt-config` has to sit in the node_modules
+ * of the folder that lints. Only the checked folder's manifest is read: a root's `basalt-config` does not count.
+ */
+async function configDirect(
+  root: string,
+  manifest: Record<string, unknown>,
+  add: (file: string, line: number, rule: string, message: string) => void,
+): Promise<void> {
+  const direct = ['dependencies', 'devDependencies', 'peerDependencies'].some(
+    (section) => 'basalt-config' in record(manifest[section]),
+  )
+  if (direct) return
+  const [first] = await lintConfigs(root, OXLINT_CONFIG, ANY_PRESET)
+  if (first === undefined) return
+  add(
+    'package.json',
+    1,
+    'config-direct',
+    `${first.name} extends a basalt-server preset, which reads basalt-config beside it, and this package.json declares no basalt-config: add it to devDependencies, exactly pinned`,
+  )
+}
 
 /** The lint configs of the checked directory whose chain reaches `preset`. */
 async function lintConfigs(root: string, name: RegExp, preset: RegExp) {
@@ -649,6 +674,7 @@ async function diagnose(dir: string, entry?: string): Promise<Report> {
   }
 
   if (effectServer) await effectChecks({ root, manifest, versions, add, manifestLine })
+  await configDirect(root, manifest, add)
 
   // Judged over the whole server: tracingLayer in one file and loggingLayer in another is fine. Tests are not read.
   const served = [...files].filter(([path]) => !isTestFile(relative(root, path)))

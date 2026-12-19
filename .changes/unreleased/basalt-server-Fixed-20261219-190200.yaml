@@ -1,0 +1,4 @@
+project: basalt-server
+kind: Fixed
+body: '`isDatabaseUnavailable` counts EHOSTUNREACH and ENETUNREACH inside a SQL error as an outage, the codes Bun 1.5.0 reports for a database that drops off the network.'
+time: 2026-12-19T19:10:00Z

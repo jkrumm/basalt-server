@@ -1,0 +1,4 @@
+project: basalt-server
+kind: Changed
+body: 'The peer is basalt-config ^2.0.0; `basalt-server init` takes Bun and @types/bun from its toolPins, writes no oxfmt, and generates a Makefile that runs `bun fmt`, `bun lint` and `bun check`.'
+time: 2026-12-19T19:10:00Z

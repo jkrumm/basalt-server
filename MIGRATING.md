@@ -3,6 +3,15 @@
 One section per release a server has to act on, newest first. A server that runs without the packages starts at
 "Adopting 1.0". Sections for releases older than the oldest installed one are removed; git has them.
 
+## basalt-server 4.0.0: basalt-config 2.0.0, the Bun pin and Bun's own lint, format and type check
+
+The peer is `basalt-config` `^2.0.0`. In one commit with `make check` green after it:
+
+1. **basalt-config 2.0.0** first: "basalt-config 2.0.0: Bun 1.5.0 and a smaller pin table" below. `bun add -d -E basalt-config@2.0.0`, in every folder that has a lint config extending a `basalt-server` preset, not only the root.
+2. **`config-direct`** (doctor): an oxlint config of the checked folder reaches a `basalt-server` preset, and that folder's `package.json` declares no `basalt-config`. The preset reads `../basalt-config/oxlint.json` beside itself, so a workspace member lints on a root's copy only until `bun lint` stops resolving it. Declare it in the member's `devDependencies`.
+3. **Outage codes.** `isDatabaseUnavailable` counts `EHOSTUNREACH` and `ENETUNREACH` inside a SQL error: Bun 1.5.0 reports them where 1.4.5 said `ECONNREFUSED`. A server with its own list of codes adds both.
+4. **`init`** reads Bun and `@types/bun` from `basalt-config`'s `toolPins.bun`, and writes no `oxfmt`. A server already generated keeps what it has; to take the new gate, change its `Makefile` steps to `bun fmt --no-script --check`, `bun lint --no-script --type-aware --deny-warnings` and `bun check --no-script` (the Effect lint stays `effect-tsgo oxlint`), and drop `oxfmt` from `devDependencies` if `bun fmt` takes the formatting. Keep `oxfmt.config.ts`.
+
 ## basalt-server 3.5.0: error messages in log records
 
 `loggingLayer` sends a failure's message as it is. A server whose messages may hold what a user typed passes `logRecordProcessors: [dropLogErrorMessages]` (`basalt-server/telemetry`) to `startTelemetry`, and logs a cause or an `error` attribute rather than the message in the text (`src/telemetry/SIGNALS.md` says what is covered).

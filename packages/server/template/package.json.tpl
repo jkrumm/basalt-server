@@ -33,7 +33,6 @@
     "@effect/tsgo": "{{pin:@effect/tsgo}}",
     "@types/bun": "{{pin:@types/bun}}",
     "basalt-config": "{{pin:basalt-config}}",
-    "oxfmt": "{{pin:oxfmt}}",
     "oxlint": "{{pin:oxlint}}",
     "oxlint-tsgolint": "{{pin:oxlint-tsgolint}}",
     "typescript": "{{pin:typescript}}"

@@ -9,10 +9,10 @@ help: ## List available targets
 		| awk 'BEGIN {FS = ":.*## "}; {printf "  \033[36m%-12s\033[0m %s\n", $$1, $$2}'
 
 check-fast: ## Static checks: format, lint, Effect lint, types, pin compare, doctor
-	@$(call step,format (oxfmt --check),bunx --no-install oxfmt --check)
-	@$(call step,lint (oxlint),bunx --no-install oxlint --type-aware --deny-warnings)
+	@$(call step,format (bun fmt),bun fmt --no-script --check)
+	@$(call step,lint (bun lint),bun lint --no-script --type-aware --deny-warnings)
 	@$(call step,Effect lint (effect-tsgo oxlint),bunx --no-install effect-tsgo oxlint --type-aware --deny-warnings -c oxlint.effect.json src)
-	@$(call step,types (tsc),bunx --no-install tsc -p tsconfig.json)
+	@$(call step,types (bun check),bun check --no-script)
 	@$(call step,pin compare (basalt-config),bun node_modules/basalt-config/src/pins.ts package.json)
 	@$(call step,doctor (basalt-server),bunx --no-install basalt-server doctor . --entry src/main.ts)
 

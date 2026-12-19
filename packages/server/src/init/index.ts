@@ -23,12 +23,10 @@ const COOLDOWN_EXCLUDE = '--minimum-release-age-excludes=@types/bun,bun-types'
 
 /**
  * Pins no package of this repo carries. `make check` holds each equal to the repo's own (`test/init.test.ts`), so a
- * move of the repo's pin is a move of the template's.
+ * move of the repo's pin is a move of the template's. Bun and `@types/bun` are no longer here: they come from
+ * `basalt-config`'s `toolPins.bun`.
  */
 export const FIXED_PINS = {
-  bun: '1.5.0',
-  '@types/bun': '1.5.0',
-  oxfmt: '0.81.0',
   zod: '4.6.7',
 } as const
 
@@ -57,7 +55,7 @@ async function readJson(path: string): Promise<unknown> {
 /**
  * Every version the template names. The optional peers come from `versions.json`, the lint tools from the
  * first set of `effect-tools.json` (the Effect lint needs one set that works together), the compiler
- * from `basalt-config`'s `toolPins`, the rest from this package's own manifest.
+ * and Bun with its types from `basalt-config`'s `toolPins`, the rest from this package's own manifest.
  */
 export async function templatePins(): Promise<Pins> {
   if (!(await Bun.file(BASE_MANIFEST).exists())) {
@@ -84,6 +82,8 @@ export async function templatePins(): Promise<Pins> {
     'basalt-config': devDependencies['basalt-config'] ?? '',
     'basalt-server': typeof version === 'string' ? version : '',
     typescript: toolPins['typescript'] ?? '',
+    bun: toolPins['bun'] ?? '',
+    '@types/bun': toolPins['bun'] ?? '',
   }
   for (const [name, version] of Object.entries(pins)) {
     if (version === '') throw new Error(`no version for ${name}`)

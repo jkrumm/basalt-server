@@ -1,0 +1,4 @@
+project: basalt-server
+kind: Added
+body: 'Doctor rule `config-direct` names a folder whose oxlint config extends a basalt-server preset while its package.json declares no basalt-config.'
+time: 2026-12-19T19:10:00Z
