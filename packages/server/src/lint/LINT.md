@@ -1,6 +1,6 @@
 # Lint
 
-`.oxlintrc.json` beside the `package.json` that declares `basalt-server`, with `basalt-config`'s `oxlint` and `oxlint-tsgolint` versions. The preset reads the server's own `basalt-config`, a peer: declare it, exactly pinned.
+`.oxlintrc.json` beside the `package.json` that declares `basalt-server`, with `basalt-config`'s `oxlint` version and the `oxlint-tsgolint` of the first set of `effect-tools.json`. The preset reads the server's own `basalt-config`, a peer: declare it, exactly pinned.
 
 ```json
 { "extends": ["./node_modules/basalt-server/oxlint.json"], "ignorePatterns": ["node_modules", "dist", "coverage"] }

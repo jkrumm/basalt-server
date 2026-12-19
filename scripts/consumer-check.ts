@@ -28,7 +28,7 @@ import { mkdtemp, realpath, rm } from 'node:fs/promises'
 import { constants, homedir, tmpdir } from 'node:os'
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 
-import { directories, packPackages, type Packed } from './pack-test.ts'
+import { COOLDOWN_EXCLUDES, directories, packPackages, type Packed } from './pack-test.ts'
 
 const USAGE = 'make consumer-check REPO=<name> [PKG=<dir>] [TARGET=<make target>]'
 const SIGNALS = ['SIGINT', 'SIGTERM', 'SIGHUP'] as const
@@ -283,6 +283,8 @@ async function basePins(packageDirs: string[]): Promise<Record<string, string>> 
 const SERVER = 'basalt-server'
 /** `@effect/tsgo` runs only named versions of these, so beside it neither moves alone. */
 const EFFECT_LINT = ['oxlint', 'oxlint-tsgolint']
+/** The one of them the base pins; the set names the other (`oxlint-tsgolint` is no pin of the base). */
+const BASE_LINT = 'oxlint'
 
 /** The Effect lint set of the packed server that holds the base's pins; none when no set does. */
 async function effectSet(
@@ -295,7 +297,7 @@ async function effectSet(
     if (manifest['name'] !== SERVER || !existsSync(path)) continue
     const sets = (await readManifest(path))['sets']
     if (!Array.isArray(sets)) throw new Error(`${path} has no sets`)
-    const found = sets.filter(isRecord).find((set) => EFFECT_LINT.every((t) => set[t] === pins[t]))
+    const found = sets.filter(isRecord).find((set) => set[BASE_LINT] === pins[BASE_LINT])
     return found && stringEntries(found)
   }
   return undefined
@@ -329,7 +331,7 @@ function wantedPins(
     ([tool, spec]) =>
       ['@effect/tsgo', ...EFFECT_LINT].includes(tool) && spec.startsWith('catalog:'),
   )
-  const lags = asked.some(([tool, spec]) => EFFECT_LINT.includes(tool) && spec !== pins[tool])
+  const lags = asked.some(([tool, spec]) => tool === BASE_LINT && spec !== pins[tool])
   if (!catalog && !lags) return pins
   if (!catalog && set) return { ...pins, ...set }
   return Object.fromEntries(Object.entries(pins).filter(([tool]) => !EFFECT_LINT.includes(tool)))
@@ -341,13 +343,20 @@ function wantedPins(
  * reaches its later steps; the server's own tree keeps its pins.
  */
 function alignToolPins(manifest: Manifest, pins: Record<string, string>): void {
+  // Bun's pin is the manager and its types, not a package named bun.
+  const { bun, ...tools } = pins
+  const wanted = bun === undefined ? tools : { ...tools, '@types/bun': bun }
   for (const section of ['dependencies', 'devDependencies']) {
     const entries = manifest[section]
     if (!isRecord(entries)) continue
-    for (const [tool, version] of Object.entries(pins)) {
+    for (const [tool, version] of Object.entries(wanted)) {
       const asked = entries[tool]
       if (typeof asked === 'string' && !asked.startsWith('catalog:')) entries[tool] = version
     }
+  }
+  const manager = manifest['packageManager']
+  if (bun !== undefined && typeof manager === 'string' && manager.startsWith('bun@')) {
+    manifest['packageManager'] = `bun@${bun}`
   }
 }
 
@@ -441,7 +450,8 @@ async function gate(
   if (resolve(worktree, pkg) === worktree) await refuseUnreached(worktree, names)
   const left = await leftToServer(base, options.packageDirs)
   const manifests = await useTarballs(worktree, base, pkg, packed, pins, set, left, options.log)
-  const installed = await run(['bun', 'install'], base, options)
+  // Bun 1.5.0's types are younger than a server's cooldown until 2026-12-26 (see COOLDOWN_EXCLUDES).
+  const installed = await run(['bun', 'install', ...COOLDOWN_EXCLUDES], base, options)
   if (installed !== 0) throw new Error(`bun install exited ${installed}`)
   // The edit must not turn the server's own format check red: sort the keys the way it does.
   const formatter = join(base, 'node_modules/.bin/oxfmt')

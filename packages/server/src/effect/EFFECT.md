@@ -54,7 +54,7 @@ Run the Effect lint beside the plain one, with a config of its own that extends 
 
 `effect-tsgo oxlint --type-aware --deny-warnings -c oxlint.effect.json src`. In `src/services` it bans `try`, `fetch`, timers, `new Promise`, `Promise.all` and `.race` in an Effect, `Date`, `process.env`, a class that extends `Error`, an `async` function, a floating Effect and an unstable module; `src/core` may import neither Effect nor Elysia. `promise-race-in-effect` misses an inline array and `promise-all-in-effect` fires only on a mapped one.
 
-`@effect/tsgo` supports named oxlint and oxlint-tsgolint versions only. `effect-tools.json` lists the sets that work together; the first carries the oxlint and oxlint-tsgolint of `basalt-config`'s `toolPins` (a test holds them equal), so a server on the current `basalt-config` passes its pin check and doctor's `effect-tools` together: `@effect/tsgo` 0.74.4 with oxlint 1.96.0 and oxlint-tsgolint 7.0.2009. Doctor names a server whose three are not one of the sets.
+`@effect/tsgo` supports named oxlint and oxlint-tsgolint versions only. `effect-tools.json` lists the sets that work together; the first carries the oxlint of `basalt-config`'s `toolPins` and the oxlint-tsgolint of this repo's root (a test holds both equal), so a server on the current `basalt-config` passes its pin check and doctor's `effect-tools` together: `@effect/tsgo` 0.74.4 with oxlint 1.96.0 and oxlint-tsgolint 7.0.2009. Doctor names a server whose three are not one of the sets.
 
 ## Client spans
 

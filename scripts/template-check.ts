@@ -14,7 +14,7 @@ import { mkdir, mkdtemp, realpath, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { freePort, startServerProcess } from '../packages/server/src/test-kit/index.ts'
-import { packPackages } from './pack-test.ts'
+import { COOLDOWN_EXCLUDES, packPackages } from './pack-test.ts'
 
 const ROOT = resolve(import.meta.dir, '..')
 const NAME = 'template-probe'
@@ -84,7 +84,7 @@ try {
     join(consumer, 'package.json'),
     JSON.stringify({ private: true, dependencies: files }),
   )
-  await pass('install the packed packages', ['bun', 'install'], consumer)
+  await pass('install the packed packages', ['bun', 'install', ...COOLDOWN_EXCLUDES], consumer)
   const server = join(scratch, NAME)
   await pass(
     'basalt-server init',
@@ -104,7 +104,7 @@ try {
   manifest.dependencies['basalt-server'] = files['basalt-server']
   manifest.devDependencies['basalt-config'] = files['basalt-config']
   await Bun.write(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`)
-  await pass('install the generated server', ['bun', 'install'], server)
+  await pass('install the generated server', ['bun', 'install', ...COOLDOWN_EXCLUDES], server)
 
   const checked = await pass('make check', ['make', 'check'], server)
   // A gate that went quiet cannot pass for a clean one: the pin compare has to have run.

@@ -74,6 +74,7 @@ test('the template takes the pins the repo holds', async () => {
   const versions = record(await Bun.file(join(ROOT, 'packages/server/versions.json')).json())
   expect(root['packageManager']).toBe(`bun@${FIXED_PINS.bun}`)
   expect(record(root['devDependencies'])['@types/bun']).toBe(FIXED_PINS['@types/bun'])
+  expect(record(root['devDependencies'])['oxfmt']).toBe(FIXED_PINS.oxfmt)
   expect(record(reference['dependencies'])['zod']).toBe(FIXED_PINS.zod)
   for (const [name, version] of Object.entries(versions)) expect(pins[name]).toBe(String(version))
   const tools = record(await Bun.file(join(ROOT, 'packages/server/effect-tools.json')).json())

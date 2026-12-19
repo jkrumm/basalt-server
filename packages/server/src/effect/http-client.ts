@@ -157,7 +157,8 @@ const watchBody = (
   const watched = new Response(body, {
     status: response.status,
     statusText: response.statusText,
-    headers: response.headers,
+    // Entries, not the object: with @types/bun 1.5.0 `response.headers` is typed apart from the `Headers` a `Response` takes.
+    headers: [...response.headers],
   })
   Object.defineProperty(watched, 'url', { value: response.url })
   return watched

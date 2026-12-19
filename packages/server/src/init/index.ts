@@ -19,7 +19,12 @@ const TEMPLATE = join(PACKAGE, 'template')
  * Pins no package of this repo carries. `make check` holds each equal to the repo's own (`test/init.test.ts`), so a
  * move of the repo's pin is a move of the template's.
  */
-export const FIXED_PINS = { bun: '1.4.5', '@types/bun': '1.4.5', zod: '4.6.7' } as const
+export const FIXED_PINS = {
+  bun: '1.5.0',
+  '@types/bun': '1.5.0',
+  oxfmt: '0.81.0',
+  zod: '4.6.7',
+} as const
 
 type Pins = Record<string, string>
 
@@ -45,7 +50,7 @@ async function readJson(path: string): Promise<unknown> {
 
 /**
  * Every version the template names. The optional peers come from `versions.json`, the lint tools from the
- * first set of `effect-tools.json` (the Effect lint needs one set that works together), the formatter and the compiler
+ * first set of `effect-tools.json` (the Effect lint needs one set that works together), the compiler
  * from `basalt-config`'s `toolPins`, the rest from this package's own manifest.
  */
 export async function templatePins(): Promise<Pins> {
@@ -72,7 +77,6 @@ export async function templatePins(): Promise<Pins> {
     'openapi-types': devDependencies['openapi-types'] ?? '',
     'basalt-config': devDependencies['basalt-config'] ?? '',
     'basalt-server': typeof version === 'string' ? version : '',
-    oxfmt: toolPins['oxfmt'] ?? '',
     typescript: toolPins['typescript'] ?? '',
   }
   for (const [name, version] of Object.entries(pins)) {
