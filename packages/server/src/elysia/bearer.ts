@@ -30,6 +30,15 @@ function opened(answer: unknown): { caller: unknown; headers: Headers | undefine
   return { caller, headers: headers === undefined ? undefined : new Headers(headers) }
 }
 
+function isThenable(value: unknown): value is PromiseLike<unknown> {
+  return (
+    typeof value === 'object' &&
+    value !== null &&
+    'then' in value &&
+    typeof value.then === 'function'
+  )
+}
+
 export type BearerOptions = {
   readonly tokens: readonly NamedToken[]
   /** Paths that need no token, each compared whole: `/health` is public, `/health/more` is not. */
@@ -80,7 +89,7 @@ export function bearer(options: BearerOptions) {
   const publicPaths = new Set(options.publicPaths)
   const callers = new WeakMap<Request, string>()
   return new Elysia()
-    .onRequest(async (context) => {
+    .onRequest((context) => {
       const { request } = context
       // The path the router matches on, which the hook's type leaves out. Missing or unreadable, it is guarded.
       const path = 'path' in context ? context.path : undefined
@@ -91,38 +100,45 @@ export function bearer(options: BearerOptions) {
       const token = SCHEME.test(header)
         ? matchToken(options.tokens, header.replace(SCHEME, ''))
         : undefined
-      const door = token === undefined ? await options.authenticate?.(request) : token
-      const { caller, headers } = opened(door)
-      // Only a name admits: a hook typed loosely may hand back `null`, `false` or `''`.
-      if (typeof caller !== 'string' || caller === '') {
-        context.set.status = 401
-        const refusal = problemResponse(
-          {
-            status: 401,
-            type: 'unauthorized',
-            title: 'Unauthorized',
-            detail: 'A valid bearer token is required.',
-          },
-          { 'www-authenticate': 'Bearer' },
-        )
+      const decide = (answer: unknown): Response | undefined => {
+        const { caller, headers } = opened(answer)
+        // Only a name admits: a hook typed loosely may hand back `null`, `false` or `''`.
+        if (typeof caller !== 'string' || caller === '') {
+          context.set.status = 401
+          const refusal = problemResponse(
+            {
+              status: 401,
+              type: 'unauthorized',
+              title: 'Unauthorized',
+              detail: 'A valid bearer token is required.',
+            },
+            { 'www-authenticate': 'Bearer' },
+          )
+          if (headers !== undefined) {
+            for (const [name, value] of headers) {
+              if (name !== 'set-cookie') refusal.headers.set(name, value)
+            }
+            for (const cookie of headers.getSetCookie())
+              refusal.headers.append('set-cookie', cookie)
+          }
+          return refusal
+        }
         if (headers !== undefined) {
           for (const [name, value] of headers) {
-            if (name !== 'set-cookie') refusal.headers.set(name, value)
+            if (name !== 'set-cookie') context.set.headers[name] = value
           }
-          for (const cookie of headers.getSetCookie()) refusal.headers.append('set-cookie', cookie)
+          const cookies = headers.getSetCookie()
+          if (cookies.length > 0) context.set.headers['set-cookie'] = cookies
         }
-        return refusal
+        callers.set(request, caller)
+        options.onCaller?.({ caller, request })
+        return undefined
       }
-      if (headers !== undefined) {
-        for (const [name, value] of headers) {
-          if (name !== 'set-cookie') context.set.headers[name] = value
-        }
-        const cookies = headers.getSetCookie()
-        if (cookies.length > 0) context.set.headers['set-cookie'] = cookies
-      }
-      callers.set(request, caller)
-      options.onCaller?.({ caller, request })
-      return undefined
+      // A sync answer, a token's included, keeps the hook sync: MIGRATING.md records an async `onRequest` in front of
+      // `autoHead()` answering 500 to a route's first request on rc.5.
+      if (token !== undefined) return decide(token)
+      const answer = options.authenticate?.(request)
+      return isThenable(answer) ? answer.then(decide) : decide(answer)
     })
     .derive('global', ({ request }) => ({
       /** the caller's name (a token's, or `authenticate`'s), never the token; absent on a public or unguarded path */
