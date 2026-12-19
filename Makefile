@@ -26,11 +26,6 @@ JSC_LEAN = BUN_JSC_forceRAMSize=1073741824
 # step peaked at 755 to 1016 MiB and the lint test at about 500 MiB beside the workers. One Go thread and a soft heap
 # limit take the heap down and the lint takes about 4 s instead of 2. It changes no finding.
 GO_LEAN = GOMAXPROCS=1 GOMEMLIMIT=300MiB
-# The lint step alone stood at 590 to 690 MiB on 2026-12-11. One oxlint thread and tsgolint's own binary in place of its
-# node shim (about 45 MiB) bring it to 550 to 595, with the same findings. The path is read by the shell, after the
-# install; the store holds the one platform's binary.
-LINT_LEAN = $(GO_LEAN) OXLINT_TSGOLINT_PATH="$$(echo $(CURDIR)/node_modules/.bun/@oxlint-tsgolint+*/node_modules/@oxlint-tsgolint/*/tsgolint)"
-
 # The test files whose child processes hold about 200 MiB: the type-aware lint (the Effect lint over the reference app,
 # both presets over their fixtures, the pack test's lint cases) and the ones that run a `bun test --parallel` of their
 # own (the coverage gate, the test kit's shared cluster). They run alone, before the workers; beside two workers the test
@@ -52,19 +47,19 @@ help: ## List available targets
 check: ## The whole gate; CI runs it, then `make image`
 	@$(MAKE) --no-print-directory bun-version
 	@$(call step,frozen install,bun install --frozen-lockfile)
-	@$(call step,format (oxfmt --check),bunx --no-install oxfmt --check)
-	@$(call step,lint (oxlint),$(LINT_LEAN) bunx --no-install oxlint --type-aware --deny-warnings --threads=1)
-	@$(call step,types (tsc),bunx --no-install tsc -p tsconfig.json --checkers 2)
-	@$(call step,types of the shipped source under ES2022,bunx --no-install tsc -p tsconfig.es2022.json)
-	@$(call step,types of the shipped source under the strict flags,bunx --no-install tsc -p tsconfig.strict.json)
-	@$(call step,types of the reference app under its strict flags,bunx --no-install tsc -p apps/reference/tsconfig.json --checkers 2)
+	@$(call step,format (bun fmt),bun fmt --no-script --check)
+	@$(call step,lint (bun lint),bun lint --no-script --type-aware --deny-warnings)
+	@$(call step,types (bun check),bun check --no-script -p tsconfig.json)
+	@$(call step,types of the shipped source under ES2022,bun check --no-script -p tsconfig.es2022.json)
+	@$(call step,types of the shipped source under the strict flags,bun check --no-script -p tsconfig.strict.json)
+	@$(call step,types of the reference app under its strict flags,bun check --no-script -p apps/reference/tsconfig.json)
 	@$(call step,doctor (basalt-server on apps/reference),bun packages/server/src/cli.ts doctor apps/reference)
 	@$(call step,example parts (every export of basalt-server is used and documented),bun scripts/example-parts.ts)
 	@$(call step,pin compare,bun packages/basalt-config/src/pins.ts package.json)
 	@$(call step,public scan,bun scripts/public-scan.ts)
 	@$(call step,openapi.json (make spec),bun scripts/openapi.ts)
 	@$(call step,node test kit bundle (make node-kit),bun scripts/node-kit.ts)
-	@$(call step,types of the node test kit without Bun's,bunx --no-install tsc -p tsconfig.node.json)
+	@$(call step,types of the node test kit without Bun's,bun check --no-script -p tsconfig.node.json)
 	@$(call step,fragment gate,$(MAKE) --no-print-directory check-fragment)
 	@$(call step,changie fragments parse,bunx --no-install changie batch 999.0.0 --project basalt-config --dry-run >/dev/null && bunx --no-install changie batch 999.0.0 --project basalt-server --dry-run >/dev/null)
 	@$(call step,tests (bun test with coverage),$(call slot,test) $(MAKE) --no-print-directory test)
@@ -72,7 +67,7 @@ check: ## The whole gate; CI runs it, then `make image`
 	@echo "==> check passed"
 
 fmt: ## Format every file in place
-	@bunx --no-install oxfmt
+	@bun fmt --no-script
 
 spec: ## Rewrite apps/reference/openapi.json from the routes
 	@bun scripts/openapi.ts --write

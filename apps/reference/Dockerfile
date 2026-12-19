@@ -1,7 +1,7 @@
 # syntax=docker/dockerfile:1
 # The reference app's image. The build context is the repository root (`make image`). Nothing pushes it.
 # The Bun of package.json's packageManager.
-FROM oven/bun:1.4.5-alpine AS build
+FROM oven/bun:1.5.0-alpine AS build
 WORKDIR /app
 
 # The frozen install checks the whole workspace against bun.lock, so every member's manifest is present.
@@ -17,7 +17,7 @@ COPY apps/reference/drizzle apps/reference/drizzle
 # A checkout's umask (files 0600) would otherwise reach the image and shut out the user it runs as.
 RUN chmod -R u=rwX,go=rX apps packages package.json
 
-FROM oven/bun:1.4.5-alpine
+FROM oven/bun:1.5.0-alpine
 # NODE_ENV is Elysia's own switch for hiding validation internals; the app reads APP_ENV.
 ENV NODE_ENV=production APP_ENV=prod HOST=0.0.0.0 PORT=3000
 WORKDIR /app
