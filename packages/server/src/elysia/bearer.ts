@@ -15,6 +15,21 @@ import { problemResponse } from './problem.ts'
 
 const SCHEME = /^Bearer +/i
 
+type HeadersInput = ConstructorParameters<typeof Headers>[0]
+
+/** What `authenticate` answers: a name, `undefined`, or a name (or `undefined`) with response headers. */
+export type Door =
+  | string
+  | undefined
+  | { readonly caller: string | undefined; readonly headers?: HeadersInput }
+
+/** The parts of an answer the guard reads; anything but a name refuses. */
+function opened(answer: unknown): { caller: unknown; headers: Headers | undefined } {
+  if (typeof answer !== 'object' || answer === null) return { caller: answer, headers: undefined }
+  const { caller, headers } = answer as { caller?: unknown; headers?: HeadersInput }
+  return { caller, headers: headers === undefined ? undefined : new Headers(headers) }
+}
+
 export type BearerOptions = {
   readonly tokens: readonly NamedToken[]
   /** Paths that need no token, each compared whole: `/health` is public, `/health/more` is not. */
@@ -29,10 +44,12 @@ export type BearerOptions = {
   /**
    * The second door, a cookie session say: the caller's name, or `undefined` to refuse. Asked on a path that is not
    * public and only when no valid bearer token is presented. It runs before routing, so it reads the request's URL,
-   * method and headers, never the body. Synchronous; a throw is answered as the server's own error. A cookie is sent
+   * method and headers, never the body. It may be async (a session looked up in a database), and it may answer
+   * `{ caller, headers }` to hand response headers back, a refreshed or cleared `Set-Cookie` say: they are set on
+   * the answer, a refusal included. A rejection or a throw is answered as the server's own error. A cookie is sent
    * by the browser on its own, so the same-origin check is the hook's. `tokens` may be empty when this is set.
    */
-  readonly authenticate?: (request: Request) => string | undefined
+  readonly authenticate?: (request: Request) => Door | Promise<Door>
   /**
    * Told the caller's name, never the token, as the guard accepts a request: before routing, parsing and
    * validation, so a request refused with 400, 404 or 422 is named too. Not called for a refusal or a public path.
@@ -63,7 +80,7 @@ export function bearer(options: BearerOptions) {
   const publicPaths = new Set(options.publicPaths)
   const callers = new WeakMap<Request, string>()
   return new Elysia()
-    .onRequest((context) => {
+    .onRequest(async (context) => {
       const { request } = context
       // The path the router matches on, which the hook's type leaves out. Missing or unreadable, it is guarded.
       const path = 'path' in context ? context.path : undefined
@@ -74,11 +91,12 @@ export function bearer(options: BearerOptions) {
       const token = SCHEME.test(header)
         ? matchToken(options.tokens, header.replace(SCHEME, ''))
         : undefined
-      const caller = token ?? options.authenticate?.(request)
-      // Only a name admits: a hook typed loosely may hand back `null`, `false`, `''` or a promise.
+      const door = token === undefined ? await options.authenticate?.(request) : token
+      const { caller, headers } = opened(door)
+      // Only a name admits: a hook typed loosely may hand back `null`, `false` or `''`.
       if (typeof caller !== 'string' || caller === '') {
         context.set.status = 401
-        return problemResponse(
+        const refusal = problemResponse(
           {
             status: 401,
             type: 'unauthorized',
@@ -87,6 +105,20 @@ export function bearer(options: BearerOptions) {
           },
           { 'www-authenticate': 'Bearer' },
         )
+        if (headers !== undefined) {
+          for (const [name, value] of headers) {
+            if (name !== 'set-cookie') refusal.headers.set(name, value)
+          }
+          for (const cookie of headers.getSetCookie()) refusal.headers.append('set-cookie', cookie)
+        }
+        return refusal
+      }
+      if (headers !== undefined) {
+        for (const [name, value] of headers) {
+          if (name !== 'set-cookie') context.set.headers[name] = value
+        }
+        const cookies = headers.getSetCookie()
+        if (cookies.length > 0) context.set.headers['set-cookie'] = cookies
       }
       callers.set(request, caller)
       options.onCaller?.({ caller, request })

@@ -1,0 +1,4 @@
+project: basalt-server
+kind: Added
+body: bearer's authenticate may be async, so a session can be looked up in a database, and may answer { caller, headers } to set response headers such as a refreshed or cleared Set-Cookie on the answer, a 401 included.
+time: 2026-12-19T22:59:13.99121+01:00
