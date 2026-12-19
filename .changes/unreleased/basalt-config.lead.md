@@ -1,3 +1,3 @@
-# Rules off in the base
+# Bun 1.5.0
 
-basalt-config 1.1.0 switches off the oxlint rules and drops the tsconfig flags that consumers had been switching off by hand, so a server extends the base by path and keeps no copy of those offs. The oxlint base sets typescript/no-unsafe-type-assertion, typescript/no-unnecessary-type-assertion, typescript/consistent-return, typescript/no-base-to-string, unicorn/consistent-function-scoping and no-shadow off, and typescript/await-thenable off in test files. The tsconfig base no longer sets noPropertyAccessFromIndexSignature or exactOptionalPropertyTypes: a repo that wants them adds them to its own compilerOptions. A repo that restates an off locally can delete its copy once it adopts 1.1.0.
+basalt-config 2.0.0 pins Bun 1.5.0 and compares a tool only where a repo declares it, so a repo may drop `oxfmt` or `oxlint-tsgolint`. The base switches `unicorn/no-invalid-fetch-options` off for Bun 1.5.0's false positive on a `GET` with an undefined body. A repo moves `packageManager` and `@types/bun` to 1.5.0 (`MIGRATING.md`, "basalt-config 2.0.0").

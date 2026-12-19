@@ -1,6 +1,7 @@
 /**
- * The pin compare: fails a repo whose lint, format or type tools differ from the versions this
- * package was tested with, which are its `toolPins`. They are no `peerDependencies`: a production install would pull the tools in
+ * The pin compare: fails a repo whose Bun, lint or type tools differ from the versions this
+ * package was tested with, which are its `toolPins`. A tool the repo does not declare is not compared: a repo
+ * without a formatter or a type-aware linter owes none. They are no `peerDependencies`: a production install would pull the tools in
  * through every package that depends on this one.
  *
  * usage: bun node_modules/basalt-config/src/pins.ts [package.json]   (default: ./package.json)
@@ -34,6 +35,18 @@ function entries(manifest: unknown, field: string): Record<string, string> {
   )
 }
 
+/** The pin of Bun: the repo's `packageManager` and `@types/bun`, never the Bun that runs the compare. */
+const BUN = 'bun'
+const BUN_TYPES = '@types/bun'
+const PACKAGE_MANAGER = 'packageManager'
+
+/** The version a `packageManager` field of `bun@<version>` names; undefined for any other manager or none. */
+function bunOfPackageManager(manifest: unknown): string | undefined {
+  const field = isRecord(manifest) ? manifest[PACKAGE_MANAGER] : undefined
+  if (typeof field !== 'string' || !field.startsWith('bun@')) return undefined
+  return field.slice('bun@'.length).split('+')[0]
+}
+
 /** The version of `tool` that code in `from` resolves: the nearest node_modules on the way up. */
 async function installedVersion(tool: string, from: string): Promise<string | undefined> {
   const manifest = Bun.file(join(from, 'node_modules', tool, 'package.json'))
@@ -48,9 +61,10 @@ async function installedVersion(tool: string, from: string): Promise<string | un
 const OWN_MANIFEST = join(import.meta.dir, '..', 'package.json')
 
 /**
- * Every tool whose pin the repo does not hold: absent from its dependencies, asked for in another
- * version or as a range, or installed in another version. A `catalog:` entry names no version, so
- * there the installed one decides.
+ * Every declared tool whose pin the repo does not hold: asked for in another version or as a range,
+ * or installed in another version. A tool the repo does not declare is not compared. Bun is declared
+ * by a `packageManager` of `bun@…` or by `@types/bun`, and each of the two is compared where it
+ * stands. A `catalog:` entry names no version, so there the installed one decides.
  */
 export async function comparePins(
   manifestPath: string,
@@ -66,20 +80,44 @@ export async function comparePins(
   const peers = Object.entries(entries(base, 'toolPins'))
   if (peers.length === 0) throw new Error(`${baseManifestPath}: no toolPins to compare`)
 
+  const from = dirname(path)
+  const compare = async (
+    tool: string,
+    expected: string,
+    asked: string | undefined,
+  ): Promise<PinMismatch | undefined> => {
+    if (asked === undefined) return undefined
+    const installed = await installedVersion(tool, from)
+    const askedHolds = asked === expected || asked.startsWith('catalog:')
+    return askedHolds && installed === expected
+      ? undefined
+      : { tool, expected, declared: asked, installed }
+  }
+
   const results = await Promise.all(
-    peers.map(async ([tool, expected]): Promise<PinMismatch | undefined> => {
-      const asked = declared[tool]
-      const installed = await installedVersion(tool, dirname(path))
-      const askedHolds = asked === expected || asked?.startsWith('catalog:') === true
-      return askedHolds && installed === expected
-        ? undefined
-        : { tool, expected, declared: asked, installed }
+    peers.flatMap(([tool, expected]): Promise<PinMismatch | undefined>[] => {
+      if (tool !== BUN) return [compare(tool, expected, declared[tool])]
+      const manager = bunOfPackageManager(manifest)
+      return [
+        manager === undefined || manager === expected
+          ? Promise.resolve(undefined)
+          : Promise.resolve({
+              tool: PACKAGE_MANAGER,
+              expected,
+              declared: manager,
+              installed: undefined,
+            }),
+        compare(BUN_TYPES, expected, declared[BUN_TYPES]),
+      ]
     }),
   )
   return results.filter((result) => result !== undefined)
 }
 
 export function describeMismatch({ tool, expected, declared, installed }: PinMismatch): string {
+  if (tool === PACKAGE_MANAGER) {
+    return `${tool}: basalt-config pins bun ${expected}, package.json asks for bun@${declared ?? 'nothing'}`
+  }
   return `${tool}: basalt-config pins ${expected}, package.json asks for ${declared ?? 'nothing'}, ${installed ?? 'nothing'} is installed`
 }
 

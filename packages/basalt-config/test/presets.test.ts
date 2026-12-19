@@ -58,6 +58,7 @@ beforeAll(async () => {
       '  }',
       '}',
       'export const label = String({})',
+      "export const got = fetch('http://localhost', { method: 'GET', body: undefined })",
       '',
     ].join('\n'),
   )
@@ -129,6 +130,7 @@ describe('the oxlint base, rules left off', () => {
         'no-base-to-string',
         'no-shadow',
         'consistent-function-scoping',
+        'no-invalid-fetch-options',
       ])
         expect(stdout).not.toContain(rule)
       const thenable = stdout.split('\n').filter((line) => line.includes('await-thenable'))
