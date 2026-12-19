@@ -48,7 +48,7 @@ var SETTINGS = [
   "synchronous_commit=off",
   "full_page_writes=off"
 ];
-var codeOf = (error) => error instanceof Error && ("code" in error) ? error.code : undefined;
+var codeOf = (error) => error instanceof Error && "code" in error ? error.code : undefined;
 var pgEnv = () => ({ ...process.env, LC_ALL: "C" });
 var ownerPid = () => process.env["BUN_TEST_WORKER_ID"] ? process.ppid : process.pid;
 async function run(command) {
