@@ -16,6 +16,12 @@ const BASE_MANIFEST = join(BASE_PACKAGE, 'package.json')
 const TEMPLATE = join(PACKAGE, 'template')
 
 /**
+ * Bun 1.5.0's types are younger than the seven-day cooldown of the generated bunfig until 2026-12-26, so the first
+ * install names them as exempt, per command and never in the bunfig. Drop the flag after that date.
+ */
+const COOLDOWN_EXCLUDE = '--minimum-release-age-excludes=@types/bun,bun-types'
+
+/**
  * Pins no package of this repo carries. `make check` holds each equal to the repo's own (`test/init.test.ts`), so a
  * move of the repo's pin is a move of the template's.
  */
@@ -145,7 +151,7 @@ export async function init(
       code: 0,
       stdout: [
         `${chosen}: ${created.length} files in ${target}`,
-        `next: cd ${target} && bun install && make check`,
+        `next: cd ${target} && bun install ${COOLDOWN_EXCLUDE} && make check`,
       ],
       stderr: [],
     }

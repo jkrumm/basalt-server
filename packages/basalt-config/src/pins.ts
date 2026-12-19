@@ -63,8 +63,8 @@ const OWN_MANIFEST = join(import.meta.dir, '..', 'package.json')
 /**
  * Every declared tool whose pin the repo does not hold: asked for in another version or as a range,
  * or installed in another version. A tool the repo does not declare is not compared. Bun is declared
- * by a `packageManager` of `bun@…` or by `@types/bun`, and each of the two is compared where it
- * stands. A `catalog:` entry names no version, so there the installed one decides.
+ * by a `packageManager` of `bun@…` or by `@types/bun`: the `packageManager` is compared whenever Bun is declared,
+ * `@types/bun` where it is. A `catalog:` entry names no version, so there the installed one decides.
  */
 export async function comparePins(
   manifestPath: string,
@@ -98,15 +98,15 @@ export async function comparePins(
     peers.flatMap(([tool, expected]): Promise<PinMismatch | undefined>[] => {
       if (tool !== BUN) return [compare(tool, expected, declared[tool])]
       const manager = bunOfPackageManager(manifest)
+      const typed = declared[BUN_TYPES] !== undefined
+      // Bun is declared by either; `@types/bun` needs the `packageManager` beside it, not the other way round.
+      const managerHolds = manager === expected || (manager === undefined && !typed)
       return [
-        manager === undefined || manager === expected
-          ? Promise.resolve(undefined)
-          : Promise.resolve({
-              tool: PACKAGE_MANAGER,
-              expected,
-              declared: manager,
-              installed: undefined,
-            }),
+        Promise.resolve(
+          managerHolds
+            ? undefined
+            : { tool: PACKAGE_MANAGER, expected, declared: manager, installed: undefined },
+        ),
         compare(BUN_TYPES, expected, declared[BUN_TYPES]),
       ]
     }),
@@ -116,7 +116,7 @@ export async function comparePins(
 
 export function describeMismatch({ tool, expected, declared, installed }: PinMismatch): string {
   if (tool === PACKAGE_MANAGER) {
-    return `${tool}: basalt-config pins bun ${expected}, package.json asks for bun@${declared ?? 'nothing'}`
+    return `${tool}: basalt-config pins bun ${expected}, package.json asks for ${declared === undefined ? 'nothing' : `bun@${declared}`}`
   }
   return `${tool}: basalt-config pins ${expected}, package.json asks for ${declared ?? 'nothing'}, ${installed ?? 'nothing'} is installed`
 }

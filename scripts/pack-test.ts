@@ -228,7 +228,8 @@ async function pinnedTools(): Promise<string[]> {
   const manifest = await Bun.file(
     resolve(import.meta.dir, '..', 'packages', 'basalt-config', 'package.json'),
   ).json()
-  return Object.keys(manifest.toolPins)
+  // oxfmt and oxlint-tsgolint are no pins any more, and a peer of either must still fail the guard.
+  return [...new Set([...Object.keys(manifest.toolPins), 'oxfmt', 'oxlint-tsgolint'])]
 }
 
 /**
