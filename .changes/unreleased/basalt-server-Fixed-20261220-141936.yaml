@@ -1,0 +1,4 @@
+project: basalt-server
+kind: Fixed
+body: '`checkContract` counts a 2xx in `detail.responses` as declared on a route with no `response`, so a non-JSON answer can name its media type.'
+time: 2026-12-20T14:19:36.524942+01:00

@@ -103,6 +103,31 @@ test('a route with only error schemas fails, a hidden route is left out', async 
   ])
 })
 
+test('a route documented by detail.responses alone declares its 2xx answer and keeps its media type', async () => {
+  const image = { description: 'an image', content: { 'image/png': {} } }
+  const app = good().get('/img', { detail: { responses: { 200: image } } }, () => new Response())
+  const wanted = options(app, 'image')
+  expect(await checkContract({ ...wanted, write: true })).toEqual([])
+  const document = JSON.parse(await Bun.file(wanted.file).text())
+  expect(Object.keys(document.paths['/img'].get.responses['200'].content)).toEqual(['image/png'])
+})
+
+test('detail.responses with no 2xx, or under a response map, declares no 2xx answer', async () => {
+  const answer = { description: 'x', content: {} }
+  const app = good()
+    .get('/missing', { detail: { responses: { 302: answer } } }, () => new Response())
+    .get(
+      '/replaced',
+      { response: { 404: Problem }, detail: { responses: { 200: answer } } },
+      () => 'x',
+    )
+  const found = await checkContract(options(app, 'detail'))
+  expect(found.filter((line) => line.includes('2xx answer'))).toEqual([
+    'GET /missing: no response schema for a 2xx answer',
+    'GET /replaced: no response schema for a 2xx answer',
+  ])
+})
+
 test('a non-2xx answer that is no problem document fails, unless it is listed', async () => {
   const app = good().get('/odd', { response: { 200: item, 409: item } }, () => ({ id: 'x' }))
   const [problem, ...rest] = await checkContract(options(app, 'odd'))

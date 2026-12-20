@@ -101,9 +101,15 @@ function routeProblems(options: ContractOptions): string[] {
   const found: string[] = []
   for (const route of options.app.routes) {
     // A route declared with no options has no hooks at all.
-    const hooks: { detail?: { hide?: unknown }; response?: unknown } | undefined = route.hooks
+    const hooks:
+      | { detail?: { hide?: unknown; responses?: object }; response?: unknown }
+      | undefined = route.hooks
     if (hooks?.detail?.hide) continue
-    const declared = statuses(hooks?.response)
+    // The generator overwrites `detail.responses` where there is a response map, so it declares only without one.
+    const declared =
+      hooks?.response === undefined
+        ? Object.keys(hooks?.detail?.responses ?? {})
+        : statuses(hooks.response)
     if (!declared.some((status) => status.startsWith('2'))) {
       found.push(`${route.method} ${route.path}: no response schema for a 2xx answer`)
     }
@@ -134,9 +140,9 @@ function answerProblems(
 }
 
 /**
- * What is wrong, in order, or an empty list. Fails on a route with no 2xx response schema, on a non-2xx answer that
- * is no problem document, on two builds of one run that differ, and (unless `write`) on a byte difference with the
- * committed file.
+ * What is wrong, in order, or an empty list. Fails on a route that declares no 2xx answer (a response schema, or
+ * `detail.responses` on a route with no response map), on a non-2xx answer that is no problem document, on two
+ * builds of one run that differ, and (unless `write`) on a byte difference with the committed file.
  */
 export async function checkContract(options: ContractOptions): Promise<string[]> {
   const built = await serialize(options)
