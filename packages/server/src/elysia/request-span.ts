@@ -3,8 +3,11 @@
  * route and the status code and nothing a client sent: no header, body, cookie, query string or path value. What
  * `attributes` adds is the server's own responsibility.
  *
- * `wrap` runs around the whole fetch handler, so a request the guard refuses and an unknown path get a span too (named
- * by the method alone: neither reaches routing). The route is only known after routing, so a global `onTransform`
+ * `wrap` runs around the whole fetch handler, so a request the guard refuses and an unknown path get a span too, as
+ * neither reaches routing. An unknown path is named by the method alone (a 404 or 405 without `http.route`, which the
+ * semantic conventions and vps's `route-name` rule accept). A guard's 401 or 403 from `onRequest` is named
+ * `{METHOD} /*` with `http.route` `/*`: a fixed name the server chose, never the path, because that rule takes a bare
+ * method for a 404 or 405 only. The route is otherwise only known after routing, so a global `onTransform`
  * adds it, and a global `onError` for a body that does not parse or has a content type no parser reads (415), which
  * never gets that far: `.use` this plugin before the routes and before any hook that answers in `onTransform` or
  * `onError`. `wrap` turns off Bun's native static responses for the app.
@@ -33,6 +36,8 @@ import { Elysia, ElysiaStatus, ParseError, type AnyElysia } from 'elysia'
 // optional peer and this module loads without it. A tracer reads it, and starts a non-recording span.
 const SUPPRESS_TRACING = createContextKey('OpenTelemetry SDK Context Key SUPPRESS_TRACING')
 
+const REFUSED_ROUTE = '/*'
+
 const METHODS = new Set(['GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'])
 
 const end = (span: Span) => {
@@ -46,6 +51,7 @@ type Entry = {
   readonly method: string
   readonly templateOf: (method: string, path: string) => string | undefined
   thrown?: string
+  routed?: true
 }
 
 /**
@@ -63,7 +69,9 @@ function templatesOf(app: AnyElysia) {
   }
 }
 
-const nameByRoute = ({ span, method }: Entry, route: string) => {
+const nameByRoute = (entry: Entry, route: string) => {
+  const { span, method } = entry
+  entry.routed = true
   span.updateName(`${method} ${route}`)
   span.setAttribute('http.route', route)
 }
@@ -172,6 +180,10 @@ export function requestSpan(options: RequestSpanOptions = {}) {
         const answer = (response: Response) => {
           if (!span.isRecording()) return response
           span.setAttribute('http.response.status_code', response.status)
+          // Answered before routing by a guard: a fixed name, as a bare method is for a 404 or 405 only.
+          if (!entry.routed && (response.status === 401 || response.status === 403)) {
+            nameByRoute(entry, REFUSED_ROUTE)
+          }
           if (response.status >= 500) {
             span.setStatus({ code: SpanStatusCode.ERROR })
             span.setAttribute('error.type', entry.thrown ?? String(response.status))

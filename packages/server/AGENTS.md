@@ -15,10 +15,10 @@ const telemetry = startTelemetry({ serviceName, namespace, appEnv, gitSha, hostN
 await telemetry.shutdown() // the drain's last step; never rejects
 ```
 
-- Call it once, right after parsing the environment; a refused option throws one line naming the key. `namespace` is the product; `appEnv` is `APP_ENV` (`'prod'` or `'dev'`, not `NODE_ENV`) and prod requires `gitSha`; `endpoint` is the OTLP base URL without `/v1/...`; unset or empty builds and checks nothing.
+- Call it once, after parsing the environment; a refused option throws one line naming the key. `namespace` is the product; `appEnv` is `APP_ENV` (`'prod'` or `'dev'`, not `NODE_ENV`) and prod requires `gitSha`; `endpoint` is the OTLP base URL without `/v1/...`; unset or empty builds and checks nothing.
 - `headers: parseOtlpHeaders(process.env.OTEL_EXPORTER_OTLP_HEADERS)`: `name=value` pairs separated by commas, values percent-decoded; a malformed entry throws, never quoting a value.
 - A failed export is one stderr line per signal in ten minutes; a failed trace or metric export also sends a WARN record (`src/telemetry/SIGNALS.md`).
-- `metricLabels: { 'a.count': ['build'] }` keeps only those attribute keys of that instrument. Spans and logs are not filtered: scrub them with `spanProcessors` and `logRecordProcessors` (`src/telemetry/SIGNALS.md`); `logRecordProcessors: [dropLogErrorMessages]` keeps error messages out of log records.
+- `metricLabels: { 'a.count': ['build'] }` keeps only those attribute keys of that instrument. Spans and logs are not filtered: scrub them with `spanProcessors` and `logRecordProcessors` (`src/telemetry/SIGNALS.md`); `logRecordProcessors: [dropLogErrorMessages]` drops error messages.
 - Declare every `@opentelemetry/*` of `versions.json` (`test` loads them too); import none.
 - Before sending records that are already encoded (relaying a browser's OTLP body, replaying stored rows), read `src/telemetry/SENDER.md`: `createOtlpSender` owns the send, so write no `fetch` to the collector.
 - Before starting a root span on your own trace id (a job id) or asserting on spans, logs or metrics in a test, read `src/telemetry/TRACES.md`.
@@ -83,10 +83,10 @@ new Elysia()
 
 - `parseTokens`, `matchToken` and `NamedToken` also come from `basalt-server/tokens`, which imports no Elysia, for a server on an older one.
 - `bearer`: `name:token` pairs, tokens 32 characters or more, names unique; deny by default in `onRequest` (never `onTransform` or `derive`), before routing: an unknown path is a 401 with a problem document. Before wiring a cookie session (`authenticate`), a SPA shell (`guardedPrefixes`) or `onCaller`, read `src/elysia/BEARER.md`.
-- `requestSpan`: one server span `{METHOD} {route}` (status, `error.type` on a 5xx: the class of a thrown error, else the status code; no message, header, body, cookie or query); an inbound `traceparent` continues; on a public door set `ignoreRemoteUnsampled: true`. `shouldTrace(request)` leaves a request out; `attributes(request)` adds your values, never the client's.
+- `requestSpan`: one server span `{METHOD} {route}` (`{METHOD} /*` for a guard's 401 or 403; `error.type` on a 5xx: the class of a thrown error, else the status code; no message, header, body, cookie or query); an inbound `traceparent` continues; on a public door set `ignoreRemoteUnsampled: true`. `shouldTrace(request)` leaves a request out; `attributes(request)` adds your values, never the client's.
 - Before writing a stream route (`sseResponse`, `sseSchema`, `createFeed`) or a handler slower than Bun's 10 s idle timeout, read `src/elysia/STREAMS.md`.
 - Without Effect, answer errors with `.onError(({ error }) => problemFromError(error, report))`; with it, `createErrorProblem`.
-- `optionalJson`: `parse: optionalJson` on an optional body; empty is `{}`, non-JSON 400.
+- `optionalJson` as `parse` on an optional body: empty is `{}`, non-JSON 400.
 - `checkContract({ app, file, title, version, auth, write })` (`auth: 'none'` for a server with no bearer guard; default `'bearer'`) returns what is wrong (`[]` is clean): a byte difference with the committed file, a route with no 2xx schema (a 2xx in `detail.responses` counts if no `response`), an error answer that is no `Problem`. `write: true` rewrites it.
 
 ## Effect
