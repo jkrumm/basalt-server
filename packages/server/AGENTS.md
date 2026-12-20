@@ -87,7 +87,7 @@ new Elysia()
 - Before writing a stream route (`sseResponse`, `sseSchema`, `createFeed`) or a handler slower than Bun's 10 s idle timeout, read `src/elysia/STREAMS.md`.
 - Without Effect, answer errors with `.onError(({ error }) => problemFromError(error, report))`; with it, `createErrorProblem`.
 - `optionalJson`: `parse: optionalJson` on an optional body; empty is `{}`, non-JSON 400.
-- `checkContract({ app, file, title, version, auth, write })` (`auth: 'none'` for a server with no bearer guard; default `'bearer'`) returns what is wrong (`[]` is clean): a byte difference with the committed OpenAPI file, a route with no 2xx schema (or `detail.responses`, no `response`), an error answer that is no `Problem`. `write: true` rewrites the file.
+- `checkContract({ app, file, title, version, auth, write })` (`auth: 'none'` for a server with no bearer guard; default `'bearer'`) returns what is wrong (`[]` is clean): a byte difference with the committed file, a route with no 2xx schema (a 2xx in `detail.responses` counts if no `response`), an error answer that is no `Problem`. `write: true` rewrites it.
 
 ## Effect
 
