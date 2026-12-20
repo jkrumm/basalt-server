@@ -1,0 +1,4 @@
+project: basalt-server
+kind: Fixed
+body: '`requestSpan` names a guard''s 401 or 403 refusal before routing `{METHOD} /*` with `http.route` `/*`, not the bare method, which vps''s `route-name` rule rejects for any status but 404 and 405.'
+time: 2026-12-20T21:00:00+01:00

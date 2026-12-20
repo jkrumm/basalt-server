@@ -138,14 +138,19 @@ test('only a streamed response marks its span as a stream', async () => {
   expect(marks).toEqual({ 'GET /notes': undefined, 'GET /events': true })
 })
 
-test('a refused request has a span named by the method, with status 401 and no route', async () => {
-  const { call } = serve()
-  const response = await call('/notes/abc', { headers: { authorization: 'Bearer wrong' } })
-  expect(response.status).toBe(401)
-  await until(() => servers().length === 1, 'the span')
-  expect(servers()[0]?.name).toBe('GET')
-  expect(servers()[0]?.attributes['http.response.status_code']).toBe(401)
-})
+test.each(['/notes/abc', '/anything/SECRET-path', '/notes'])(
+  'a guard refusal before routing (%s) is named by a fixed route, never the method alone or the path',
+  async (path) => {
+    const { call } = serve()
+    const response = await call(path, { headers: { authorization: 'Bearer wrong' } })
+    expect(response.status).toBe(401)
+    await until(() => servers().length === 1, 'the span')
+    expect(servers()[0]?.name).toBe('GET /*')
+    expect(servers()[0]?.attributes['http.route']).toBe('/*')
+    expect(servers()[0]?.attributes['http.response.status_code']).toBe(401)
+    expect(everything(servers()[0] as ReadableSpan)).not.toContain('SECRET')
+  },
+)
 
 test('no header, body, cookie, query or path value is recorded', async () => {
   const { call } = serve()
