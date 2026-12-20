@@ -20,6 +20,16 @@ function stepScript(name: string): string {
   return step.run
 }
 
+/** The `with` map of the step that uses `action` in the `check` job. */
+function actionWith(action: string): Record<string, unknown> {
+  const steps = (
+    workflow as { jobs: { check: { steps: { uses?: string; with?: Record<string, unknown> }[] } } }
+  ).jobs.check.steps
+  const step = steps.find((s) => s.uses?.startsWith(`${action}@`))
+  if (step?.with === undefined) throw new Error(`no step using ${action} with inputs in check.yml`)
+  return step.with
+}
+
 let dir = ''
 
 beforeAll(async () => {
@@ -58,6 +68,19 @@ async function run(rc: number, out: string) {
   const calls = (await readFile(count, 'utf8').catch(() => '')).split('\n').filter(Boolean).length
   return { exitCode, output: stdout + stderr, calls }
 }
+
+describe('the Bun version', () => {
+  test('the gate declares no bun-version input', () => {
+    const on = workflow as { on: { workflow_call: { inputs: Record<string, unknown> } } }
+    expect(Object.keys(on.on.workflow_call.inputs)).not.toContain('bun-version')
+  })
+
+  test('setup-bun reads packageManager from package.json and takes no version', () => {
+    const w = actionWith('oven-sh/setup-bun')
+    expect(w['bun-version-file']).toBe('package.json')
+    expect(w).not.toHaveProperty('bun-version')
+  })
+})
 
 describe('the critical advisories step', () => {
   test('passes when bun audit exits 0', async () => {

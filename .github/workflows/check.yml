@@ -13,10 +13,6 @@ on:
       timeout-minutes:
         type: number
         default: 15
-      bun-version:
-        description: Empty reads packageManager from package.json.
-        type: string
-        default: ''
       fetch-depth:
         type: number
         default: 1
@@ -63,8 +59,6 @@ jobs:
           persist-credentials: false
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
-          # A non-empty bun-version wins over the file.
-          bun-version: ${{ inputs.bun-version }}
           bun-version-file: package.json
       - run: bun install --frozen-lockfile
       # Only a critical advisory in a production dependency fails the run; anything lower stays a filed finding. `bun audit`
