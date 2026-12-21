@@ -8,7 +8,7 @@ One public repo for two npm packages and the app that proves them:
 | `packages/server` | `basalt-server`: telemetry bootstrap, lifecycle and health, test kit, Elysia plugins, backend lint preset |
 | `apps/reference` | the reference server, first consumer of both packages |
 
-Status: both packages release with `make release`; `basalt-server` is published as 1.0.0 (`MIGRATING.md` has the order a server adopts it in). `apps/reference` is the example service: a notes server on Elysia 2 and Postgres that uses every part, under the faults the servers met. `basalt-server`'s subpaths are the
+Status: both packages release with `make release`; `basalt-server` is published on npm (`MIGRATING.md` has the order a server adopts it in). `apps/reference` is the example service: a notes server on Elysia 2 and Postgres that uses every part, under the faults the servers met. `basalt-server`'s subpaths are the
 exports map of `packages/server/package.json` (its root export is a placeholder); its bin is `basalt-server` (`init`, `doctor`). The reference app is deployed (below).
 
 ## Commands
