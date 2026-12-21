@@ -1,0 +1,4 @@
+project: basalt-server
+kind: Added
+body: 'bearer takes publicPrefixes: a path prefix whose whole subtree (a wildcard or parameter route such as /api/auth/* or /api/s/:share) needs no token and no authenticate call, while the rest of a guarded prefix stays denied.'
+time: 2026-12-21T13:35:10.439495+01:00
