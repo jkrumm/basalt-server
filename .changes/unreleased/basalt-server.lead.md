@@ -1,3 +1,3 @@
-# Async sessions for bearer
+# Signed cookies, public routes and problem extensions
 
-`bearer()`'s `authenticate` can now be async, so you can look up a session in a database. It can also answer `{ caller, headers }` to set response headers on the reply, a 401 included. A guard's refusal before routing is now named `{METHOD} /*` in its request span instead of the bare method.
+With `readSignedCookie`, your server can verify cookies Elysia signed, so bearer's `authenticate` can admit a signed session, while a tampered cookie gets a 401. bearer's `publicPrefixes` opens a whole subtree such as `/api/auth/*` without a token and keeps the rest of a guarded prefix denied. `problemResponse` now carries RFC 9457 extension members, such as `rev` on a 409, but they cannot override the four standard ones.
