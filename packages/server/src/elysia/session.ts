@@ -12,8 +12,8 @@ export type SignedCookieOptions = {
   /** Elysia's `secrets`: the first signs, any verifies, so a rotation lists the old one after the new. A blank or `null` entry never verifies. */
   readonly secrets: string | readonly (string | null)[]
   /**
-   * Also accept a signature made with the bare secret, as Elysia does unless its `cookie.legacySignature` is off
-   * (that one is bound to the name). Default: false, so a value signed for another cookie name is refused.
+   * Also accept a signature made with the bare secret, which Elysia reads unless its `cookie.legacySignature` is
+   * false but never writes: it signs bound to the name. Default: false, so a value signed for another cookie name is refused.
    */
   readonly legacy?: boolean
 }

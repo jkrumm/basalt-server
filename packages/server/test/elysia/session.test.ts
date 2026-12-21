@@ -47,13 +47,17 @@ test('a rotation lists the old secret after the new one', async () => {
   expect(read(old, { secrets: [secret, 'o'.repeat(40)] })).toBe('abc123')
 })
 
-test('a signature without the name binding is accepted only with legacy', async () => {
-  const bare = await issued('abc123', { secrets: secret, sign: ['session'], legacySignature: true })
+test('an unbound signature, which Elysia still reads by default but never writes, is accepted only with legacy', async () => {
+  const bound = await issued('abc123', {
+    secrets: secret,
+    sign: ['session'],
+    legacySignature: false,
+  })
   const { createHmac } = await import('node:crypto')
   const legacy = `session=abc123.${createHmac('sha256', secret).update('abc123').digest('base64').replace(/=+$/, '')}`
   expect(read(legacy)).toBeUndefined()
   expect(read(legacy, { legacy: true })).toBe('abc123')
-  expect(read(bare)).toBe('abc123')
+  expect(read(bound)).toBe('abc123')
 })
 
 test('bearer adopts a signed-cookie door: the session admits, a tampered cookie is 401 and the handler never runs', async () => {
