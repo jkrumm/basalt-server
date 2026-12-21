@@ -1,0 +1,4 @@
+project: basalt-server
+kind: Added
+body: problemResponse carries RFC 9457 extension members, so a 409 can answer rev or a 422 problems beside type, title, status and detail; the four standard names cannot be overridden.
+time: 2026-12-21T13:00:00.00000+01:00

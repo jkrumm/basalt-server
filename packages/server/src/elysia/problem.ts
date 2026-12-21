@@ -9,24 +9,38 @@ export const Problem = t.Object(
   { title: 'Problem' },
 )
 
+/** What JSON.stringify answers as itself. */
+export type JsonValue =
+  | string
+  | number
+  | boolean
+  | null
+  | readonly JsonValue[]
+  | { readonly [key: string]: JsonValue | undefined }
+
+/**
+ * The four members every problem carries, and any RFC 9457 extension member beside them (`rev`, `problems`): a
+ * JSON value under its own name. The four names always win, whatever an extension says.
+ */
 export type ProblemDocument = {
   readonly status: number
   /** a lower snake case code */
   readonly type: string
   readonly title: string
   readonly detail: string
+  readonly [extension: string]: JsonValue | undefined
 }
 
 /**
- * The document as a bare `Response`, for a hook that runs before routing and for an error mapper. A handler
+ * The document, extension members included, as a bare `Response`, for a hook that runs before routing and for an error mapper. A handler
  * that answers inside a route returns `problem()` of `elysia` instead, so its schema and Eden see it.
  */
 export function problemResponse(
   document: ProblemDocument,
   headers: Readonly<Record<string, string>> = {},
 ): Response {
-  const { status, type, title, detail } = document
-  return new Response(JSON.stringify({ type, title, status, detail }), {
+  const { status, type, title, detail, ...extensions } = document
+  return new Response(JSON.stringify({ type, title, status, detail, ...extensions }), {
     status,
     headers: { ...headers, 'content-type': PROBLEM_TYPE },
   })
