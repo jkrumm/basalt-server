@@ -35,6 +35,10 @@ SOLO_TESTS = apps/reference/test/lint.test.ts packages/server/test/oxlint/preset
 	packages/basalt-config/test/presets.test.ts scripts/coverage-gate.test.ts \
 	packages/server/test/test-kit/shared-cluster.server.test.ts scripts/pack-test.test.ts scripts/consumer-check.test.ts
 
+# The test files that read a few documents and take well under a second. They run first, alone: on 2026-12-19 to 20 an
+# over-budget AGENTS.md failed the test step five times, each only after the 1.5 to 2.6 minutes of the files below.
+QUICK_TESTS = scripts/doc-budget.test.ts
+
 # The test step runs in a factory test slot where there is one (project.yaml steps.test); in CI directly.
 slot = $(if $(shell command -v factory 2>/dev/null),factory slot run --name "basalt-server $(1)" --,)
 
@@ -76,11 +80,12 @@ node-kit: ## Rewrite the bundle basalt-server/test/node from its TypeScript sour
 	@bun scripts/node-kit.ts --write
 
 # In a step container the host's uid has no passwd entry, and the test kit's initdb needs one (scripts/step-image/Dockerfile).
-test: ## bun test with coverage: the memory-heavy files alone, then the others in 2 workers
+test: ## bun test with coverage: the seconds-long document checks first, the memory-heavy files alone, then the others in 2 workers
 	@if ! getent passwd $$(id -u) >/dev/null 2>&1 && [ -w /etc/passwd ]; then echo "step:x:$$(id -u):$$(id -g)::$${HOME:-/tmp}:/bin/sh" >> /etc/passwd; fi
+	@bun test $(QUICK_TESTS:%=./%) --timeout=$(TEST_TIMEOUT_MS) $(call JUNIT,quick)
 	@$(JSC_LEAN) $(GO_LEAN) bun test $(SOLO_TESTS:%=./%) --timeout=$(TEST_TIMEOUT_MS) $(call JUNIT,solo) || { rc=$$?; bun scripts/coverage-floor.ts; exit $$rc; }
 	@rm -f coverage/lcov.info
-	@$(JSC_LEAN) $(GO_LEAN) bun test --parallel=$(TEST_WORKERS) $(SOLO_TESTS:%=--path-ignore-patterns '%') --timeout=$(TEST_TIMEOUT_MS) $(call JUNIT,unit) || { rc=$$?; bun scripts/coverage-floor.ts; exit $$rc; }
+	@$(JSC_LEAN) $(GO_LEAN) bun test --parallel=$(TEST_WORKERS) $(SOLO_TESTS:%=--path-ignore-patterns '%') $(QUICK_TESTS:%=--path-ignore-patterns '%') --timeout=$(TEST_TIMEOUT_MS) $(call JUNIT,unit) || { rc=$$?; bun scripts/coverage-floor.ts; exit $$rc; }
 
 pack-test: ## Pack both packages, install the tarballs outside the workspace, import every export
 	@bun scripts/pack-test.ts
