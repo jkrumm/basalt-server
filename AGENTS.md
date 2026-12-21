@@ -58,7 +58,7 @@ Run `make consumer-check REPO=<name>` before a release, and on a change to a pre
   `lib` and `types`, and the root `tsconfig.json` extends that: a new source folder goes into its `include`.
   A server compiles the shipped source under its own flags: `tsconfig.es2022.json` and `tsconfig.strict.json` check `packages/server/src`.
 - The coverage floor in `bunfig.toml` is per file and only rises; `packages/server/src/test-kit/COVERAGE.md` says how it is measured.
-- `.github/workflows/check.yml` is the reusable workflow other repos call, and `ci` is its own caller, with the full history the fragment gate needs.
+- `.github/workflows/check.yml` is the reusable workflow other repos call (inputs and caller examples: `docs/check-workflow.md`), and `ci` is its own caller, with the full history the fragment gate needs.
 
 ## Changing the base
 
