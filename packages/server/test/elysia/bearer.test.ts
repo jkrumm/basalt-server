@@ -413,6 +413,83 @@ test('without guarded prefixes, or with the root as one, the whole tree is guard
   }
 })
 
+function openSubtrees(publicPrefixes: readonly string[], guardedPrefixes?: readonly string[]) {
+  const asked: string[] = []
+  const app = new Elysia()
+    .use(
+      bearer({
+        tokens: parseTokens(`ci:${first}`),
+        publicPaths: ['/api/config'],
+        publicPrefixes,
+        ...(guardedPrefixes === undefined ? {} : { guardedPrefixes }),
+        authenticate: (request) => {
+          asked.push(new URL(request.url).pathname)
+          return undefined
+        },
+      }),
+    )
+    .all('/api/auth/*', () => 'auth')
+    .get('/api/s/:share', () => 'share')
+    .post('/api/s/:share/report', () => 'report')
+    .get('/api/config', () => 'config')
+    .get('/api/me', () => 'me')
+  const status = async (path: string, method = 'GET') =>
+    (await app.handle(new Request(`http://localhost${path}`, { method }))).status
+  return { asked, status }
+}
+
+test('a public prefix opens its subtree inside a guarded prefix, with no authenticate call', async () => {
+  const { asked, status } = openSubtrees(['/api/auth', '/api/s'], ['/api'])
+  expect(await status('/api/auth/x')).toBe(200)
+  expect(await status('/api/auth/get-session', 'POST')).toBe(200)
+  expect(await status('/api/s/y')).toBe(200)
+  expect(await status('/api/s/y/report', 'POST')).toBe(200)
+  expect(await status('/api/s')).toBe(404)
+  expect(asked).toEqual([])
+  for (const path of ['/api/other', '/api/me', '/api/nothing', '/api/authx', '/api/sx/y', '/api']) {
+    expect([path, await status(path)]).toEqual([path, 401])
+  }
+  expect(await status('/api/config')).toBe(200)
+  expect(asked).toEqual([
+    '/api/other',
+    '/api/me',
+    '/api/nothing',
+    '/api/authx',
+    '/api/sx/y',
+    '/api',
+  ])
+})
+
+test('a public prefix works with the whole tree guarded, and a trailing slash is the same prefix', async () => {
+  for (const prefix of ['/api/auth', '/api/auth/']) {
+    const { asked, status } = openSubtrees([prefix])
+    expect([
+      await status('/api/auth/x'),
+      await status('/api/auth'),
+      await status('/api/me'),
+    ]).toEqual([200, 200, 401])
+    expect(asked).toEqual(['/api/me'])
+  }
+})
+
+test('a public prefix is compared with the router path, case included', async () => {
+  const { status } = openSubtrees(['/api/auth'], ['/api'])
+  expect(await status('/API/auth/x')).toBe(404)
+  expect(await status('/api/AUTH/x')).toBe(401)
+})
+
+test.each([[['api']], [['']], [['/']], [['/api/*']], [['/api/:id']], [['//api']], [['/a b']]])(
+  'refuses publicPrefixes %p at boot',
+  (publicPrefixes) => {
+    expect(() => bearer({ tokens: [], publicPaths: [], publicPrefixes })).toThrow('bearer:')
+  },
+)
+
+test('an empty publicPrefixes opens nothing', async () => {
+  const { status } = openSubtrees([], ['/api'])
+  expect(await status('/api/auth/x')).toBe(401)
+})
+
 test('a refusal is 401 in set.status, for an access log', async () => {
   const { logged, status } = shell()
   await status('/api')

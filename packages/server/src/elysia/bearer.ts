@@ -1,6 +1,6 @@
 /**
  * Deny by default: every request needs a named token, or the server's own second door (`authenticate`), unless its
- * path is listed as public, or `guardedPrefixes` is set and the path is outside all of them.
+ * path is listed as public (`publicPaths`, `publicPrefixes`), or `guardedPrefixes` is set and the path is outside all of them.
  *
  * The guard runs in `onRequest`, which Elysia 2 runs for every request before routing, parsing and validation. An
  * unknown path answers 401 and a wrong body is never described to a stranger. It refuses with a `Response`: on
@@ -44,6 +44,13 @@ export type BearerOptions = {
   /** Paths that need no token, each compared whole: `/health` is public, `/health/more` is not. */
   readonly publicPaths: readonly string[]
   /**
+   * Subtrees that need no token, for a wildcard or parameter route (`/api/auth/*`, `/api/s/:share`) inside a
+   * guarded prefix: `['/api/auth', '/api/s']` opens `/api/auth`, `/api/auth/...`, `/api/s` and `/api/s/...`, with
+   * no name and no `authenticate` call, while the rest of `/api` stays denied. Compared like `guardedPrefixes`.
+   * A prefix that is not a plain path (`/api/*`), or the root `/`, is refused at boot. Default: none.
+   */
+  readonly publicPrefixes?: readonly string[]
+  /**
    * The parts of the tree the guard covers, for a server that also serves what anyone may load: `['/api']` covers
    * `/api` and `/api/...`, and every route outside is public. Compared with the path the router matches on, so
    * case and percent-encoding count as they do there. `publicPaths` still opens a whole path inside. Default:
@@ -68,20 +75,35 @@ export type BearerOptions = {
 }
 
 /** A prefix the router's path can never start with would leave its routes open, so it is refused at boot. */
-function guardedBy(prefixes: readonly string[] | undefined): (path: string) => boolean {
-  if (prefixes === undefined) return () => true
-  if (prefixes.length === 0) throw new Error('bearer: guardedPrefixes is empty')
-  const roots = prefixes.map((prefix) => {
+function rootsOf(option: string, prefixes: readonly string[]): string[] {
+  return prefixes.map((prefix) => {
     const plain =
       prefix.startsWith('/') &&
       !prefix.includes('//') &&
       !prefix.includes('*') &&
       !prefix.includes('/:') &&
       new URL(`http://localhost${prefix}`).pathname === prefix
-    if (!plain) throw new Error(`bearer: guardedPrefixes entry "${prefix}" is not a plain path`)
+    if (!plain) throw new Error(`bearer: ${option} entry "${prefix}" is not a plain path`)
     return prefix.replace(/\/$/, '')
   })
+}
+
+function within(roots: readonly string[]): (path: string) => boolean {
   return (path) => roots.some((root) => path === root || path.startsWith(`${root}/`))
+}
+
+function guardedBy(prefixes: readonly string[] | undefined): (path: string) => boolean {
+  if (prefixes === undefined) return () => true
+  if (prefixes.length === 0) throw new Error('bearer: guardedPrefixes is empty')
+  return within(rootsOf('guardedPrefixes', prefixes))
+}
+
+/** The root `/` would open the whole tree, so it is refused at boot. */
+function publicBy(prefixes: readonly string[] | undefined): (path: string) => boolean {
+  if (prefixes === undefined) return () => false
+  const roots = rootsOf('publicPrefixes', prefixes)
+  if (roots.includes('')) throw new Error('bearer: publicPrefixes entry "/" would open every path')
+  return within(roots)
 }
 
 /** What the hook reads of Elysia's context; the test calls the hook with it directly. */
@@ -94,6 +116,7 @@ export type GuardContext = {
 export function createGuard(options: BearerOptions) {
   const guards = guardedBy(options.guardedPrefixes)
   const publicPaths = new Set(options.publicPaths)
+  const underPublicPrefix = publicBy(options.publicPrefixes)
   const callers = new WeakMap<Request, string>()
   return {
     callerOf: (request: Request) => callers.get(request),
@@ -102,7 +125,7 @@ export function createGuard(options: BearerOptions) {
       // The path the router matches on, which the hook's type leaves out. Missing or unreadable, it is guarded.
       const path = 'path' in context ? context.path : undefined
       if (typeof path === 'string' && path.startsWith('/')) {
-        if (publicPaths.has(path) || !guards(path)) return undefined
+        if (publicPaths.has(path) || underPublicPrefix(path) || !guards(path)) return undefined
       }
       const header = request.headers.get('authorization') ?? ''
       const token = SCHEME.test(header)
