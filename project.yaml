@@ -41,7 +41,7 @@ about:
   site: https://basalt-ui.com
   packages:
     - { registry: npm, name: basalt-server }
-  topics: [bun, elysia, effect, opentelemetry, typescript, backend, testing, linting]
+  topics: [backend, bun, effect, elysia, linting, opentelemetry, testing, typescript]
   uses: []
   facts:
     - 'Two packages: basalt-config holds lint, format, tsconfig and tool pins; basalt-server holds the rest.'
