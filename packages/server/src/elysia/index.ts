@@ -13,6 +13,7 @@ export {
   Problem,
   problemFromError,
   problemResponse,
+  type JsonValue,
   type ProblemDocument,
 } from './problem.ts'
 export { requestSpan, type RequestSpanOptions } from './request-span.ts'
