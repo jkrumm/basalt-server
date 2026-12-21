@@ -1,0 +1,4 @@
+project: basalt-server
+kind: Added
+body: 'basalt-server/elysia: readSignedCookie(request, { name, secrets }) verifies a cookie Elysia signed, so bearer''s authenticate can admit a signed session and a tampered cookie is a 401.'
+time: 2026-12-21T07:34:58.001359+01:00

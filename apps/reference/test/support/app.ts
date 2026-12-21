@@ -19,6 +19,7 @@ export async function fakeApp(
     readonly summaries?: Layer.Layer<Summaries>
     readonly heartbeatMs?: number
     readonly relay?: OtlpSender
+    readonly sessionSecret?: string
   } = {},
 ) {
   const services = await fakeServices(options)
@@ -28,6 +29,7 @@ export async function fakeApp(
   const app = createApp({
     health,
     tokens: parseTokens(`ci:${TOKEN}`),
+    sessionSecret: options.sessionSecret,
     run: runner(services.runtime),
     feed: services.feed,
     sockets,

@@ -1,5 +1,6 @@
 /** The route shape: the whole app on fakes, through `handle`. No port, no database. */
 import { expect, test } from 'bun:test'
+import { Elysia } from 'elysia'
 import * as Effect from 'effect/Effect'
 import * as Layer from 'effect/Layer'
 import type { Note } from '../src/core/notes.ts'
@@ -18,7 +19,9 @@ const listing = (list: Effect.Effect<readonly Note[]>) =>
     }),
   )
 
-async function setup(options: { readonly notes?: Layer.Layer<NoteStore> } = {}) {
+async function setup(
+  options: { readonly notes?: Layer.Layer<NoteStore>; readonly sessionSecret?: string } = {},
+) {
   const { app, health, reported } = await fakeApp(options)
   const call = (
     path: string,
@@ -75,6 +78,35 @@ test('the caller name, never the token, is on the request context', async () => 
     new Request('http://localhost/whoami', { headers: { authorization: `bearer ${token}` } }),
   )
   expect(await response.json()).toEqual({ caller: 'ci' })
+})
+
+test('a session cookie Elysia signed admits, a tampered one is 401 and a cookie never opens a server without the secret', async () => {
+  const secret = 's'.repeat(40)
+  const login = new Elysia({ cookie: { secrets: secret, sign: ['session'] } }).get(
+    '/login',
+    ({ cookie }) => {
+      cookie['session']!.value = 'ann'
+      return 'in'
+    },
+  )
+  const issued = (await login.handle(new Request('http://localhost/login'))).headers
+    .getSetCookie()[0]!
+    .split(';')[0]!
+  const session = await setup({ sessionSecret: secret })
+  const probe = session.app.get('/me', ({ caller }) => ({ caller }))
+  const withCookie = (cookie: string) =>
+    probe.handle(new Request('http://localhost/me', { headers: { cookie } }))
+  const ok = await withCookie(issued)
+  expect([ok.status, await ok.json()]).toEqual([200, { caller: 'ann' }])
+  for (const cookie of [issued.replace('ann', 'bob'), 'session=ann', issued.slice(0, -3)]) {
+    const refused = await withCookie(cookie)
+    expect([refused.status, refused.headers.get('www-authenticate')]).toEqual([401, 'Bearer'])
+  }
+  const off = await setup()
+  const refused = await off.app.handle(
+    new Request('http://localhost/notes', { headers: { cookie: issued } }),
+  )
+  expect(refused.status).toBe(401)
 })
 
 test('creates, reads and lists a note', async () => {

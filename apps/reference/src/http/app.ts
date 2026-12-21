@@ -1,5 +1,11 @@
 /** The Elysia root: the error answer, the guard, the routes. Everything arrives as an argument. */
-import { bearer, requestSpan, type Feed, type NamedToken } from 'basalt-server/elysia'
+import {
+  bearer,
+  readSignedCookie,
+  requestSpan,
+  type Feed,
+  type NamedToken,
+} from 'basalt-server/elysia'
 import type { Health } from 'basalt-server/lifecycle'
 import { Elysia } from 'elysia'
 import type { Note } from '../core/notes.ts'
@@ -16,6 +22,8 @@ import type { Run } from 'basalt-server/effect'
 export type AppDeps = {
   readonly health: Health
   readonly tokens: readonly NamedToken[]
+  /** a second door: the `session` cookie, signed by Elysia with this secret, names the caller it holds; without it only a token admits */
+  readonly sessionSecret?: string | undefined
   /** runs a program of the services, bound to the process's runtime */
   readonly run: Run<AppServices>
   /** new notes, told to the open event streams */
@@ -39,7 +47,17 @@ export function createApp(deps: AppDeps) {
     .use(requestSpan({ ignorePaths: ['/health'] }))
     // Every error answers one shape; Elysia's own would name the message and the schema outside production.
     .onError(({ error }) => errorProblem(error, deps.report))
-    .use(bearer({ tokens: deps.tokens, publicPaths: PUBLIC_PATHS }))
+    .use(
+      bearer({
+        tokens: deps.tokens,
+        publicPaths: PUBLIC_PATHS,
+        // A tampered or absent cookie answers `undefined`, which the guard refuses with 401.
+        authenticate: (request) =>
+          deps.sessionSecret === undefined
+            ? undefined
+            : readSignedCookie(request, { name: 'session', secrets: deps.sessionSecret }),
+      }),
+    )
     .use(healthRoutes(deps.health))
     .use(noteRoutes(deps))
     .use(relayRoutes(deps.relay))
