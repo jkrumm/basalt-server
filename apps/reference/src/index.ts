@@ -68,6 +68,7 @@ const execute = runner(runtime)
 const app = createApp({
   health: lifecycle.health,
   tokens: env.tokens,
+  sessionSecret: env.sessionSecret,
   // The request's span is taken here, where the handler starts the program.
   run: (program, request) => execute(underActiveSpan(program), request),
   feed,

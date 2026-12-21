@@ -23,6 +23,7 @@ bun src/index.ts
 | `DATABASE_URL` | required | the role needs `CREATE` on the database: the migrator creates schema `reference` |
 | `PGHOST`, `PGPORT`, `PGUSER` | unset | the host, port and user `DATABASE_URL` leaves out, as libpq reads them; a host that starts with `/` is a socket directory |
 | `API_TOKENS` | required | `name:token` pairs separated by commas, each token 32 characters or more, without whitespace |
+| `SESSION_SECRET` | unset | 32 characters or more: the secret of Elysia's signature on the `session` cookie, whose value names the caller; unset, only a token admits |
 | `DATABASE_POOL_MAX` | `2` | sessions of the app's pool |
 | `JOBS_POOL_MAX` | `2` | sessions of the job queue's pool |
 | `EMAIL_GATEWAY_URL` | unset | where the outbox is delivered; unset, no delivery job runs and rows stay pending |

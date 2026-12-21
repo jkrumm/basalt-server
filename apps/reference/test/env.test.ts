@@ -30,6 +30,18 @@ test('a URL without a host, port or user takes them from PGHOST, PGPORT and PGUS
   expect(() => parseEnv({ ...socket, PGPORT: 'x' })).toThrow(/^PGPORT: /)
 })
 
+test('the session secret is 32 characters without whitespace, or nothing', () => {
+  expect(parseEnv(required).sessionSecret).toBeUndefined()
+  expect(parseEnv({ ...required, SESSION_SECRET: 's'.repeat(32) }).sessionSecret).toBe(
+    's'.repeat(32),
+  )
+  for (const secret of ['short', `${'s'.repeat(32)} x`]) {
+    expect(() => parseEnv({ ...required, SESSION_SECRET: secret })).toThrow(
+      /^SESSION_SECRET: (?!.*short)/,
+    )
+  }
+})
+
 test('retention is off unless a whole number of days is set', () => {
   expect(parseEnv(required).noteRetentionDays).toBeUndefined()
   expect(parseEnv({ ...required, NOTE_RETENTION_DAYS: '30' }).noteRetentionDays).toBe(30)

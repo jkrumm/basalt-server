@@ -19,6 +19,8 @@ export type Env = {
   readonly otlpEndpoint: string | undefined
   readonly otlpHeaders: Readonly<Record<string, string>>
   readonly tokens: readonly NamedToken[]
+  /** `SESSION_SECRET`, the secret of the `session` cookie's signature; absent, no cookie admits */
+  readonly sessionSecret: string | undefined
   /** sessions of the app's own pool */
   readonly databasePoolMax: number
   /** sessions of the job queue's pool */
@@ -61,6 +63,7 @@ const variables = z.object({
       return z.NEVER
     }
   }),
+  SESSION_SECRET: z.string().min(32).regex(/^\S+$/, 'must not contain whitespace').optional(),
   DATABASE_POOL_MAX: poolSize,
   JOBS_POOL_MAX: poolSize,
   EMAIL_GATEWAY_URL: z.url({ protocol: /^https?$/ }).optional(),
@@ -103,6 +106,7 @@ export function parseEnv(source: Readonly<Record<string, string | undefined>>): 
     otlpEndpoint: env.OTEL_EXPORTER_OTLP_ENDPOINT,
     otlpHeaders: env.OTEL_EXPORTER_OTLP_HEADERS,
     tokens: env.API_TOKENS,
+    sessionSecret: env.SESSION_SECRET,
     databasePoolMax: env.DATABASE_POOL_MAX,
     jobsPoolMax: env.JOBS_POOL_MAX,
     ...(env.NOTE_RETENTION_DAYS === undefined
