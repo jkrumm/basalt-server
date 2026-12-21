@@ -82,6 +82,19 @@ describe('the Bun version', () => {
   })
 })
 
+describe('the coverage upload', () => {
+  test('takes every package report outside node_modules and warns when none is written', () => {
+    const w = actionWith('actions/upload-artifact')
+    const patterns = String(w.path)
+      .split('\n')
+      .map((p) => p.trim())
+      .filter(Boolean)
+    expect(patterns).toContain('**/coverage/lcov.info')
+    expect(patterns).toContain('!**/node_modules/**')
+    expect(w['if-no-files-found']).toBe('warn')
+  })
+})
+
 describe('the critical advisories step', () => {
   test('passes when bun audit exits 0', async () => {
     const r = await run(0, 'No vulnerabilities found (checked 50 packages)')
