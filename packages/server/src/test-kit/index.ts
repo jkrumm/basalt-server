@@ -10,7 +10,7 @@ export {
   type ServerProcess,
   type ServerProcessOptions,
 } from './process.ts'
-export { startTestDatabase, type TestDatabase } from './postgres.ts'
+export { startTestDatabase, type TestDatabase, type TestTemplate } from './postgres.ts'
 export {
   recordingTelemetry,
   type RecordedHistogram,

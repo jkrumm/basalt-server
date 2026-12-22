@@ -16,6 +16,9 @@ export const MIGRATIONS = fileURLToPath(new URL('../../drizzle', import.meta.url
 
 export const migrate = (url: string) => Effect.runPromise(migrateOnStart(url, MIGRATIONS))
 
+/** The run migrates one database under this key, and each file that takes it gets a copy. */
+export const MIGRATED = { key: 'reference', prepare: migrate }
+
 /** The job queue beside a pool of two: the transactions its enqueue takes part in. */
 export const testJobsLayer = (url: string) =>
   pgBossJobs({ url, schema: 'reference', poolMax: 2, timing: TEST_TIMING }).pipe(

@@ -1,0 +1,4 @@
+project: basalt-server
+kind: Added
+body: startTestDatabase takes a template that a test run migrates once and copies for every test file.
+time: 2026-12-22T11:50:27.095618+01:00
