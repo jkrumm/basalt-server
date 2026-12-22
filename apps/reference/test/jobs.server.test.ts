@@ -8,14 +8,13 @@ import * as SqlClient from 'effect/sql/SqlClient'
 import { Transactions } from 'basalt-server/effect'
 import { Jobs } from '../src/services/jobs.ts'
 import { jobsContract } from './support/jobs-contract.ts'
-import { migrate, testJobsLayer } from './support/jobs.ts'
+import { MIGRATED, testJobsLayer } from './support/jobs.ts'
 import { keptLines } from './support/services.ts'
 
 let database: TestDatabase
 
 beforeAll(async () => {
-  database = await startTestDatabase()
-  await migrate(database.url)
+  database = await startTestDatabase({ template: MIGRATED })
 }, 60_000)
 
 afterAll(async () => {
@@ -81,10 +80,9 @@ test('releasing the runtime waits for the running handler and takes no further j
 }, 30_000)
 
 test('an error of the queue in the background is reported as a line, and the process lives on', async () => {
-  const own = await startTestDatabase()
+  const own = await startTestDatabase({ template: MIGRATED })
   const logged = keptLines()
   try {
-    await migrate(own.url)
     const runtime = ManagedRuntime.make(testJobsLayer(own.url).pipe(Layer.provide(logged.layer)))
     try {
       await runtime.runPromise(Jobs.use((jobs) => jobs.work('polled', () => Effect.void)))

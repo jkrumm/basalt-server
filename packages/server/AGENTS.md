@@ -17,9 +17,9 @@ await telemetry.shutdown() // the drain's last step; never rejects
 
 - Call it once, after parsing the environment; a refused option throws one line naming the key. `namespace` is the product; `appEnv` is `APP_ENV` (`'prod'` or `'dev'`, not `NODE_ENV`) and prod requires `gitSha`; `endpoint` is the OTLP base URL without `/v1/...`; unset or empty builds and checks nothing.
 - `headers: parseOtlpHeaders(process.env.OTEL_EXPORTER_OTLP_HEADERS)`: `name=value` pairs separated by commas, values percent-decoded; a malformed entry throws, never quoting a value.
-- A failed export is one stderr line per signal in ten minutes; a failed trace or metric export also sends a WARN record (`src/telemetry/SIGNALS.md`).
-- `metricLabels: { 'a.count': ['build'] }` keeps only those attribute keys of that instrument. Spans and logs are not filtered: scrub them with `spanProcessors` and `logRecordProcessors` (`src/telemetry/SIGNALS.md`); `logRecordProcessors: [dropLogErrorMessages]` drops error messages.
-- Declare every `@opentelemetry/*` of `versions.json` (`test` loads them too); import none.
+- A failed export is one stderr line per signal in ten minutes; a trace or metric one also sends a WARN record (`src/telemetry/SIGNALS.md`).
+- `metricLabels: { 'a.count': ['build'] }` keeps only those attribute keys of that instrument. Scrub spans and logs with `spanProcessors` and `logRecordProcessors` (`src/telemetry/SIGNALS.md`); `logRecordProcessors: [dropLogErrorMessages]` drops error messages.
+- Declare every `@opentelemetry/*` of `versions.json`; import none.
 - Before sending records that are already encoded (relaying a browser's OTLP body, replaying stored rows), read `src/telemetry/SENDER.md`: `createOtlpSender` owns the send, so write no `fetch` to the collector.
 - Before starting a root span on your own trace id (a job id) or asserting on spans, logs or metrics in a test, read `src/telemetry/TRACES.md`.
 - Before adding a span, metric or log line (`createLog`) of its own, read `src/telemetry/SIGNALS.md`: `withSpan`, the package's metric names, meter timing, series that end.
@@ -38,12 +38,12 @@ An edge folder with another name (`routes`, `api`) needs this beside `extends`; 
 
 `import { freePort, manualClock, recordingFetch, recordingTelemetry, runServerProcess, startServerProcess, startTestDatabase, until } from 'basalt-server/test'`
 
-- `await startTestDatabase()` in `beforeAll` (60_000 ms): migrate `database.url`, your `DATABASE_URL`; `await database.stop()` in `afterAll`. One private cluster per `bun test` run, shared by `--parallel` workers; a database and a non-superuser role per call. `startTestCluster()` gives your own, with a superuser URL, for settings and restarts (`halt()`, `resume()`).
+- `await startTestDatabase({ template: { key, prepare } })` in `beforeAll` (60_000 ms): `prepare(url)` migrates once a run, each call gets a copy (`TestTemplate` in `src/test-kit/postgres.ts`); `database.url` is your `DATABASE_URL`; `await database.stop()` in `afterAll`. A database and a non-superuser role per call. `startTestCluster()` gives your own, with a superuser URL, for settings and restarts (`halt()`, `resume()`).
 - A Node process takes `freePort` and `startTestCluster` from `basalt-server/test/node`; `cluster.stopSync()` is for `process.on('exit', …)`.
 - Needs PostgreSQL 16+ (`PG_BIN_DIR`, `PATH`, Homebrew, `/usr/lib/postgresql`); missing, the run fails: never skip.
 - SQLite: `openSqlite(path)` of `basalt-server/sqlite`, `openSqlite(path, { readonly: true })` for a file another process owns (never created); in a test `startTestSqlite({ migrationsFolder })` of `basalt-server/test/sqlite`.
 - `await until(check, label, timeoutMs = 5000)` returns the first truthy value. `recordingFetch((request) => new Response())` returns `{ fetch, calls }`: inject `fetch`, never assign `globalThis.fetch`.
-- Before writing a process smoke (`startServerProcess`, `runServerProcess`), read `src/test-kit/PROCESS.md`.
+- Before a process smoke (`startServerProcess`, `runServerProcess`), read `src/test-kit/PROCESS.md`.
 
 Before setting a `bunfig.toml` coverage gate, read `src/test-kit/COVERAGE.md`.
 

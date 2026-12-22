@@ -16,7 +16,7 @@ import { Jobs } from '../src/services/jobs.ts'
 import { servicesLayer } from '../src/services/layer.ts'
 import { createNote, NoteStore } from '../src/services/notes.ts'
 import { OutboxStore } from '../src/services/outbox.ts'
-import { migrate, testJobsLayer } from './support/jobs.ts'
+import { MIGRATED, testJobsLayer } from './support/jobs.ts'
 
 const WORKER = fileURLToPath(new URL('support/delivery-worker.ts', import.meta.url))
 
@@ -36,8 +36,7 @@ const run = <A, E>(program: Effect.Effect<A, E, Layer.Success<ReturnType<typeof 
   runtime.runPromise(program)
 
 beforeAll(async () => {
-  database = await startTestDatabase()
-  await migrate(database.url)
+  database = await startTestDatabase({ template: MIGRATED })
   runtime = ManagedRuntime.make(storesLayer(database.url))
 }, 60_000)
 
