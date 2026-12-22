@@ -303,8 +303,11 @@ test('an observable gauge exports only the series observed in the current collec
   expect(bodies[2]).toContain('reason-3')
   expect(bodies[2]).not.toContain('reason-1')
   expect(bodies[2]).not.toContain('reason-2')
-  expect(bodies[2]).toContain('queue.total')
-  expect(bodies[2]).toContain('queue.latency')
+  // A counter and a histogram leave as changes: once, then nothing until they count again.
+  expect(bodies[0]).toContain('queue.total')
+  expect(bodies[0]).toContain('queue.latency')
+  expect(bodies[2]).not.toContain('queue.total')
+  expect(bodies[2]).not.toContain('queue.latency')
   expect(bodies[3]).not.toContain('queue.waiting')
 })
 
