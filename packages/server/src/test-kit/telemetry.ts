@@ -292,7 +292,8 @@ async function recordedMetrics(
 function build() {
   const spans = new InMemorySpanExporter()
   const records = new InMemoryLogRecordExporter()
-  // Temporality as `startTelemetry` exports it: an observable gauge has only what its callbacks observe now.
+  // An observable gauge as `startTelemetry` exports it: it has only what its callbacks observe now. Counters and
+  // histograms stay totals of the recording, so a second read still sees them.
   const exporter = deltaObservableGauges(
     new InMemoryMetricExporter(AggregationTemporality.CUMULATIVE),
   )

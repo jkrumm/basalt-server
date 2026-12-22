@@ -1,0 +1,4 @@
+project: basalt-server
+kind: Changed
+body: Counters and histograms are exported as delta temporality, so a new process's counts before its first export are no longer lost; a dashboard or query that reads growth between two samples of a counter has to sum the points instead.
+time: 2026-12-22T04:34:05.897247+01:00

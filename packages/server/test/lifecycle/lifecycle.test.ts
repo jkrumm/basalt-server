@@ -104,6 +104,24 @@ test.each([
   expect(lines).toEqual(['SIGTERM: draining', ...named, ...next, `drained in ${Math.round(ms)} ms`])
 })
 
+test.each([
+  ['within its declared time logs no warning', 7000, []],
+  ['beyond its declared time logs one', 7001, ['drain: step "jobs" took 7001 ms']],
+] as const)('a step %s', async (_, ms, named) => {
+  const { lifecycle, emit, advance, lines, exited } = setup()
+  lifecycle.onDrain('jobs', () => advance(ms), { expectedMs: 7000 })
+  const recording = recordingTelemetry()
+  try {
+    emit('SIGTERM')
+    await exited
+    const warnings = recording.logs.filter((log) => log.severityText === 'WARN')
+    expect(warnings.map((log) => log.body)).toEqual([...named])
+    expect(lines).toEqual(['SIGTERM: draining', ...named, `drained in ${ms} ms`])
+  } finally {
+    await recording.stop()
+  }
+})
+
 test('a slow step that fails prints only its failure line', async () => {
   const { lifecycle, emit, advance, lines, errors, exited } = setup({ slowStepMs: 0 })
   lifecycle.onDrain('jobs', () => {

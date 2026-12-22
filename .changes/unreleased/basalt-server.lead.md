@@ -1,3 +1,3 @@
-# Signed cookies, public routes and problem extensions
+# Counters count from the first event
 
-With `readSignedCookie`, your server can verify cookies Elysia signed, so bearer's `authenticate` can admit a signed session, while a tampered cookie gets a 401. bearer's `publicPrefixes` opens a whole subtree such as `/api/auth/*` without a token and keeps the rest of a guarded prefix denied. `problemResponse` now carries RFC 9457 extension members, such as `rev` on a 409, but they cannot override the four standard ones.
+Counters and histograms now leave as changes (delta temporality), so what a new process counts before its first export reaches the store. A dashboard or query that reads a counter's growth between two samples has to sum the points instead; HyperDX's `increase` does so on its own. A drain step that is meant to take long declares `expectedMs` and no longer warns.

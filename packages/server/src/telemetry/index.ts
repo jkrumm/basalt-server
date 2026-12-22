@@ -34,7 +34,7 @@ export { dropLogErrorMessages } from './drop-error-messages.ts'
 export { startRootSpan, type RootSpanOptions } from './root-span.ts'
 export { createLog, type Log, type LogLevel, type LogLine, type LogOptions } from './log.ts'
 export { withSpan, type WithSpanOptions } from './span.ts'
-import { deltaObservableGauges } from './temporality.ts'
+import { exportTemporality } from './temporality.ts'
 
 // What a server records its own signals with: the API alone, which does nothing until a provider is registered.
 // It comes from here so a server names no `@opentelemetry/*` package and shares the copy the providers are on.
@@ -138,7 +138,7 @@ export function startTelemetry(options: TelemetryOptions): Telemetry {
       new PeriodicExportingMetricReader({
         exporter: reportExports(
           'metrics',
-          deltaObservableGauges(new OTLPMetricExporter(target('metrics'))),
+          exportTemporality(new OTLPMetricExporter(target('metrics'))),
         ),
         exportIntervalMillis: metricIntervalMs,
       }),

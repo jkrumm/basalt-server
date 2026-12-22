@@ -68,7 +68,7 @@ export type LifecycleOptions = {
    * 503: behind a proxy with a health check, more than its check interval. Part of the deadline; default 0.
    */
   readonly lingerMs?: number
-  /** a drain step that takes at least this long is named with its time; default 500, 0 names every step */
+  /** a drain step that declares no `expectedMs` and takes at least this long is named with its time; default 500, 0 names every such step */
   readonly slowStepMs?: number
   /** where the signal and crash handlers go; default `process` */
   readonly process?: {
@@ -98,11 +98,26 @@ export type Lifecycle = {
   boot<T>(name: string, run: () => T | Promise<T>): Promise<T>
   /** Starts the drain once. An explicit code overrides step failures, but not crashes or the overall deadline. */
   stop(reason: string, exitCode?: number): Promise<void>
-  /** Steps run in registration order, with `last` steps after ordinary ones. A timeout does not cancel work. */
-  onDrain(name: string, run: () => unknown, options?: { timeoutMs?: number; last?: boolean }): void
+  /**
+   * Steps run in registration order, with `last` steps after ordinary ones. A timeout does not cancel work. A step
+   * that declares `expectedMs` is named only when it takes longer, instead of from `slowStepMs` on.
+   */
+  onDrain(name: string, run: () => unknown, options?: DrainOptions): void
 }
 
-type Step = { readonly name: string; readonly timeoutMs: number | undefined; run(): unknown }
+export type DrainOptions = {
+  readonly timeoutMs?: number
+  /** how long the step is meant to take */
+  readonly expectedMs?: number
+  readonly last?: boolean
+}
+
+type Step = {
+  readonly name: string
+  readonly timeoutMs: number | undefined
+  readonly expectedMs: number | undefined
+  run(): unknown
+}
 
 const realTimers: NonNullable<LifecycleOptions['timers']> = {
   after(ms, task) {
@@ -196,7 +211,7 @@ export function createLifecycle(options: LifecycleOptions): Lifecycle {
           ])
         }
         const took = clock.now() - stepBegan
-        if (took >= slowStepMs) {
+        if (step.expectedMs === undefined ? took >= slowStepMs : took > step.expectedMs) {
           const line = `drain: step "${step.name}" took ${Math.round(took)} ms`
           out.log(line)
           record('drain.step.slow', SeverityNumber.WARN, line, () => ({
@@ -255,7 +270,7 @@ export function createLifecycle(options: LifecycleOptions): Lifecycle {
     },
     onDrain(name, run, options) {
       const queue = options?.last ? finalSteps : steps
-      queue.push({ name, run, timeoutMs: options?.timeoutMs })
+      queue.push({ name, run, timeoutMs: options?.timeoutMs, expectedMs: options?.expectedMs })
     },
   }
 }
