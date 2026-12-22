@@ -184,7 +184,9 @@ test(
     await until(() => Bun.file(started).exists(), 'the first prepare to start', 60_000)
     stuck.kill('SIGKILL')
     await stuck.exited
-    expect(await output(await child('killed', ''))).toBe('copied\n')
+    const again = join(scratch, 'again.log')
+    expect(await output(await child('killed', counted(again)))).toBe('copied\n')
+    expect(await readFile(again, 'utf8')).toBe('prepared\n')
   },
   TIMEOUT_MS,
 )
