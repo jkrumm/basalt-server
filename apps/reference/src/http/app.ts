@@ -1,6 +1,7 @@
 /** The Elysia root: the error answer, the guard, the routes. Everything arrives as an argument. */
 import {
   bearer,
+  healthRoutes,
   readSignedCookie,
   requestSpan,
   type Feed,
@@ -10,7 +11,6 @@ import type { Health } from 'basalt-server/lifecycle'
 import { Elysia } from 'elysia'
 import type { Note } from '../core/notes.ts'
 import type { AppServices } from '../services/layer.ts'
-import { healthRoutes } from './health.ts'
 import { noteRoutes } from './notes.ts'
 import { openApiRoutes } from './openapi.ts'
 import { errorProblem } from './problem.ts'

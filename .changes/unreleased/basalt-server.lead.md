@@ -1,3 +1,3 @@
-# Counters from the first event, test database templates
+# The typed health route
 
-Counters and histograms now leave as changes (delta temporality), so a dashboard or query that reads a counter's growth between two samples has to sum the points instead; HyperDX's `increase` does so on its own. A drain step that is meant to take long declares `expectedMs` and no longer warns. To migrate once per test run, move your test helper's migration call into `startTestDatabase({ template: { key, prepare } })`, pass the same `key` from every file, drop the per-file migration and have `prepare` close its connections before it resolves.
+`basalt-server/elysia` now exports `healthRoutes(lifecycle.health)`, a public `GET /health` with response schemas for the OpenAPI document. A server on Elysia 2 that wrote this route itself can delete its copy and mount this one; `lifecycle.health.response()` stays.

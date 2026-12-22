@@ -326,7 +326,7 @@ This file describes the newest source, which can be ahead of the release you ins
    step 5 waits for that move.
 4. **The drain.** Register the steps with `lifecycle.onDrain(name, fn)` in drain order: event streams, the listener
    (`drainListener(server)` from `basalt-server/lifecycle`: wait for requests in flight, then `stop`; a WebSocket server drains its sockets first with `drainSockets`, see `AGENTS.md`, Lifecycle), what composition
-   opened, and `telemetry.shutdown()` last. Give the supervisor 30 s; the deadline is 20 s. `/health` answers `lifecycle.health.response()`.
+   opened, and `telemetry.shutdown()` last. Give the supervisor 30 s; the deadline is 20 s. `/health` is `healthRoutes(lifecycle.health)` of `basalt-server/elysia` on Elysia 2, else it answers `lifecycle.health.response()`.
    With the steps registered, delete the server's own `process.on`, `process.exit` and signal handling.
 5. **Elysia parts.** Replace a local bearer guard, request span or event-stream helper with `bearer`, `requestSpan` and
    `sseResponse` from `basalt-server/elysia`, and call `checkContract` from a test against the committed OpenAPI file.
