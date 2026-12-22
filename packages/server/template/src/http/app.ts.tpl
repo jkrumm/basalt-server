@@ -1,10 +1,9 @@
 /** The Elysia root: the span, the error answer, the guard, the routes. Everything arrives as an argument. */
 import type { Run } from 'basalt-server/effect'
-import { bearer, requestSpan, type NamedToken } from 'basalt-server/elysia'
+import { bearer, healthRoutes, requestSpan, type NamedToken } from 'basalt-server/elysia'
 import type { Health } from 'basalt-server/lifecycle'
 import { Elysia } from 'elysia'
 import type { AppServices } from '../services/layer.ts'
-import { healthRoutes } from './health.ts'
 import { errorProblem } from './problem.ts'
 import { upstreamRoutes } from './upstream.ts'
 

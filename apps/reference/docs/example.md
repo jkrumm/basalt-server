@@ -66,6 +66,7 @@ bar the one in `test/stream.test.ts` that measures Bun's own idle timer.
 | `bearer` | `src/http/app.ts` | `test/app.test.ts`, `test/socket.test.ts` |
 | `readSignedCookie` | `src/http/app.ts` | `test/app.test.ts` |
 | `requestSpan` | `src/http/app.ts` | `test/request.test.ts` |
+| `healthRoutes` | `src/http/app.ts` | `test/app.test.ts` |
 | `Problem` | `src/http/problem.ts` | `test/app.test.ts` |
 | `PROBLEM_TYPE` | `test/relay.test.ts` | `test/relay.test.ts`, `test/faults.server.test.ts` |
 | `problemResponse` | `src/http/notes.ts` | `test/socket.test.ts` |

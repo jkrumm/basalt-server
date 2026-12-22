@@ -1,0 +1,4 @@
+project: basalt-server
+kind: Added
+body: '`basalt-server/elysia` exports `healthRoutes(lifecycle.health)`: a public `GET /health` with response schemas (200, 500, 503), so a server can delete its own copy of the route.'
+time: 2026-12-22T17:42:51.920168+01:00

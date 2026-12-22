@@ -1,6 +1,6 @@
 # basalt-server
 
-Read the installed `node_modules/basalt-server/AGENTS.md`, not a checkout's, which may be ahead.
+Read the installed `node_modules/basalt-server/AGENTS.md`, not a checkout's (may be ahead).
 
 ## A new server
 
@@ -59,7 +59,7 @@ Run git or a CLI with `runProcess(argv, { timeoutMs })` of `basalt-server/proces
 const lifecycle = createLifecycle({ version: process.env['GIT_SHA'] }) // first line of the entry file
 const env = await lifecycle.boot('environment', () => parseEnv(process.env))
 lifecycle.onDrain('listener', () => drainListener(server))
-app.get('/health', () => lifecycle.health.response())
+app.use(healthRoutes(lifecycle.health))
 ```
 
 - Your `parseEnv` calls `parseEnv(schema, source)` of `basalt-server/env` (any Standard Schema): empty is unset, one line names each wrong variable; keep values out of schema messages.
@@ -72,7 +72,7 @@ app.get('/health', () => lifecycle.health.response())
 `elysia` and `@elysia/openapi` are optional peers, exact in `basalt-server/versions.json`: one copy a server.
 
 ```ts
-import { bearer, checkContract, requestSpan, sseResponse, sseSchema } from 'basalt-server/elysia'
+import { bearer, checkContract, healthRoutes, requestSpan, sseResponse, sseSchema } from 'basalt-server/elysia'
 import { parseTokens } from 'basalt-server/tokens'
 
 const tokens = parseTokens(value, 'API_TOKENS') // throws naming the key, never the value

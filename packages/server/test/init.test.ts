@@ -29,7 +29,7 @@ test('writes every template file with the name filled in and nothing left to fil
   expect(result).toEqual({
     code: 0,
     stdout: [
-      `my-server: 22 files in ${dir}`,
+      `my-server: 21 files in ${dir}`,
       `next: cd ${dir} && bun install --minimum-release-age-excludes=@types/bun,bun-types && make check`,
     ],
     stderr: [],
@@ -193,7 +193,7 @@ test('the bin runs init and doctor', async () => {
     stderr: 'pipe',
   })
   expect(await child.exited).toBe(0)
-  expect(await new Response(child.stdout).text()).toStartWith('bin: 22 files in ')
+  expect(await new Response(child.stdout).text()).toStartWith('bin: 21 files in ')
 
   // Doctor resolves the strict presets through node_modules: the two packages, as an install would put them there.
   await mkdir(join(dir, 'node_modules'))
