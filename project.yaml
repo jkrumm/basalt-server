@@ -20,9 +20,9 @@ signals:
 # failed on the MacBook host for the uid.
 steps:
   # oxlint maps 6 GiB at once for the lint preset's JS plugins, so the lint tests abort on a host with less RAM and
-  # swap (2026-12-23: iumac's 4 GB VM without swap, 8 red; the VPS passes). No step key states a memory floor, so the
-  # step stays on the mini. `dockerfile` is what it runs in off the mini once it may again.
-  test: { make: test, needs: [network], remote: false, dockerfile: scripts/step-image/Dockerfile }
+  # swap (2026-12-23: iumac's 4 GB VM without swap, 8 red; the VPS passes). `minMemory: 8GiB` keeps the step off any
+  # host whose RAM plus swap is below 8 GiB, so it runs off the mini and never on iumac. `dockerfile` is what it runs in.
+  test: { make: test, needs: [network], remote: true, minMemory: 8GiB, dockerfile: scripts/step-image/Dockerfile }
   # the type-aware lint spawns tsgolint, which a step host ran out of memory on ("Cannot allocate memory"); the mini passes it
   check: { make: check, remote: false }
 slots: { run: 5m } # 2026-12-01: the test step took 52 to 83 s with the test kit on a loaded host; 5m stops a hung run
