@@ -22,7 +22,7 @@ jobs:
       # The fragment gate compares the branch with origin/master; a shallow clone would skip it.
       fetch-depth: 0
       timeout-minutes: 10
-      # The hosted runner has 4 vCPUs and no memory budget: the Makefile defaults are the factory slot's (2 workers, one Go
+      # The hosted runner has 4 vCPUs and no memory budget: the Makefile defaults are the factory slot's (1 worker, one Go
       # thread), so the gate takes more of both here. The image build stays out of `make check`, which needs no Docker.
       command: |
         make check TEST_WORKERS=4 GO_LEAN=
