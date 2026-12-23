@@ -13,7 +13,7 @@ Shared standards for Bun and Elysia backends, as npm packages, so every server b
 - `basalt-config` holds lint, format, tsconfig and tool pins; `basalt-server` holds telemetry, health, the test kit and Elysia plugins.
 - `bunx basalt-server init` makes a server that passes `make check`.
 - `basalt-server doctor` audits an existing server.
-- Live on npm: `basalt-server` 4.2.0.
+- `basalt-server` on npm. Read [docs/](docs/)
 
 Agents: here, read [`AGENTS.md`](AGENTS.md); in a server, run `basalt-server doctor`.
 
