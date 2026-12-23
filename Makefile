@@ -8,11 +8,12 @@ step = echo "==> $(1)"; $(2) || { echo "==> FAILED: $(1)"; exit 1; }
 # slot that sets the variable.
 JUNIT = $(if $(FACTORY_JUNIT_DIR),--reporter=junit --reporter-outfile=$(FACTORY_JUNIT_DIR)/$(1).xml)
 
-# The test files run in 2 worker processes, each file in a fresh global. The count is set by memory (project.yaml
-# budgets.peak, 640MiB for a step's process tree): on 2026-12-08 the step peaked at 702 to 788 MiB with 4 workers, 616
-# to 643 with 3 and 472 to 519 with 2, where it takes about 57 s instead of 37. The test kit starts one Postgres cluster
-# per run, whatever the number of workers.
-TEST_WORKERS = 2
+# The test files run in 1 worker process, each file in a fresh global. The count is set by memory (project.yaml
+# budgets.peak, 640MiB for a step's process tree): with 2 workers the step's peak was whatever two files' servers summed
+# to, 727 and 810 MiB on a loaded host on 2026-12-23. At load 30 the files after the solo ones peaked at 468 to 606 MiB
+# with 2 workers and 329 to 401 with 1, in 156 to 202 s instead of 99. CI passes its own count. The test kit starts one
+# Postgres cluster per run, whatever the number of workers.
+TEST_WORKERS = 1
 # bunfig.toml has no key for it. Tests that spawn git, Bun or oxlint run past bun's 5 s default on a loaded host; a test
 # that needs longer takes its own timeout.
 TEST_TIMEOUT_MS = 30000
@@ -80,7 +81,7 @@ node-kit: ## Rewrite the bundle basalt-server/test/node from its TypeScript sour
 	@bun scripts/node-kit.ts --write
 
 # In a step container the host's uid has no passwd entry, and the test kit's initdb needs one (scripts/step-image/Dockerfile).
-test: ## bun test with coverage: the seconds-long document checks first, the memory-heavy files alone, then the others in 2 workers
+test: ## bun test with coverage: the seconds-long document checks first, the memory-heavy files alone, then the others in 1 worker
 	@if ! getent passwd $$(id -u) >/dev/null 2>&1 && [ -w /etc/passwd ]; then echo "step:x:$$(id -u):$$(id -g)::$${HOME:-/tmp}:/bin/sh" >> /etc/passwd; fi
 	@bun test $(QUICK_TESTS:%=./%) --timeout=$(TEST_TIMEOUT_MS) $(call JUNIT,quick)
 	@$(JSC_LEAN) $(GO_LEAN) bun test $(SOLO_TESTS:%=./%) --timeout=$(TEST_TIMEOUT_MS) $(call JUNIT,solo) || { rc=$$?; bun scripts/coverage-floor.ts; exit $$rc; }

@@ -20,7 +20,7 @@ exports map of `packages/server/package.json` (its root export is a placeholder)
 | `make check` | the whole gate, as CI runs it. Its test step takes its own test slot, so run it as is: a `factory slot run` around it holds a slot for every other step too |
 | `make spec` | `make check` fails while `apps/reference/openapi.json` differs from the routes |
 | `make node-kit` | rewrites `packages/server/src/test-kit/node.mjs`, the committed bundle behind `basalt-server/test/node` (Node runs no TypeScript under `node_modules`), after a change to `cluster.ts` or `port.ts` |
-| `make test` | the files that spawn a lint or a second test run alone first (`SOLO_TESTS`, for memory), then the other files in 2 workers (`TEST_WORKERS`), with a 30 s default timeout (`TEST_TIMEOUT_MS`; bunfig has no key for it); JUnit into `$FACTORY_JUNIT_DIR` when it is set. A test writes only into a temporary directory of its own |
+| `make test` | the files that spawn a lint or a second test run alone first (`SOLO_TESTS`, for memory), then the other files in 1 worker (`TEST_WORKERS`), with a 30 s default timeout (`TEST_TIMEOUT_MS`; bunfig has no key for it); JUnit into `$FACTORY_JUNIT_DIR` when it is set. A test writes only into a temporary directory of its own |
 | `make image` | needs Docker; CI runs it after `check` |
 | `make release PKG=<package>` | how it works and fails: `docs/release.md` |
 
