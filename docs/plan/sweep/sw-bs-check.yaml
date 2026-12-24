@@ -1,0 +1,23 @@
+title: "make check waits 15 s less and runs its pack test once"
+kind: chore
+prio: 30
+paths:
+  - "Makefile"
+  - "scripts/pack-test.test.ts"
+  - "packages/server/test/effect/transactions.server.test.ts"
+facts:
+  why: |-
+    The test step is the longest part of the check (p50 129 s on the mini). Four transaction cases wait a fixed 5 s window one after another (20.2 s in CI). The pack test runs in full twice per check, once of it outside the test slot. changie parses 140 fragments on every check, changed or not (3.4 s in CI). One test spins a core for 1.3 s. Times are from CI run 51483486671; the mini's own were not measured.
+  what: |-
+    Read at b6d45ca. Every line was judged by a second reader (sweep of 2026-12-24); re-check each one before acting, and leave out what no longer holds.
+    packages/server/test/effect/transactions.server.test.ts:91 (the window), :128 (measure and its one shared proxy), :202-241.
+    Makefile:69 (changie, twice), Makefile:73 (the pack test step); scripts/pack-test.test.ts:94-101 (the same two packages again).
+    packages/server/test/telemetry/start.test.ts:338 (busy loop), scripts/deploy.test.ts:44 (a sleep stub that returns at once, so two cases spin).
+  change: |-
+    Give each measure() its own proxy and run the four cases with test.concurrent. Drop the pack test step from check and let the test case take directories(packages), so a third package is covered. Run changie only when .changes/, .changie.yaml or its pin differs from the merge base, untracked files included, and always when the base is missing. Block with Bun.sleepSync(1300). Let the stub sleep 0.1 s for a 1.
+  acceptance: |-
+    The ship gives the seconds of each changed step before and after from one CI run each. All five measured fields of the transaction cases are asserted as before. A new, broken, untracked fragment turns make check red. make check passes.
+  decided: |-
+    Concurrency instead of a shorter window: the sweep's.
+  not: |-
+    TEST_WORKERS = 1 and the 640 MiB budget stay (issue_10034). The make pack-test target and the nested-base case stay. The idle-timeout and halt cases stay serial.

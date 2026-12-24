@@ -1,0 +1,26 @@
+title: "The exemption for the Bun 1.5.0 types ends"
+kind: chore
+prio: 0
+after: [sw-bs-tests]
+gates:
+  - date: "2026-12-27"
+paths:
+  - "packages/server/src/init/index.ts"
+  - "scripts/pack-test.ts"
+  - "scripts/consumer-check.ts"
+  - "scripts/template-check.ts"
+  - "MIGRATING.md"
+facts:
+  why: |-
+    The flag that lets @types/bun and bun-types pass the seven-day rule was for Bun 1.5.0 only. Its own comments say to drop it after 2026-12-26. Until then basalt-server init prints it to every new server.
+  what: |-
+    Read at b6d45ca. Every line was judged by a second reader (sweep of 2026-12-24); re-check each one before acting, and leave out what no longer holds.
+    packages/server/src/init/index.ts:18-22 and :154, packages/server/test/init.test.ts:33; scripts/pack-test.ts:115-120 and its uses at :165, :251, :304, :400, :453, :505; scripts/consumer-check.ts:31 and :453; scripts/template-check.ts:17, :87, :107; MIGRATING.md:272-274.
+  change: |-
+    Delete both constants, every use, the test's expectation and the two sentences. One Changed fragment: the line init prints is different.
+  acceptance: |-
+    grep -rn "COOLDOWN\|minimum-release-age-excludes" packages scripts MIGRATING.md finds nothing. make check passes.
+  decided: |-
+    Dated 2026-12-27, a day after the window: the sweep's.
+  not: |-
+    minimumReleaseAgeExcludes in bunfig.toml and in the template stays: it names the basalt packages.

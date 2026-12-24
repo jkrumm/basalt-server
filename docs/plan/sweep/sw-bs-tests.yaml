@@ -1,0 +1,27 @@
+title: "Repeated tests and the finished oxlint spike leave the repo"
+kind: chore
+prio: 0
+after: [sw-bs-check, sw-bs-example]
+paths:
+  - "docs/spikes/s3"
+  - "packages/server/test"
+  - "apps/reference/test"
+  - "scripts"
+facts:
+  why: |-
+    About 900 lines: a one-off spike runner nobody calls (643), and tests that repeat a neighbour, compare a constant with itself or guard an upgrade the deployed database made long ago.
+  what: |-
+    Read at b6d45ca. Every line was judged by a second reader (sweep of 2026-12-24); re-check each one before acting, and leave out what no longer holds.
+    docs/spikes/s3/ (run.ts and fixtures), docs/spikes/s3.md:12, :15, :181, .fallowrc.json:3.
+    apps/reference/test/postgres-notes.server.test.ts:117-159 with its imports, apps/reference/README.md:184-187, docs/spikes/effect.md:74; apps/reference/test/contract.test.ts:18-33; apps/reference/test/telemetry.test.ts:302-318.
+    packages/server/test/index.test.ts; packages/server/test/elysia/request-span.test.ts:523; packages/server/test/lifecycle/lifecycle.test.ts:180; packages/server/test/telemetry/resource.test.ts:56-62; packages/server/test/tokens.test.ts:11-17; packages/server/test/process.test.ts:103-111.
+    packages/server/test/telemetry/start.test.ts:85 to :351: eight copies of one collecting server become one helper.
+    scripts/check-workflow.test.ts:73-76; scripts/template-check.ts:48-62 (a copy of baseVersion in pack-test.ts).
+  change: |-
+    Delete the repeats and the spike's code, keep its report with one line that names the commit. One collector helper in start.test.ts, one baseVersion.
+  acceptance: |-
+    make check passes with every coverage floor unchanged. The ship states the lines removed and the test count before and after.
+  decided: |-
+    Which tests go is the sweep's; none is among the tests that caught a fault in the last 14 days.
+  not: |-
+    Keep the onTransform canary (packages/server/test/elysia/bearer.test.ts:349), the root export, sqlite.test.ts, the lint preset tests and doc-budget.test.ts.

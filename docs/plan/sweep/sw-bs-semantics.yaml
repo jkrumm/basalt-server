@@ -1,0 +1,25 @@
+title: "A 429 is retried as documented, and the fake transaction rolls back like the database"
+kind: bug
+prio: 20
+paths:
+  - "packages/server/src/effect/http-client.ts"
+  - "packages/server/src/test-kit/effect.ts"
+  - "packages/server/src/telemetry/span.ts"
+  - "packages/server/src/job.ts"
+facts:
+  why: |-
+    EFFECT.md:24 promises at most rate.times retries for a 429. The limiter (2) sits inside the transient retry (2), which treats 429 as transient too, so up to 9 sends are possible: read from the code, not measured. memoryTransactions keeps the writes of a nested run that failed and was caught; the database rolls back to a savepoint. The same error class is recorded under two names, by class in requestSpan and by name in withSpan and jobs.
+  what: |-
+    Read at b6d45ca. Every line was judged by a second reader (sweep of 2026-12-24); re-check each one before acting, and leave out what no longer holds.
+    packages/server/src/effect/http-client.ts:31-43 and :386-402, packages/server/src/effect/EFFECT.md:24; packages/server/test/effect/http-client.test.ts:206 covers a single 429.
+    packages/server/src/test-kit/effect.ts:34-44; packages/server/src/effect/transactions.ts:28.
+    packages/server/src/telemetry/span.ts:26, packages/server/src/job.ts:41, packages/server/src/elysia/request-span.ts:47 (14b6f9e chose the class name there).
+    apps/reference/src/services/summary.ts:60 (a comment that says "waits once").
+  change: |-
+    First a test that counts the sends against a server that always answers 429 with Retry-After 0. If there are more than rate.times + 1, keep 429 out of the outer stage; if not, say so and leave it. Give a nested run its own write list, joined on success. One helper for error.type: the name, or the class name where the name is just "Error".
+  acceptance: |-
+    Tests: the count of sends, a caught inner failure whose writes are gone, a subclass without a name recorded the same in all three places, and TimeoutError still TimeoutError. Fragments for the changes a user notices. make check passes.
+  decided: |-
+    The documented count wins over the present behaviour: the sweep's.
+  not: |-
+    429 stays retried for every method. A set error.type is never overwritten, a message never recorded. No export changes.
