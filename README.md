@@ -17,6 +17,11 @@ Shared standards for Bun and Elysia backends, as npm packages, so every server b
 
 Agents: here, read [`AGENTS.md`](AGENTS.md); in a server, run `basalt-server doctor`.
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/pictures/overview-1.dark.svg">
+  <img src="docs/pictures/overview-1.light.svg" width="480" alt="Your server takes its lint, format, tsconfig and tool pins from basalt-config, and its telemetry, health and test kit from basalt-server; its make check and its traces leave it.">
+</picture>
+
 ## What the packages are for
 
 `basalt-config` is the shared base for lint, format, tsconfig and tool pins. `basalt-server` is what a Bun and Elysia server shares on top of it:
