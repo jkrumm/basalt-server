@@ -1,11 +1,11 @@
-title: "The doctor and the fragment gate accept what the docs and the release accept"
+title: 'The doctor and the fragment gate accept what the docs and the release accept'
 kind: bug
 prio: 20
 paths:
-  - "packages/server/src/doctor/index.ts"
-  - "packages/server/test/doctor/doctor.test.ts"
-  - "scripts/check-fragment.sh"
-  - "scripts/check-fragment.test.sh"
+  - 'packages/server/src/doctor/index.ts'
+  - 'packages/server/test/doctor/doctor.test.ts'
+  - 'scripts/check-fragment.sh'
+  - 'scripts/check-fragment.test.sh'
 facts:
   why: |-
     doctor reports config-direct, but refuses an allow for it as "no rule id"; the rule is not released yet, so it can still go out right. effect-preset reads only direct extends, so a preset behind a shared base is a false finding. The fragment gate asks only feat and fix for a fragment, while the release plan also releases perf, revert and breaking commits: such a change passes CI and is refused at the release.

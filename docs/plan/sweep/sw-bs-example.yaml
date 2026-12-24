@@ -1,12 +1,12 @@
-title: "The reference app shows a slow socket and a cookie door handled right"
+title: 'The reference app shows a slow socket and a cookie door handled right'
 kind: bug
 prio: 0
 after: [sw-bs-semantics]
 paths:
-  - "apps/reference/src/http/socket.ts"
-  - "apps/reference/src/http/app.ts"
-  - "apps/reference/src/services/fakes.ts"
-  - "apps/reference/src/services/summary.ts"
+  - 'apps/reference/src/http/socket.ts'
+  - 'apps/reference/src/http/app.ts'
+  - 'apps/reference/src/services/fakes.ts'
+  - 'apps/reference/src/services/summary.ts'
 facts:
   why: |-
     Servers copy this app. Its socket ignores the result of socket.send, so a client far behind loses notes without the promised 1013 close. Its cookie door takes any request with a valid cookie and shows no origin check, which the package says is the server's job. The fake store orders equal times differently from Postgres. The deployed app issues no cookie, so nothing is open there.

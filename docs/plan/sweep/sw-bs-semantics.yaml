@@ -1,11 +1,11 @@
-title: "A 429 is retried as documented, and the fake transaction rolls back like the database"
+title: 'A 429 is retried as documented, and the fake transaction rolls back like the database'
 kind: bug
 prio: 20
 paths:
-  - "packages/server/src/effect/http-client.ts"
-  - "packages/server/src/test-kit/effect.ts"
-  - "packages/server/src/telemetry/span.ts"
-  - "packages/server/src/job.ts"
+  - 'packages/server/src/effect/http-client.ts'
+  - 'packages/server/src/test-kit/effect.ts'
+  - 'packages/server/src/telemetry/span.ts'
+  - 'packages/server/src/job.ts'
 facts:
   why: |-
     EFFECT.md:24 promises at most rate.times retries for a 429. The limiter (2) sits inside the transient retry (2), which treats 429 as transient too, so up to 9 sends are possible: read from the code, not measured. memoryTransactions keeps the writes of a nested run that failed and was caught; the database rolls back to a savepoint. The same error class is recorded under two names, by class in requestSpan and by name in withSpan and jobs.

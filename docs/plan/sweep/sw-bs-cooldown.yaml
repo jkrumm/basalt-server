@@ -1,15 +1,15 @@
-title: "The exemption for the Bun 1.5.0 types ends"
+title: 'The exemption for the Bun 1.5.0 types ends'
 kind: chore
 prio: 0
 after: [sw-bs-tests]
 gates:
-  - date: "2026-12-27"
+  - date: '2026-12-27'
 paths:
-  - "packages/server/src/init/index.ts"
-  - "scripts/pack-test.ts"
-  - "scripts/consumer-check.ts"
-  - "scripts/template-check.ts"
-  - "MIGRATING.md"
+  - 'packages/server/src/init/index.ts'
+  - 'scripts/pack-test.ts'
+  - 'scripts/consumer-check.ts'
+  - 'scripts/template-check.ts'
+  - 'MIGRATING.md'
 facts:
   why: |-
     The flag that lets @types/bun and bun-types pass the seven-day rule was for Bun 1.5.0 only. Its own comments say to drop it after 2026-12-26. Until then basalt-server init prints it to every new server.
