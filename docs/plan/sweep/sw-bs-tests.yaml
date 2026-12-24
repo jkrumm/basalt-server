@@ -1,7 +1,7 @@
 title: "Repeated tests and the finished oxlint spike leave the repo"
 kind: chore
 prio: 0
-after: [sw-bs-check, sw-bs-example]
+after: [sw-bs-check, sw-bs-example, sw-bs-gate]
 paths:
   - "docs/spikes/s3"
   - "packages/server/test"
