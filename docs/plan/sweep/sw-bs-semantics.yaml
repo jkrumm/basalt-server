@@ -6,6 +6,9 @@ paths:
   - 'packages/server/src/test-kit/effect.ts'
   - 'packages/server/src/telemetry/span.ts'
   - 'packages/server/src/job.ts'
+  - 'packages/server/src/elysia/request-span.ts'
+  - 'packages/server/src/effect/EFFECT.md'
+  - 'packages/server/AGENTS.md'
 facts:
   why: |-
     EFFECT.md:24 promises at most rate.times retries for a 429. The limiter (2) sits inside the transient retry (2), which treats 429 as transient too, so up to 9 sends are possible: read from the code, not measured. memoryTransactions keeps the writes of a nested run that failed and was caught; the database rolls back to a savepoint. The same error class is recorded under two names, by class in requestSpan and by name in withSpan and jobs.
@@ -16,10 +19,10 @@ facts:
     packages/server/src/telemetry/span.ts:26, packages/server/src/job.ts:41, packages/server/src/elysia/request-span.ts:47 (14b6f9e chose the class name there).
     apps/reference/src/services/summary.ts:60 (a comment that says "waits once").
   change: |-
-    First a test that counts the sends against a server that always answers 429 with Retry-After 0. If there are more than rate.times + 1, keep 429 out of the outer stage; if not, say so and leave it. Give a nested run its own write list, joined on success. One helper for error.type: the name, or the class name where the name is just "Error".
+    First a test that counts the sends against a server that always answers 429 with Retry-After 0. If there are more than rate.times + 1, keep out of the outer stage a 429 that carries Retry-After, with a second Schedule.while on that stage's schedule (retryTransient's `while` only adds, and retryOn 'errors-only' would drop the 5xx retries); if not, say so and leave it. A 429 without Retry-After stays in that stage: the limiter resends it at once, so the stage's backoff is its only wait. A second test pins its sends at today's count, and EFFECT.md:24 names the exception. Give a nested run its own write list, joined on success. One helper for error.type: the name, or the class name where the name is just "Error". Update what request-span.ts's header and packages/server/AGENTS.md say requestSpan records.
   acceptance: |-
     Tests: the count of sends, a caught inner failure whose writes are gone, a subclass without a name recorded the same in all three places, and TimeoutError still TimeoutError. Fragments for the changes a user notices. make check passes.
   decided: |-
-    The documented count wins over the present behaviour: the sweep's.
+    The documented count wins for a 429 with Retry-After, and requestSpan takes the helper over 14b6f9e's "class name": both the sweep's.
   not: |-
     429 stays retried for every method. A set error.type is never overwritten, a message never recorded. No export changes.

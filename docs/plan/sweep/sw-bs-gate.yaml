@@ -6,17 +6,18 @@ paths:
   - 'packages/server/test/doctor/doctor.test.ts'
   - 'scripts/check-fragment.sh'
   - 'scripts/check-fragment.test.sh'
+  - 'AGENTS.md'
 facts:
   why: |-
-    doctor reports config-direct, but refuses an allow for it as "no rule id"; the rule is not released yet, so it can still go out right. effect-preset reads only direct extends, so a preset behind a shared base is a false finding. The fragment gate asks only feat and fix for a fragment, while the release plan also releases perf, revert and breaking commits: such a change passes CI and is refused at the release.
+    doctor reports config-direct, but refuses an allow for it as "no rule id"; the rule shipped in basalt-server 4.0.0, so this fix takes a fragment. effect-preset reads only direct extends, so a preset behind a shared base is a false finding. The fragment gate asks only feat and fix for a fragment, while the release plan also releases perf, revert and breaking commits: such a change passes CI and is refused at the release.
   what: |-
     Read at b6d45ca. Every line was judged by a second reader (sweep of 2026-12-24); re-check each one before acting, and leave out what no longer holds.
     packages/server/src/doctor/index.ts:749-760 (the allowed ids), :435 (the rule), :300-328 and :441-448 (extends), :539.
     scripts/check-fragment.sh:60 with scripts/check-fragment.test.sh; scripts/release-plan.ts:36-43 (levelOf). AGENTS.md, "Release notes".
   change: |-
-    Add config-direct to the ids. Use the chain lintConfigs already returns for the two preset tests. Let the gate match what levelOf releases: feat, fix, perf, revert, a "!" and a BREAKING CHANGE footer.
+    Add config-direct to the ids. Use the chain lintConfigs already returns for the two preset tests. Let the gate match what levelOf releases: feat, fix, perf, revert:, git's own subject `Revert "..."`, a "!" on any type and a BREAKING CHANGE footer. Say so in AGENTS.md "Release notes" and the script's header.
   acceptance: |-
-    One test each: an allow of config-direct, a preset behind a base outside the folder, a perf commit and a revert without a fragment turn the gate red, with one it is green. make check passes.
+    One test each: an allow of config-direct, a preset behind a base outside the folder, a perf commit, a `Revert "..."` commit and a `refactor!` commit without a fragment turn the gate red, with one it is green. make check passes.
   decided: |-
     The gate follows the release plan, not the other way round: the sweep's.
   not: |-
