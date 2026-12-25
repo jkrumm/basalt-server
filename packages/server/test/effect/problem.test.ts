@@ -20,6 +20,24 @@ const sqlError = (
   reason: ConnectionError | ConstraintError | StatementTimeoutError | UnknownError,
 ) => new SqlError({ reason })
 
+class Short extends Data.TaggedError('Short')<{ readonly left: number }> {}
+
+test('a function document carries the error’s own field', async () => {
+  const short = createErrorProblem<Short | Gone>({
+    Gone: { status: 410, type: 'gone', title: 'Gone', detail: 'It is gone.' },
+    Short: (error) => ({
+      status: 409,
+      type: 'short',
+      title: 'Conflict',
+      detail: 'Not enough stock.',
+      left: error.left,
+    }),
+  })
+  const response = short(new Short({ left: 2 }), () => {})
+  expect(response.status).toBe(409)
+  expect(await response.json()).toMatchObject({ type: 'short', left: 2 })
+})
+
 test('a refused or lost connection answers 503 database_unavailable and reports nothing', async () => {
   const reported: unknown[] = []
   const refused = sqlError(new ConnectionError({ cause: new Error('ECONNREFUSED') }))

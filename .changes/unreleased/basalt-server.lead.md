@@ -1,3 +1,3 @@
-# The typed health route
+# The 422 names its fields
 
-`basalt-server/elysia` now exports `healthRoutes(lifecycle.health)`, a public `GET /health` with response schemas for the OpenAPI document. A server on Elysia 2 that wrote this route itself can delete its copy and mount this one; `lifecycle.health.response()` stays.
+A form can now show the server's refusal at the field that caused it. A request body that fails its schema now answers 422 with `fieldErrors`, mapping field name (such as `lines[0].qty`) to message, and the response never includes the sent value.
