@@ -226,6 +226,37 @@ test('a POST answered 429 is tried again by the rate limiter, whatever the metho
   }
 })
 
+/** How many requests reach a server that always answers 429 to one GET. */
+async function sentWhenLimited(headers: Record<string, string>) {
+  let sent = 0
+  const server = Bun.serve({
+    port: 0,
+    hostname: '127.0.0.1',
+    fetch: () => {
+      sent++
+      return new Response(null, { status: 429, headers })
+    },
+  })
+  try {
+    await call(
+      { key: 'test', retries: 2, breaker: { failures: 100, open: '1 minute' } },
+      (client) => client.execute(HttpClientRequest.get(server.url.origin)),
+      0,
+    )
+    return sent
+  } finally {
+    await server.stop(true)
+  }
+}
+
+test('a GET that stays 429 with a Retry-After is sent once and rate.times again', async () => {
+  expect(await sentWhenLimited({ 'retry-after': '0' })).toBe(3)
+})
+
+test('a GET that stays 429 without a Retry-After is also retried with backoff', async () => {
+  expect(await sentWhenLimited({})).toBe(9)
+})
+
 test('retryNonIdempotent sends a POST three times, as before', async () => {
   const { sent } = await sentCount({ method: 'POST', options: { retryNonIdempotent: true } })
   expect(sent).toBe(3)

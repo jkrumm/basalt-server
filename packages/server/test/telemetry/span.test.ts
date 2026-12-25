@@ -50,6 +50,14 @@ test('with recordException false, records no exception event and keeps error.typ
   expect(span?.events).toEqual([])
 })
 
+test.each([
+  ['a subclass that sets no name', new (class StoreError extends Error {})(), 'StoreError'],
+  ['a DOMException', new DOMException('slow', 'TimeoutError'), 'TimeoutError'],
+])('records %s as error.type', async (_name, thrown, type) => {
+  await expect(withSpan('call', {}, () => Promise.reject(thrown))).rejects.toBe(thrown)
+  expect(recording.spans[0]?.attributes).toEqual({ 'error.type': type })
+})
+
 test('rethrows a value that is no Error as it is', async () => {
   const failing = withSpan('call', {}, () => Promise.reject('refused'))
   await expect(failing).rejects.toBe('refused')

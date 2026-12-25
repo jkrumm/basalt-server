@@ -87,6 +87,14 @@ test('a throw is reported once, counted as an error, and the next run still happ
   expect(await point('basalt.job.runs', { job: 'flaky', outcome: 'ok' })).toBeDefined()
 })
 
+test.each([
+  ['a subclass that sets no name', new (class StoreError extends Error {})(), 'StoreError'],
+  ['a DOMException', new DOMException('slow', 'TimeoutError'), 'TimeoutError'],
+])('records %s as error.type', async (_name, thrown, type) => {
+  await expect(runJob('typed', () => Promise.reject(thrown))).rejects.toBe(thrown)
+  expect(recording.spans[0]?.attributes).toEqual({ 'error.type': type })
+})
+
 test("report runs inside the failed run's span", async () => {
   let active: string | undefined
   job = startJob({

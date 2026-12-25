@@ -1,0 +1,4 @@
+project: basalt-server
+kind: Fixed
+body: '`HttpClientLive` no longer retries a 429 with a `Retry-After` a second time after the rate limiter, so it is resent at most `rate.times` times instead of up to nine sends in all.'
+time: 2026-12-25T06:12:35.263957+01:00

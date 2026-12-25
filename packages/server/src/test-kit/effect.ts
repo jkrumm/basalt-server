@@ -31,8 +31,14 @@ export const memoryTransactions = Layer.effect(
     return Transactions.of({
       run: (work) =>
         Effect.gen(function* () {
-          // Inside a transaction the work joins it, as a savepoint would.
-          if (yield* Pending) return yield* work
+          // Inside a transaction the work joins it as a savepoint: its writes join only when it succeeds.
+          const outer = yield* Pending
+          if (outer) {
+            const writes: (() => void)[] = []
+            const value = yield* Effect.provideService(work, Pending, writes)
+            outer.push(...writes)
+            return value
+          }
           return yield* lock.withPermits(1)(
             Effect.gen(function* () {
               const writes: (() => void)[] = []

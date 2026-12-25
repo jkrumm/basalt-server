@@ -1,0 +1,4 @@
+project: basalt-server
+kind: Fixed
+body: '`memoryTransactions` now discards the writes of a nested run that failed and was caught, as a database savepoint does.'
+time: 2026-12-25T06:12:20.714275+01:00
