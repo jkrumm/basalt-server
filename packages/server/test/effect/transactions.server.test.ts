@@ -66,23 +66,16 @@ async function startProxy(target: { port: number }) {
 }
 
 let database: TestDatabase
-let proxy: Awaited<ReturnType<typeof startProxy>>
-let proxyUrl: string
 let direct: SQL
 
 beforeAll(async () => {
   database = await startTestDatabase()
-  const url = new URL(database.url)
-  proxy = await startProxy({ port: Number(url.port) })
-  url.port = String(proxy.port)
-  proxyUrl = url.toString()
   direct = new SQL(database.url, { max: 2 })
   await direct`CREATE TABLE held (id int PRIMARY KEY)`
 })
 
 afterAll(async () => {
   await direct.close()
-  proxy.stop()
   await database.stop()
 })
 
@@ -125,7 +118,8 @@ async function holdsLock(applicationName: string): Promise<boolean> {
 }
 
 /**
- * Runs `Transactions.run(body)` under a 1 second `Effect.timeout` on a pool of one, with the proxy swallowing from
+ * Runs `Transactions.run(body)` under a 1 second `Effect.timeout` on a pool of one behind a proxy of its own, so
+ * cases run side by side, with the proxy swallowing from
  * the point `body` arms it, and records what the deadline did, what the server still holds, and whether the pool
  * answers once the proxy forwards again.
  */
@@ -136,9 +130,12 @@ async function measure(options: {
 }): Promise<Measured> {
   const applicationName = `tx-${++sequence}`
   const id = sequence
+  const url = new URL(database.url)
+  const proxy = await startProxy({ port: Number(url.port) })
+  url.port = String(proxy.port)
   const runtime = ManagedRuntime.make(
     databaseLayer({
-      url: proxyUrl,
+      url: url.toString(),
       max: 1,
       applicationName,
       ...(options.startupParameters ? { startupParameters: options.startupParameters } : {}),
@@ -190,6 +187,7 @@ async function measure(options: {
   } finally {
     proxy.forward()
     await runtime.dispose()
+    proxy.stop()
   }
 }
 
@@ -200,7 +198,7 @@ const failBody = (arm: Effect.Effect<void>) => Effect.andThen(arm, Effect.fail('
 // restores only the acquire and the body. If Effect fixes it, these four turn red: drop the note in EFFECT.md.
 const TIMED_OUT = "Cause([Fail(TimeoutError: Operation timed out after '1s')])"
 
-test('a deadline does not end a BEGIN that gets no answer', async () => {
+test.concurrent('a deadline does not end a BEGIN that gets no answer', async () => {
   expect(await measure({ armBefore: true, body: () => doNothing })).toEqual({
     endedWithin2s: false,
     exit: TIMED_OUT,
@@ -210,7 +208,7 @@ test('a deadline does not end a BEGIN that gets no answer', async () => {
   })
 })
 
-test('a deadline does not end a statement of the body that gets no answer: its ROLLBACK waits as well', async () => {
+test.concurrent('a deadline does not end a statement of the body that gets no answer: its ROLLBACK waits as well', async () => {
   expect(await measure({ body: (arm) => Effect.andThen(arm, statement('SELECT 2')) })).toEqual({
     endedWithin2s: false,
     exit: TIMED_OUT,
@@ -220,7 +218,7 @@ test('a deadline does not end a statement of the body that gets no answer: its R
   })
 })
 
-test('a deadline does not end a COMMIT that gets no answer, and its locks stay', async () => {
+test.concurrent('a deadline does not end a COMMIT that gets no answer, and its locks stay', async () => {
   expect(await measure({ body: (arm) => arm })).toEqual({
     endedWithin2s: false,
     exit: TIMED_OUT,
@@ -230,7 +228,7 @@ test('a deadline does not end a COMMIT that gets no answer, and its locks stay',
   })
 })
 
-test('a deadline does not end the ROLLBACK of a failing body that gets no answer, and its locks stay', async () => {
+test.concurrent('a deadline does not end the ROLLBACK of a failing body that gets no answer, and its locks stay', async () => {
   expect(await measure({ body: failBody })).toEqual({
     endedWithin2s: false,
     exit: TIMED_OUT,

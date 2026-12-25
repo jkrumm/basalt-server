@@ -94,8 +94,7 @@ describe('packTest of the lint preset', () => {
   test(
     'lints the fixtures with the preset and its base from the tarballs',
     async () => {
-      const dirs = [join(packages, 'basalt-config'), join(packages, 'server')]
-      expect(await packTest(dirs)).toContain('basalt-server/oxlint.json')
+      expect(await packTest(await directories(packages))).toContain('basalt-server/oxlint.json')
     },
     TIMEOUT_MS,
   )

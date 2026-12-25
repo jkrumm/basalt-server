@@ -335,8 +335,7 @@ test('the event-loop lag gauge reports a stall once', async () => {
     (await recording.metrics()).find((point) => point.name === 'basalt.event_loop.lag')?.value
   try {
     // The sample is due after 1 s: blocked for 1.3 s, it fires at least 300 ms late.
-    const until = performance.now() + 1300
-    while (performance.now() < until);
+    Bun.sleepSync(1300)
     await Bun.sleep(10)
     expect(await lag()).toBeGreaterThanOrEqual(200)
     expect(await lag()).toBeLessThan(200)
