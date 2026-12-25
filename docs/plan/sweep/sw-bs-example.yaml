@@ -11,12 +11,12 @@ facts:
   why: |-
     Servers copy this app. Its socket ignores the result of socket.send, so a client far behind loses notes without the promised 1013 close. Its cookie door takes any request with a valid cookie and shows no origin check, which the package says is the server's job. The fake store orders equal times differently from Postgres. The deployed app issues no cookie, so nothing is open there.
   what: |-
-    Read at b6d45ca. Every line was judged by a second reader (sweep of 2026-12-24); re-check each one before acting, and leave out what no longer holds.
+    Read at b6d45ca. Re-check each line before acting; leave out what no longer holds.
     apps/reference/src/http/socket.ts:31-40; apps/reference/src/http/app.ts:54-59 with packages/server/src/elysia/BEARER.md:6; apps/reference/src/services/fakes.ts:28 beside services/notes.ts:39; apps/reference/test/clock-discipline.test.ts:30 (misses an arrow callback); apps/reference/test/summary.test.ts:109-113 (cannot see a circuit that fails to reopen).
   change: |-
-    Close the socket as too slow when send returns 0. In the example's authenticate refuse an unsafe method or an upgrade whose Origin or Sec-Fetch-Site is foreign. Add the id tie-break to the fake. Match the delay as the last argument in the clock test. Assert 18 calls and then circuit_open.
+    Close the socket as too slow when send returns 0. In the example's authenticate refuse an unsafe method or an upgrade that is foreign: Sec-Fetch-Site other than same-origin; without that header, an Origin whose host is not new URL(request.url).host (never the scheme: TLS ends before the app). Add the id tie-break to the fake. Match the delay as the last argument in the clock test. Assert 18 calls and then circuit_open.
   acceptance: |-
-    One test per point: a socket with a small backpressure limit closes, a foreign origin with a valid cookie is refused, a token request is not. make check and make spec leave no diff.
+    One test per point: a socket with a small backpressure limit closes, a foreign origin with a valid cookie is refused, an https Origin of the request's own host and a token request are not. make check and make spec leave no diff.
   decided: |-
     The check lives in the example, not in the package: the sweep's, as BEARER.md says.
   not: |-
