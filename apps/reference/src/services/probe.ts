@@ -12,7 +12,7 @@ import * as Schedule from 'effect/Schedule'
 import * as SqlClient from 'effect/sql/SqlClient'
 
 /** Where a dependency's state is told: the process's health report. */
-export class Readiness extends Context.Service<
+class Readiness extends Context.Service<
   Readiness,
   { set(key: string, reason: string | null): Effect.Effect<void> }
 >()('basalt-reference/services/probe/Readiness') {}

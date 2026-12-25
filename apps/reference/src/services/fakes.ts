@@ -43,7 +43,7 @@ export const memoryNotes = Layer.sync(NoteStore, () => {
 })
 
 /** `rows` shows what is committed, in the order it was written. */
-export function memoryOutbox() {
+function memoryOutbox() {
   const rows = new Map<string, OutboxRow>()
   const layer = Layer.succeed(
     OutboxStore,
@@ -168,7 +168,7 @@ export function recordingSummaries(
 }
 
 /** UUIDs that count up from every build: `...-000000000001`, `...-000000000002`. */
-export const sequentialIds = Layer.sync(Ids, () => {
+const sequentialIds = Layer.sync(Ids, () => {
   let count = 0
   return Ids.of({
     next: Effect.sync(() => `00000000-0000-4000-8000-${String(++count).padStart(12, '0')}`),

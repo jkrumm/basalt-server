@@ -110,7 +110,7 @@ export const httpSummaries = (config: SummaryConfig) =>
   )
 
 /** How many summaries of one request are asked at once. */
-export const SUMMARY_CONCURRENCY = 4
+const SUMMARY_CONCURRENCY = 4
 
 /** `GET` the note and ask for its summary: the note's own failure (no such note) or the summary's. */
 export const summarizeNote = Effect.fn('notes.summarize')(function* (

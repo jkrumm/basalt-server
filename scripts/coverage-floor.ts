@@ -18,7 +18,7 @@ const COUNTERS = new Map<string, Counter>([
 ])
 
 /** One record per file: `SF:` names it, `LF` and `LH` count its lines, `FNF` and `FNH` its functions. */
-export function parseLcov(text: string): Figures[] {
+function parseLcov(text: string): Figures[] {
   const files: Figures[] = []
   let current: Figures | undefined
   for (const line of text.split('\n')) {
@@ -52,7 +52,7 @@ function missed(name: string, hit: number, found: number, floor: number): string
 }
 
 /** One line per file under either column's floor, naming each column it misses. */
-export function underFloor(files: Figures[], floor: Floor): string[] {
+function underFloor(files: Figures[], floor: Floor): string[] {
   return files.flatMap((file) => {
     const reasons = [
       ...missed('lines', file.linesHit, file.linesFound, floor.lines),
