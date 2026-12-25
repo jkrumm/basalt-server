@@ -14,9 +14,9 @@ facts:
     Record, second reader's verdict and what must be respected: ~/.local/state/plan/sweep/out/errors/groups/drain.json (local to the mini). Re-check every line before acting and leave out what no longer holds. Entry 4, and sf-silent-errors.json entry 9.
     packages/server/src/lifecycle/lifecycle.ts (the deadline timer records drain.stuck and calls end(1) at once), lifecycle/listener.ts (drainListener), lifecycle/DRAIN.md, packages/server/src/telemetry/export-report.ts:26, their tests.
   change: |-
-    At the deadline run the last steps that have not begun, bounded by one second in all, then exit 1. drainListener records the number of pending requests and sockets when it closes by force. The recovery line of the export goes to console.info; its failure lines stay. A release note.
+    At the deadline run the last steps that have not begun, bounded by one second in all, then exit 1. From the deadline on the normal loop starts nothing and ends nothing, even when the stuck step returns within that second (no step twice, exit stays 1), and no drain.steps_done is added for a stuck drain. drainListener records the number of pending requests and sockets when it closes by force. The recovery line of the export goes to console.info; its failure lines stay. A release note.
   acceptance: |-
-    Tests with a stand-in collector: a step that never ends still delivers drain.stuck and the process ends within the deadline plus a second; a forced close names one pending request; a recovery writes nothing to stderr. After the bump in argo, ClickStack holds a drain.stuck record at the next stuck stop (0 in 14 days today).
+    Tests with a stand-in collector: a step that never ends still delivers drain.stuck and the process ends within the deadline plus a second; a forced close names one pending request; a recovery writes nothing to stderr. A stuck step that returns inside the second starts no step twice and exits 1. No production check in this row: only a flush registered {last: true} is reached, and argo-api gets that with argo:sw-argo-boot-jobs.
   decided: |-
     The scope and each default here are the sweep's (production record of 10 to 24 December 2026), never the owner's. One revert undoes the row.
   not: |-
