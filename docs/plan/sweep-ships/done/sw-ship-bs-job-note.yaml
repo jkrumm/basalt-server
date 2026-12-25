@@ -5,6 +5,8 @@ seat:
   role: light
 paths:
   - .changes/unreleased/basalt-server-Changed-20261225-061220.yaml
+issue: 11066
+outcome: done
 facts:
   why: |-
     The note of e3fad89d6 (row sw-bs-semantics) says that jobs record error.type by name or class name. Only startJob and runJob do. A jobLayer run still gets the exception's type, so a subclass of Error without a name reads "Error". A second reader confirmed it by walking the code. Re-check each line before acting.
