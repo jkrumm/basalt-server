@@ -11,6 +11,8 @@ paths:
   - 'packages/server/src/telemetry/SIGNALS.md'
   - 'apps/reference/src/services/summary.ts'
   - 'packages/server/AGENTS.md'
+issue: 10655
+outcome: done
 facts:
   why: |-
     EFFECT.md:24 promises at most rate.times retries for a 429. The limiter (2) sits inside the transient retry (2), which treats 429 as transient too, so up to 9 sends are possible: read from the code, not measured. memoryTransactions keeps the writes of a nested run that failed and was caught; the database rolls back to a savepoint. The same error class is recorded under two names, by class in requestSpan and by name in withSpan and jobs.
