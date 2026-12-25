@@ -1,0 +1,4 @@
+project: basalt-server
+kind: Fixed
+body: 'A drain that hits its deadline now runs the `{ last: true }` steps that have not begun, for at most one second in all, so the telemetry flush delivers `drain.stuck` before the exit with 1; `drainListener` records the pending requests and sockets of a forced close as `drain.listener.forced`, and the line "telemetry: … export works again" goes to stdout.'
+time: 2026-12-25T06:40:00+01:00

@@ -1,6 +1,7 @@
 import { expect, test } from 'bun:test'
 import { createServer, get } from 'node:http'
 import { createLifecycle, drainListener } from '../../src/lifecycle/index.ts'
+import { recordingTelemetry } from '../../src/test-kit/telemetry.ts'
 
 /** Records each stop with the number of requests in flight at that moment. */
 function listener(pending: number) {
@@ -61,6 +62,7 @@ test('a request that never ends is forced closed before later drain steps run', 
       return new Promise<Response>(() => {})
     },
   })
+  const recording = recordingTelemetry()
   const request = fetch(server.url).catch(() => undefined)
   const lifecycle = createLifecycle({
     version: undefined,
@@ -76,13 +78,29 @@ test('a request that never ends is forced closed before later drain steps run', 
     await lifecycle.stop('test')
     expect(flushed).toBe(true)
     expect(await request).toBeUndefined()
+    const forced = recording.logs.filter(
+      (log) => log.attributes['basalt.lifecycle.event'] === 'drain.listener.forced',
+    )
+    expect(forced.map((log) => [log.severityText, log.body, log.attributes])).toEqual([
+      [
+        'WARN',
+        'drain: listener closed by force, pending requests: 1, sockets: 0',
+        {
+          'basalt.lifecycle.event': 'drain.listener.forced',
+          'basalt.lifecycle.pending_requests': 1,
+          'basalt.lifecycle.pending_sockets': 0,
+        },
+      ],
+    ])
   } finally {
+    recording.stop()
     void server.stop(true)
   }
 })
 
 test.each([true, false])('node:http drains an active response (finishes: %s)', async (finishes) => {
   const entered = Promise.withResolvers<() => void>()
+  const recording = recordingTelemetry()
   const server = createServer((_, response) => entered.resolve(() => response.end('done')))
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
   const address = server.address()
@@ -101,12 +119,16 @@ test.each([true, false])('node:http drains an active response (finishes: %s)', a
     if (finishes) finish()
     await drained
     try {
+      expect(recording.logs.map((log) => log.body)).toEqual(
+        finishes ? [] : ['drain: listener closed by force, open connections: 1'],
+      )
       expect(server.listening).toBe(false)
       if (finishes) expect(await result.promise).toBe('done')
     } finally {
       request.destroy()
     }
   } finally {
+    recording.stop()
     server.closeAllConnections()
     server.close()
   }
