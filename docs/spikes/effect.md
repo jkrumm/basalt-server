@@ -71,8 +71,7 @@ only set of `effect-tools.json`.
   repeats `{type: null}` three times.
 - **Drizzle 1.0 migrations.** `drizzle-kit up` converted the 0.45 folder, but kept 0.45's spelling
   `timestamp (3) with time zone` in the snapshots, so the next `generate` wrote a no-op `ALTER`; the snapshots were
-  corrected by hand. The 1.0 migrator names the rows of a journal 0.45 wrote and applies nothing twice
-  (`test/postgres-notes.server.test.ts`).
+  corrected by hand. The 1.0 migrator names the rows of a journal 0.45 wrote and applies nothing twice.
 - **Tracing** is `OtelTracer.layerGlobal` on the provider `startTelemetry` registers: one exporter. `startTelemetry`
   takes no sampler and no span limits, so neither is set. The layer build's `PgDrizzle.make` and `sql.connect` arrive as
   root spans, and `@effect/sql-pg` names a statement's span after the database (`BEGIN <database>`), not the statement.

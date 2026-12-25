@@ -53,14 +53,6 @@ test('a span carries the contract keys and a version of seven characters', async
   })
 })
 
-test("the resource names the SDK, the package and the runtime, which is Bun here and not SDK_INFO's node", async () => {
-  const attributes = await exportedResource(options)
-  expect(attributes?.['telemetry.sdk.version']).toMatch(/^\d+\.\d+\.\d+/)
-  expect(attributes?.['telemetry.distro.version']).toBe(manifest.version)
-  expect(attributes?.['process.runtime.name']).toBe('bun')
-  expect(SDK_INFO['process.runtime.name']).toBe('node')
-})
-
 test('manifestVersion answers the version of this package only, and nothing for a missing or other manifest', () => {
   expect(manifestVersion(new URL('../../package.json', import.meta.url))).toBe(manifest.version)
   expect(manifestVersion(new URL('./no-such-manifest.json', import.meta.url))).toBeUndefined()

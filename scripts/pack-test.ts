@@ -137,7 +137,7 @@ async function rootPins(tools: string[]): Promise<Record<string, string>> {
  * A version of the base inside the preset's peer range that npm does not serve: a copy the consumer did not
  * declare cannot pass for the tarball.
  */
-async function baseVersion(): Promise<string> {
+export async function baseVersion(): Promise<string> {
   const manifest = await Bun.file(
     resolve(import.meta.dir, '..', 'packages', 'server', 'package.json'),
   ).json()

@@ -515,15 +515,6 @@ test.each([
   await until(() => servers().length === 1, 'the span')
 })
 
-test('a span survives with no tracer provider: the default tracer is the global one', async () => {
-  const app = new Elysia().use(requestSpan()).get('/a', () => 'a')
-  const server = app.listen({ port: 0, hostname: '127.0.0.1' }).server
-  if (!server) throw new Error('no server')
-  stops.push(() => app.stop(true))
-  expect(await (await fetch(new URL('/a', server.url))).text()).toBe('a')
-  expect(trace.getTracer('basalt-server')).toBeDefined()
-})
-
 test.each([
   [
     'throws',

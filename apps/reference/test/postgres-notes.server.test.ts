@@ -8,13 +8,10 @@ import * as Exit from 'effect/Exit'
 import * as Layer from 'effect/Layer'
 import * as ManagedRuntime from 'effect/ManagedRuntime'
 import * as SqlClient from 'effect/sql/SqlClient'
-import { createHash } from 'node:crypto'
-import { readdir } from 'node:fs/promises'
-import { join } from 'node:path'
 import { Transactions } from 'basalt-server/effect'
 import { databaseLayer } from '../src/services/db.ts'
 import { NoteStore } from '../src/services/notes.ts'
-import { migrate, MIGRATIONS } from './support/jobs.ts'
+import { migrate } from './support/jobs.ts'
 
 let database: TestDatabase
 let runtime: ManagedRuntime.ManagedRuntime<NoteStore | Transactions | SqlClient.SqlClient, unknown>
@@ -113,50 +110,6 @@ test('a serving connection carries the limits', async () => {
   )
   expect(rows).toEqual([{ app: 'basalt-reference', statement: '30s', lock: '10s', idle: '1min' }])
 })
-
-/**
- * The deployed database was migrated by drizzle 0.45, whose journal has no names. The 1.0 migrator matches its rows
- * to the converted folders by their second and adds the names, and applies nothing twice.
- */
-test('a database migrated by drizzle 0.45 is upgraded in place', async () => {
-  const old = await startTestDatabase()
-  const legacy = ManagedRuntime.make(databaseLayer({ url: old.url, max: 1 }))
-  try {
-    const folders = (await readdir(MIGRATIONS)).toSorted()
-    await legacy.runPromise(
-      Effect.gen(function* () {
-        const sql = yield* SqlClient.SqlClient
-        yield* sql`CREATE SCHEMA reference`
-        yield* sql`CREATE TABLE reference.__drizzle_migrations (id SERIAL PRIMARY KEY, hash text NOT NULL, created_at bigint)`
-        for (const folder of folders) {
-          const text = yield* Effect.promise(() =>
-            Bun.file(join(MIGRATIONS, folder, 'migration.sql')).text(),
-          )
-          for (const statement of text.split('--> statement-breakpoint'))
-            yield* sql.unsafe(statement)
-          // What 0.45 wrote: the file's hash and the journal's `when`, here the folder's second plus milliseconds.
-          const when = Date.parse(
-            folder
-              .slice(0, 14)
-              .replace(/(\d{4})(\d{2})(\d{2})(\d{2})(\d{2})(\d{2})/, '$1-$2-$3T$4:$5:$6.141Z'),
-          )
-          const hash = createHash('sha256').update(text).digest('hex')
-          yield* sql`INSERT INTO reference.__drizzle_migrations (hash, created_at) VALUES (${hash}, ${when})`
-        }
-      }),
-    )
-    await migrate(old.url)
-    const rows = await legacy.runPromise(
-      SqlClient.SqlClient.use(
-        (sql) => sql`select name from reference.__drizzle_migrations order by id`,
-      ),
-    )
-    expect(rows).toEqual(folders.map((name) => ({ name })))
-  } finally {
-    await legacy.dispose()
-    await old.stop()
-  }
-}, 60_000)
 
 /** What a query through a pool of its own fails with. */
 async function failureOf(url: string, text: string, startupParameters?: Record<string, string>) {

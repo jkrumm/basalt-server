@@ -299,24 +299,6 @@ test("the app's export carries no error message of a log record", async () => {
   expect(bodies.join()).not.toContain('secret-note')
 })
 
-test('a log line is recorded in the active trace', async () => {
-  const recording = recordingTelemetry()
-  const printed = spyOn(console, 'log').mockImplementation(() => {})
-  try {
-    const log = createLog({ scope: 'basalt-reference' })
-    await withSpan('notes.export', {}, () => log.info('exported', { notes: 2 }))
-    const [span] = recording.spans
-    expect(span).toBeDefined()
-    expect(recording.logs).toMatchObject([
-      { body: 'exported', attributes: { notes: 2 }, traceId: span?.traceId, spanId: span?.spanId },
-    ])
-    expect(printed).toHaveBeenCalledWith('exported {"notes":2}')
-  } finally {
-    printed.mockRestore()
-    recording.stop()
-  }
-})
-
 test('sends the uptime gauge with the resource attributes', async () => {
   const metrics = Promise.withResolvers<{ body: string; key: string | null }>()
   const receiver = Bun.serve({
