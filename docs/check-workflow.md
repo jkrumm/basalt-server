@@ -1,5 +1,7 @@
 # The check workflow
 
+A push that a pull request's run already proved can skip it: [the `proven` action](#skipping-the-gate-on-a-proven-push).
+
 `.github/workflows/check.yml` checks a Bun repo out, installs with a frozen lockfile and runs `make check`. Pin the sha of a commit on `master`: never a pull request head (a rebase merge rewrites it) and never a branch.
 
 ```yaml
@@ -42,3 +44,33 @@ jobs:
     steps:
       - run: echo 'all gates passed'
 ```
+
+## Skipping the gate on a proven push
+
+The action `.github/actions/proven` tells a push to the default branch whether the gate has to run again. Its one output, `run`, is the id of the green `pull_request` run that stands for the pushed commit, and is set only when all of these hold: the commit is the merge commit of exactly one pull request and has the same tree as that pull request's head; the head contains the tip the push moved from and has a green `pull_request` run; and the branch's last finished run is green. Anything else, including a failed lookup, leaves `run` empty, and the job summary says why.
+
+```yaml
+jobs:
+  proven:
+    if: github.event_name == 'push'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    continue-on-error: true # an optimisation: whatever fails here, the gate runs
+    permissions: { contents: read, actions: read, pull-requests: read }
+    outputs:
+      run: ${{ steps.proven.outputs.run }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { sparse-checkout: package.json, sparse-checkout-cone-mode: false, persist-credentials: false }
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with: { bun-version-file: package.json }
+      - id: proven
+        continue-on-error: true
+        uses: jkrumm/basalt-server/.github/actions/proven@<40-character sha>
+  check:
+    needs: proven
+    if: ${{ !cancelled() && needs.proven.outputs.run == '' }}
+    uses: jkrumm/basalt-server/.github/workflows/check.yml@<40-character sha>
+```
+
+Name your workflow file `ci.yml`, because under another name the gate always runs. Keep `!cancelled()` in the condition, since the `proven` job is skipped on a pull request. A job that collects the gates' results may count a skipped gate as green only when `run` is not empty.
