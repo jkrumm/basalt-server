@@ -1,0 +1,16 @@
+# Whether a push to the default branch is already proven by the green run of its merged pull request's head.
+# The caller checks out package.json, sets up Bun and grants `actions: read` and `pull-requests: read`: docs/check-workflow.md.
+name: proven
+description: Name the green pull_request run that already stands for a pushed commit's tree
+outputs:
+  run:
+    description: The id of that run; empty means the whole gate has to run
+    value: ${{ steps.judge.outputs.run }}
+runs:
+  using: composite
+  steps:
+    - id: judge
+      shell: bash
+      env:
+        GH_TOKEN: ${{ github.token }}
+      run: bun "$GITHUB_ACTION_PATH/../../../scripts/ci-proven.ts"
