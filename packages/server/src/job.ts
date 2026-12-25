@@ -3,6 +3,7 @@
  * counted and timed as `jobLayer` does. Needs Bun (`Bun.cron.parse` reads the cron line).
  */
 import { metrics, SpanStatusCode, trace } from '@opentelemetry/api'
+import { errorType } from './telemetry/error-type.ts'
 
 /** Milliseconds, up to an hour: the SDK's default buckets stop at ten seconds. */
 export const DURATION_BOUNDARIES = [
@@ -37,8 +38,6 @@ export type Job = {
   /** Starts no run after it and resolves when the run under way has settled. Never rejects; a second call returns the same promise. */
   stop(): Promise<void>
 }
-
-const errorType = (error: unknown) => (error instanceof Error ? error.name : '_OTHER')
 
 /** A run in a root span, counted and timed; `onError` hears a failure inside the span before it ends. */
 async function instrumentedRun<T>(

@@ -12,8 +12,8 @@
  * never gets that far: `.use` this plugin before the routes and before any hook that answers in `onTransform` or
  * `onError`. `wrap` turns off Bun's native static responses for the app.
  *
- * A 5xx adds `error.type`: the class name of a thrown error (`_OTHER` for a value that is no `Error`, never its message
- * or stack), else the status code as a string. A streamed response's span carries
+ * A 5xx adds `error.type`: the name of a thrown error, its class name where the name is only "Error" (`_OTHER` for a
+ * value that is no `Error`, never its message or stack), else the status code as a string. A streamed response's span carries
  * `basalt.http.stream`: it lasts as long as the stream.
  */
 import {
@@ -31,6 +31,7 @@ import {
   type Tracer,
 } from '@opentelemetry/api'
 import { Elysia, ElysiaStatus, ParseError, type AnyElysia } from 'elysia'
+import { errorType } from '../telemetry/error-type.ts'
 
 // The key `suppressTracing` of `@opentelemetry/core` sets (`Symbol.for`, so the same key): built here because core is an
 // optional peer and this module loads without it. A tracer reads it, and starts a non-recording span.
@@ -43,8 +44,6 @@ const METHODS = new Set(['GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIO
 const end = (span: Span) => {
   if (span.isRecording()) span.end()
 }
-
-const errorType = (error: unknown) => (error instanceof Error ? error.constructor.name : '_OTHER')
 
 type Entry = {
   readonly span: Span

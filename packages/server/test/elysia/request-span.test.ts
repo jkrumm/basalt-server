@@ -208,6 +208,7 @@ class StoreError extends Error {}
 
 test.each([
   ['an error class', () => new StoreError('thrown-secret'), 500, 'StoreError'],
+  ['a DOMException', () => new DOMException('thrown-secret', 'TimeoutError'), 500, 'TimeoutError'],
   ['a value that is no Error', () => 'thrown-secret', 500, '_OTHER'],
   ['a thrown 503', () => status(503, 'thrown-secret'), 503, '_OTHER'],
 ])('a thrown 5xx records the type of %s, not its message', async (_name, thrown, code, type) => {

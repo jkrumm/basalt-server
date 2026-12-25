@@ -3,7 +3,29 @@ import * as Clock from 'effect/Clock'
 import * as Effect from 'effect/Effect'
 import * as Layer from 'effect/Layer'
 import * as Schedule from 'effect/Schedule'
-import { testRuntime } from '../../src/test-kit/effect.ts'
+import { Transactions } from '../../src/effect/transactions.ts'
+import { memoryTransactions, onCommit, testRuntime } from '../../src/test-kit/effect.ts'
+
+test('a nested run that fails and is caught leaves none of its writes, one that succeeds commits with the outer', async () => {
+  const written: string[] = []
+  const write = (value: string) => onCommit(() => written.push(value))
+  const { run } = await testRuntime(memoryTransactions, { start: 0 })
+  await run(
+    Transactions.use((transactions) =>
+      transactions.run(
+        Effect.gen(function* () {
+          yield* write('outer')
+          yield* Effect.ignore(
+            transactions.run(Effect.andThen(write('failed'), Effect.fail('refused'))),
+          )
+          yield* transactions.run(write('inner'))
+          expect(written).toEqual([])
+        }),
+      ),
+    ),
+  )
+  expect(written).toEqual(['outer', 'inner'])
+})
 
 test('a layer that forks a repeating sleep builds at the start time, not after 56 years of ticks', async () => {
   const ticks: number[] = []

@@ -1,5 +1,6 @@
 /** A span around a piece of work, for code without Effect. */
 import { SpanStatusCode, trace, type Span, type SpanOptions } from '@opentelemetry/api'
+import { errorType } from './error-type.ts'
 
 export type WithSpanOptions = Pick<SpanOptions, 'attributes' | 'kind'> & {
   /** false: a throw records no exception event; error.type and the error status stay. Default true. */
@@ -23,7 +24,7 @@ export function withSpan<T>(
       if (recordException) {
         span.recordException(error instanceof Error ? error : String(error))
       }
-      span.setAttribute('error.type', error instanceof Error ? error.name : '_OTHER')
+      span.setAttribute('error.type', errorType(error))
       span.setStatus({ code: SpanStatusCode.ERROR })
       throw error
     } finally {

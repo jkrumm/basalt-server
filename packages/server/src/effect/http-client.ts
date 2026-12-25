@@ -9,7 +9,7 @@ import * as Headers from 'effect/http/Headers'
 import * as HttpClient from 'effect/http/HttpClient'
 import * as HttpClientError from 'effect/http/HttpClientError'
 import * as HttpClientRequest from 'effect/http/HttpClientRequest'
-import type * as HttpClientResponse from 'effect/http/HttpClientResponse'
+import * as HttpClientResponse from 'effect/http/HttpClientResponse'
 import * as TraceContext from 'effect/http/HttpTraceContext'
 import * as Url from 'effect/http/Url'
 import * as UrlParams from 'effect/http/UrlParams'
@@ -17,6 +17,7 @@ import * as Layer from 'effect/Layer'
 import * as Option from 'effect/Option'
 import * as CircuitBreaker from 'effect/persistence/CircuitBreaker'
 import * as RateLimiter from 'effect/persistence/RateLimiter'
+import * as Predicate from 'effect/Predicate'
 import * as References from 'effect/References'
 import * as Result from 'effect/Result'
 import * as Schedule from 'effect/Schedule'
@@ -28,7 +29,8 @@ export type HttpClientOptions = {
   /**
    * Retries of a transient failure (408, 429, 5xx, a network error). Default 2. Only a request that is safe to send
    * twice is retried: GET, HEAD, OPTIONS, PUT, DELETE, or a POST or PATCH that carries an `idempotency-key` header.
-   * Any other request runs once, whatever `retries` says; `retryNonIdempotent` lifts that. A 429 is the rate limiter's for every method: it waits and sends again, at most `rate.times` times.
+   * Any other request runs once, whatever `retries` says; `retryNonIdempotent` lifts that. A 429 is the rate limiter's for every method: it waits and sends again, at most `rate.times` times. One
+   * without a `Retry-After` is a transient failure too, so a retryable request backs off between such rounds.
    */
   readonly retries?: number
   /**
@@ -39,11 +41,12 @@ export type HttpClientOptions = {
   readonly retryNonIdempotent?: boolean
   /**
    * A `Retry-After` on a 5xx or 408 longer than this ends the attempt instead of waiting. Default 5 seconds. A 429 is
-   * the rate limiter's: it waits what the server asks, at most `rate.times` times, so bound a call with
+   * the rate limiter's: it waits what the server asks, at most `rate.times` times (without a `Retry-After` see
+   * `retries`), so bound a call with
    * `Effect.timeout`.
    */
   readonly retryAfterAtMost?: Duration.Input
-  /** Requests per window, and how often a 429 is tried again through the limiter. Default 10 a second, twice. */
+  /** Requests per window, and how often a 429 is tried again through the limiter (see `retries`). Default 10 a second, twice. */
   readonly rate?: {
     readonly limit: number
     readonly window: Duration.Input
@@ -351,6 +354,11 @@ const withClientSpan = (
 
 const IDEMPOTENT_METHODS = new Set(['GET', 'HEAD', 'OPTIONS', 'PUT', 'DELETE'])
 
+/** A 429 the limiter has already waited for, as long as it asked. One without a readable `Retry-After` it resends at once. */
+const waitedByLimiter = (response: HttpClientResponse.HttpClientResponse) =>
+  response.status === 429 &&
+  Result.isSuccess(Headers.parseRetryAfter(response.headers['retry-after'] ?? ''))
+
 /** A request that may be sent twice: a method that repeats safely, or a write that names itself with a key. */
 const isRetryable = (request: HttpClientRequest.HttpClientRequest) =>
   IDEMPOTENT_METHODS.has(request.method) || Headers.has(request.headers, 'idempotency-key')
@@ -388,6 +396,14 @@ const makeClient = (options: HttpClientOptions) =>
             times: retries,
             schedule: Schedule.exponential('200 millis').pipe(
               Schedule.while(HttpClient.retryAfterAtMost(retryAfterAtMost)),
+              // A second `while`: `retryTransient`'s own option only adds errors, it cannot remove a response.
+              Schedule.while(
+                ({ input }) =>
+                  !(
+                    Predicate.hasProperty(input, HttpClientResponse.TypeId) &&
+                    waitedByLimiter(input as HttpClientResponse.HttpClientResponse)
+                  ),
+              ),
             ),
           }),
         )

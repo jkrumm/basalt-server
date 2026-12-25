@@ -57,7 +57,7 @@ export const summariesOff = Layer.succeed(
 const failureOf = (error: unknown): SummaryFailure =>
   error instanceof CircuitBreaker.CircuitBreakerError ? 'circuit_open' : 'upstream_error'
 
-/** The summaries on `HttpClientLive`: a 429 waits for its `Retry-After` once, a 5xx is tried twice more. */
+/** The summaries on `HttpClientLive`: a 429 waits for its `Retry-After` up to twice, a 5xx is tried twice more. */
 export const httpSummaries = (config: SummaryConfig) =>
   Layer.effect(
     Summaries,
