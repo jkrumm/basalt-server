@@ -10,6 +10,8 @@ export default {
     'bun.lock',
     'coverage/**',
     '.claude/**',
+    // plan writers push rows without a format run; factory plan check reads them
+    'docs/plan/**',
     'docs/spikes/**',
     'packages/server/src/test-kit/node.mjs',
   ],
