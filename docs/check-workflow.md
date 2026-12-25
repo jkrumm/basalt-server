@@ -73,4 +73,4 @@ jobs:
     uses: jkrumm/basalt-server/.github/workflows/check.yml@<40-character sha>
 ```
 
-Name your workflow file `ci.yml`, because under another name the gate always runs. Keep `!cancelled()` in the condition, since the `proven` job is skipped on a pull request. A job that collects the gates' results may count a skipped gate as green only when `run` is not empty.
+The action judges by the runs of `ci.yml`, whichever workflow calls it: without a `ci.yml` the gate always runs, and another workflow may skip only what `ci.yml` has run. Keep `!cancelled()` in the condition, since the `proven` job is skipped on a pull request. A job that collects the gates' results may count a skipped gate as green only when `run` is not empty.
