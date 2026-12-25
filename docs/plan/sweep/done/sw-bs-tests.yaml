@@ -1,12 +1,14 @@
 title: 'Repeated tests and the finished oxlint spike leave the repo'
 kind: chore
 prio: 0
-after: [sw-bs-check, sw-bs-example, sw-bs-gate]
+after: [ sw-bs-check, sw-bs-example, sw-bs-gate ]
 paths:
   - 'docs/spikes/s3'
   - 'packages/server/test'
   - 'apps/reference/test'
   - 'scripts'
+issue: 11523
+outcome: done
 facts:
   why: |-
     About 900 lines: a one-off spike runner nobody calls (643), and tests that repeat a neighbour, compare a constant with itself or guard an upgrade the deployed database made long ago.
