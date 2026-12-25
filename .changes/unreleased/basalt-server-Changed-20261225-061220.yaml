@@ -1,4 +1,4 @@
 project: basalt-server
 kind: Changed
-body: '`requestSpan`, `withSpan` and jobs record `error.type` the same way: the error''s name, or its class name where the name is only "Error".'
+body: '`requestSpan`, `withSpan` and the jobs of `startJob` and `runJob` record `error.type` the same way: the error''s name, or its class name where the name is only "Error".'
 time: 2026-12-25T06:12:20.541154+01:00
