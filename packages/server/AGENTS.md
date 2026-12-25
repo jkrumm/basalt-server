@@ -85,8 +85,7 @@ new Elysia()
 - `bearer`: `name:token` pairs, tokens 32 characters or more, names unique; deny by default in `onRequest` (never `onTransform` or `derive`), before routing: an unknown path is a 401 with a problem document. Before wiring a signed cookie session (`authenticate`), a SPA shell (`guardedPrefixes`) or `onCaller`, read `src/elysia/BEARER.md`.
 - `requestSpan`: one server span `{METHOD} {route}` (`{METHOD} /*` for a guard's 401 or 403; `error.type` on a 5xx: the name of a thrown error, else the status code; no message, header, body, cookie or query); an inbound `traceparent` continues; on a public door set `ignoreRemoteUnsampled: true`. `shouldTrace(request)` leaves a request out; `attributes(request)` adds your values, never the client's.
 - Before writing a stream route (`sseResponse`, `sseSchema`, `createFeed`) or a handler slower than Bun's 10 s idle timeout, read `src/elysia/STREAMS.md`.
-- Without Effect, answer errors with `.onError(({ error }) => problemFromError(error, report))`; with it, `createErrorProblem`. A 422 for a body carries `fieldErrors`.
-- `optionalJson` as `parse` on an optional body: empty is `{}`, non-JSON 400.
+- Without Effect, answer errors with `.onError(({ error }) => problemFromError(error, report))`; with it, `createErrorProblem`.- `optionalJson` as `parse` on an optional body: empty is `{}`, non-JSON 400.
 - `checkContract({ app, file, title, version, auth, write })` (`auth: 'none'` for a server with no bearer guard; default `'bearer'`) returns what is wrong (`[]` is clean): a byte difference with the committed file, a route with no 2xx schema (a 2xx in `detail.responses` counts if no `response`), an error answer that is no `Problem`. `write: true` rewrites it.
 
 ## Effect
