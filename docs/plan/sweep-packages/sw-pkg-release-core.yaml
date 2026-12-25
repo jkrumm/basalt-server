@@ -11,20 +11,20 @@ needs:
   - "sw-bs-gate"
 facts:
   why: |-
-    basalt-server, basalt-ui-draw, basalt-ui-mail and basalt-ui-obsidian each carry git.ts, release-plan.ts, release-notes.ts and release.sh, about 540 lines a copy. The copies in the three packages have 0 to 77 lines of test for code that decides what goes to npm. Each copy improved something the others lack: mail names the fragment that does not parse, three derive the repository from gh, three leave *.test.tsx and tests/ out of a release.
+    basalt-server, basalt-ui-draw, basalt-ui-mail and basalt-ui-obsidian each carry git.ts, release-plan.ts, release-notes.ts and release.sh, about 540 lines a copy. The copies in the three packages have 0 to 77 lines of test for code that decides what goes to npm. Each copy improved something the others lack: mail names the fragment that does not parse, two derive the repository from gh, three leave *.test.tsx and tests/ out of a release.
   what: |-
     scripts/git.ts, scripts/release-plan.ts, scripts/release-notes.ts, scripts/release.sh and their tests (release-plan.test.ts, git.test.ts, release.test.ts but its "publish pack" block, which stays); packages/basalt-config (package.json, README.md, a new src/release/ and test/release/); .github/workflows/release.yml, Makefile, docs/release.md, AGENTS.md.
   change: |-
     1. Move the four files into packages/basalt-config/src/release/ behind a bin basalt-release with three verbs: plan, dry, release. Tests move with them.
-    2. Repository root and changie come from the working directory, not from import.meta.dir (release-notes.ts:17, release-plan.ts:199) or $0; the repository name comes from gh repo view.
-    3. One version rule without flags: first version 1.0.0; at major 0 a breaking change moves the minor; test/, tests/, *.test.ts and *.test.tsx release nothing; the toolPins rule stays.
+    2. Repository root and changie come from the working directory, not from import.meta.dir (release-notes.ts:17, release-plan.ts:199) or $0; the repository name comes from gh repo view, in the release verb alone and after its preview: plan and dry call no gh, because the plan step of every release.yml runs without a token.
+    3. One version rule without flags: first version 1.0.0; at major 0 a breaking change moves the minor; test/ and tests/ directly under the package, *.test.ts and *.test.tsx release nothing (packages/server/template/test ships, so it still releases); the toolPins rule stays.
     4. Two settings only: the name of the check workflow (default check.yml, here ci.yml) and an optional command after the publish, which gets the version. It runs when the registry wait ends with 0 or 3 (published, still propagating), the tool then exits with that code, and a failure of the command is reported without changing it.
-    5. A parse error names the fragment, and parseFragment is exported as basalt-config/release-notes: an adopter's test imports it. The message for a name npm does not know points at the repo's release notes (docs/release.md or AGENTS.md), never at scripts/npm-bootstrap.sh, which two adopters delete. The verbs install nothing: a Makefile recipe runs the frozen install first.
+    5. A parse error names the fragment, and parseFragment(path, text) is exported as basalt-config/release-notes and throws "<path> is not valid YAML: <why>": the test of basalt-ui-mail (scripts/fragments.test.ts) imports it and calls it so. The message for a name npm does not know points at the repo's release notes (docs/release.md or AGENTS.md), never at scripts/npm-bootstrap.sh, which two adopters delete. The verbs install nothing: a Makefile recipe runs the frozen install first.
     6. basalt-server calls the workspace source by path, so it can release even when a published bin is broken.
     7. AGENTS.md gets one line: release and check tooling enters basalt-config when two repos wrote it and a third repo adopts it, without a use in the reference app.
   acceptance: |-
-    - make release-dry PKG=basalt-server and PKG=basalt-config print the same plan before and after; quote both.
-    - In a throwaway repo a test proves: the 0.x rule, a commit that touches only tests/ releases nothing, a broken fragment is named.
+    - make release-dry PKG=basalt-server and PKG=basalt-config print the same plan before and after, and so does the plan verb for basalt-server with --sha 'basalt-server@4.0.0^' (a major with notes; a dry run may have nothing due); quote them.
+    - In a throwaway repo a test proves: the 0.x rule, a commit that touches only tests/ releases nothing, a broken fragment is named, plan and dry run with a gh that fails.
     - The pack test runs the bin from the packed package. make check passes. One basalt-config fragment.
   evidence: |-
     All copies were read and compared by two hunters and two second readers at a1fbb16 on 2026-12-25; the second readers count about 1,470 to 1,550 lines fewer over the four repos once all adopted. No release was run. Re-check each line before acting.
