@@ -18,8 +18,8 @@ facts:
     1. Move the four files into packages/basalt-config/src/release/ behind a bin basalt-release with three verbs: plan, dry, release. Tests move with them.
     2. Repository root and changie come from the working directory, not from import.meta.dir (release-notes.ts:17, release-plan.ts:199) or $0; the repository name comes from gh repo view.
     3. One version rule without flags: first version 1.0.0; at major 0 a breaking change moves the minor; test/, tests/, *.test.ts and *.test.tsx release nothing; the toolPins rule stays.
-    4. Two settings only: the name of the check workflow (default check.yml, here ci.yml) and an optional command after the publish, which gets the version.
-    5. A parse error names the fragment. The verbs install nothing: a Makefile recipe runs the frozen install first.
+    4. Two settings only: the name of the check workflow (default check.yml, here ci.yml) and an optional command after the publish, which gets the version. It runs when the registry wait ends with 0 or 3 (published, still propagating), the tool then exits with that code, and a failure of the command is reported without changing it.
+    5. A parse error names the fragment, and parseFragment is exported as basalt-config/release-notes: an adopter's test imports it. The message for a name npm does not know points at the repo's release notes (docs/release.md or AGENTS.md), never at scripts/npm-bootstrap.sh, which two adopters delete. The verbs install nothing: a Makefile recipe runs the frozen install first.
     6. basalt-server calls the workspace source by path, so it can release even when a published bin is broken.
     7. AGENTS.md gets one line: release and check tooling enters basalt-config when two repos wrote it and a third repo adopts it, without a use in the reference app.
   acceptance: |-

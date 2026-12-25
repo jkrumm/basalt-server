@@ -14,7 +14,7 @@ facts:
   change: |-
     Read the unreleased basalt-config fragments and write the lead (one to three sentences, with a title). Land it, wait for a green ci run on master, then make release PKG=basalt-config. The first release runs from the workspace source, so a fault in the moved tool shows here and not in an adopter.
   acceptance: |-
-    npm view basalt-config version prints the new version, and make release-dry PKG=basalt-config prints "no release is due". The packed bin prints its plan in one adopter's checkout after an install, quoted.
+    npm view basalt-config version prints the new version, and make release-dry PKG=basalt-config prints "no release is due". The packed bin prints its plan in a scratch clone of one adopter after `bun add -d basalt-config@<the new version>`, quoted; no adopter's checkout changes.
   decided: |-
     A minor: additions only. The sweep's.
   not: |-

@@ -9,7 +9,7 @@ facts:
   what: |-
     scripts/public-scan.ts, scripts/public-scan.test.ts, packages/basalt-config (package.json exports and bin, README.md, src/public-scan.ts, test/), Makefile:64, AGENTS.md, docs/free-planning-poker-harvest.md:29.
   change: |-
-    Move the scan and its test into packages/basalt-config; export main and scanText as basalt-config/public-scan and add a bin. The default directory becomes the working directory. scripts/public-scan.ts stays as a file of a few lines that calls main: the plan check of the factory's CLI runs that path in any checkout that has it.
+    Move the scan and its test into packages/basalt-config; export main and scanText as basalt-config/public-scan and add a bin. The default directory becomes the working directory. Add --files <path...>: it scans exactly those files, relative to the working directory, tracked or not, and prints the same lines. The factory's plan check calls the script that way, and today's script reads --files as a directory and fails. In this repo scripts/public-scan.ts imports the source by relative path. scripts/public-scan.ts stays as a file of a few lines that calls main: the plan check of the factory's CLI runs that path in any checkout that has it.
     README: how a public repo turns it on (one line in make check), what it knows (shapes, never names) and how a false positive is handled.
   acceptance: |-
     - bun scripts/public-scan.ts prints the same verdict as before in this repo, and a planted address in a scratch repo exits 1.
