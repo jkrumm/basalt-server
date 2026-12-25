@@ -3,7 +3,7 @@
 A small notes server on Elysia 2, Effect 4, Postgres and Drizzle, with an event stream, a WebSocket, a summary upstream, an OTLP
 relay and a nightly job: the first consumer of both packages, and the example service. It uses every part of
 `basalt-server` (`docs/example.md` lists each with its file and its test) and a test proves the part under the fault it
-exists for. A part is written here first, by hand, before a package takes it. It is private and nothing publishes it.
+exists for. It is private and nothing publishes it.
 Elysia is the edge, Effect the service layer; `docs/spikes/effect.md` at the repository root says what that measured.
 
 ## Run it
@@ -119,28 +119,28 @@ runtime is released, and one fiber cannot overlap itself.
 
 ## Layout and where each part came from
 
-| Path | What | Taken from |
-|-|-|-|
-| `src/index.ts` | the only reader of `process.env`; boot and drain steps; the one `ManagedRuntime` (`bootRuntime`) | free-planning-poker `apps/api/src/main.ts` |
-| `src/core/` | plain TypeScript: the note and outbox types, the backoff ladder, the environment parsed with Zod; no Effect, no Elysia | free-planning-poker `apps/api/src/env.ts` |
-| `src/services/` | Effect only: one `Context.Service` per dependency with its layer, the use cases, the fakes in `fakes.ts`, the app layer in `layer.ts` | written here |
-| `src/services/db.ts` | this app's pool limits and migration lock on `basalt-server/effect/db` (the pool on `@effect/sql-pg`, Drizzle's Effect driver, ambient transactions) | free-planning-poker `apps/api/src/db/client.ts` |
-| `src/services/jobs.ts` | pg-boss, whose insert joins the caller's transaction | iris `server/src/adapters/` |
-| `src/services/gateway.ts` | the gateway on `HttpClientLive` (rate limit, transient retries, circuit breaker) | written here |
-| `src/services/summary.ts` | the summary service on `HttpClientLive`, and the use cases that ask it (one note, and a fan-out) | written here |
-| `src/services/probe.ts` | the health probe on a pool of its own (`poolLayer`) | written here |
-| `src/services/delivery.ts` | the outbox's delivery job and a root span per attempt on the row's trace | the ladder from email-gateway `src/db/jobs.ts` |
-| `src/http/` | Elysia: `createApp` and the type `App`, one route factory per resource, the tagged errors' problem documents | iris `server/src/http/` |
-| `src/http/origin.ts` | the cookie door's same-origin check: the server's job, as the package's BEARER.md says | written here |
-| `src/http/socket.ts`, `src/http/relay.ts` | the WebSocket on Bun's native handler, and the OTLP relay on `createOtlpSender` | `basalt-server/lifecycle`, `basalt-server/telemetry` |
-| `src/http/` | the bearer guard, the request span and the token parser come from `basalt-server/elysia` | spike S1 |
-| `basalt-server/lifecycle` `drainListener` | the listener's drain step | software-factory `apps/server/src/shutdown.ts` |
-| `createFeed<Note>()` in `src/index.ts` | new notes, told to the open streams | `basalt-server/elysia` (written here first) |
-| `src/telemetry.ts` | this app's call of `basalt-server/telemetry`; Effect's spans and logs join its providers through `tracingLayer` and `loggingLayer` of `basalt-server/effect/tracing` | the package |
-| `.oxlintrc.json` | the backend preset with the strict rules (`basalt-server/oxlint-strict.json`) | the package |
-| `oxlint.effect.json`, `tsconfig.json` | the Effect lint, which extends `basalt-server/oxlint-effect.json`, and the allow-list of unstable modules | the package, written here |
-| `test/migrations.test.ts` | the drift test | free-planning-poker `apps/api/src/db/migrations.test.ts` |
-| `basalt-server/test` | the test database, the smoke's server process, `freePort`, `until`, the recorded telemetry | the package |
+| Path | What |
+|-|-|
+| `src/index.ts` | the only reader of `process.env`; boot and drain steps; the one `ManagedRuntime` (`bootRuntime`) |
+| `src/core/` | plain TypeScript: the note and outbox types, the backoff ladder, the environment parsed with Zod; no Effect, no Elysia |
+| `src/services/` | Effect only: one `Context.Service` per dependency with its layer, the use cases, the fakes in `fakes.ts`, the app layer in `layer.ts` |
+| `src/services/db.ts` | this app's pool limits and migration lock on `basalt-server/effect/db` (the pool on `@effect/sql-pg`, Drizzle's Effect driver, ambient transactions) |
+| `src/services/jobs.ts` | pg-boss, whose insert joins the caller's transaction |
+| `src/services/gateway.ts` | the gateway on `HttpClientLive` (rate limit, transient retries, circuit breaker) |
+| `src/services/summary.ts` | the summary service on `HttpClientLive`, and the use cases that ask it (one note, and a fan-out) |
+| `src/services/probe.ts` | the health probe on a pool of its own (`poolLayer`) |
+| `src/services/delivery.ts` | the outbox's delivery job and a root span per attempt on the row's trace |
+| `src/http/` | Elysia: `createApp` and the type `App`, one route factory per resource, the tagged errors' problem documents |
+| `src/http/origin.ts` | the cookie door's same-origin check: the server's job, as the package's BEARER.md says |
+| `src/http/socket.ts`, `src/http/relay.ts` | the WebSocket on Bun's native handler, and the OTLP relay on `createOtlpSender` |
+| `src/http/` | the bearer guard, the request span and the token parser come from `basalt-server/elysia` |
+| `basalt-server/lifecycle` `drainListener` | the listener's drain step |
+| `createFeed<Note>()` in `src/index.ts` | new notes, told to the open streams |
+| `src/telemetry.ts` | this app's call of `basalt-server/telemetry`; Effect's spans and logs join its providers through `tracingLayer` and `loggingLayer` of `basalt-server/effect/tracing` |
+| `.oxlintrc.json` | the backend preset with the strict rules (`basalt-server/oxlint-strict.json`) |
+| `oxlint.effect.json`, `tsconfig.json` | the Effect lint, which extends `basalt-server/oxlint-effect.json`, and the allow-list of unstable modules |
+| `test/migrations.test.ts` | the drift test |
+| `basalt-server/test` | the test database, the smoke's server process, `freePort`, `until`, the recorded telemetry |
 | `basalt-server/test/effect` | `memoryTransactions`, `onCommit` and the `TestClock` runtime the fakes and tests run on | the package |
 
 Classes appear only as Effect service tags, tagged errors and the runner's `ClientGone`. Nothing happens at import: a layer is built by

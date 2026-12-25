@@ -10,8 +10,7 @@ A repo declares `basalt-config` beside every config that extends a preset (a dir
 
 ## Tool versions
 
-Exact `toolPins` in `package.json`, not `peerDependencies`: a peer is installed by a production install of every server that
-depends on this package, about 80 MB of tools a running server never loads. A repo declares the tools it runs in its
+Pin the tools in `toolPins` in `package.json`. A peer dependency would install about 80 MB of tools with every production install of every server that depends on this package, and a running server never loads them. A repo declares the tools it runs in its
 `devDependencies` at the same versions.
 
 | Tool | Version | Where a repo declares it |
