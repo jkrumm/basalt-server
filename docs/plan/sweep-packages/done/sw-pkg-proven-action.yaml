@@ -1,6 +1,8 @@
 title: "A composite action tells a master push whether its tree is already proven"
 kind: feature
 prio: 20
+issue: 10865
+outcome: done
 facts:
   why: |-
     Two repos carry the same scripts/ci-proven.ts and test (272 and 127 lines, byte-identical), and a third is about to copy them. Both copies share a fault that has already switched the same script off elsewhere: gh's answer runs through spawnSync, whose buffer ends at 1 MiB, so a long run list reads as "cannot be read" and the whole gate runs again.
