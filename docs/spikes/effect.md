@@ -6,7 +6,7 @@ named: the OpenAPI schema needs no `mapJsonSchema`, and the `try` ban is a local
 
 | Package | Pin |
 |-|-|
-| `effect`, `@effect/opentelemetry`, `@effect/sql-pg` | 4.2.0 |
+| `effect`, `@effect/opentelemetry`, `@effect/sql-pg` | 4.2.1 |
 | `drizzle-orm`, `drizzle-kit` | 1.0.0-rc.6 |
 | `@effect/tsgo` | 0.74.4 |
 | `oxlint` | 1.96.0, the root's version and the one `@effect/tsgo` 0.74.4 takes |
