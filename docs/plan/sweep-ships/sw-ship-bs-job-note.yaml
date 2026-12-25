@@ -1,0 +1,21 @@
+title: "The release note names the jobs that record error.type the new way"
+kind: bug
+prio: 35
+seat:
+  role: light
+paths:
+  - .changes/unreleased/basalt-server-Changed-20261225-061220.yaml
+facts:
+  why: |-
+    The note of e3fad89d6 (row sw-bs-semantics) says that jobs record error.type by name or class name. Only startJob and runJob do. A jobLayer run still gets the exception's type, so a subclass of Error without a name reads "Error". A second reader confirmed it by walking the code. Re-check each line before acting.
+  what: |-
+    .changes/unreleased/basalt-server-Changed-20261225-061220.yaml:3; packages/server/src/effect/job.ts:69-73 (for reading).
+  change: |-
+    Replace "and jobs" by "and the jobs of `startJob` and `runJob`".
+  acceptance: |-
+    - The sentence is true for each API it names. When the note has been released already, correct the changelog entry the same way.
+    - The repo's check of the fragments passes.
+  decided: |-
+    The sweep's: the smallest change that closes the fault.
+  not: |-
+    error.type in jobLayer: a new behaviour.
