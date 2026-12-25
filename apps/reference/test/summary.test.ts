@@ -108,8 +108,11 @@ test('five failed calls open the circuit: the sixth sends nothing, and a minute 
 
   await on.advance(60_000)
   await on.settle(on.summarize({ text: 'x' }))
-  // Half open: the probe is one request, and its failure shuts the circuit again.
-  expect(upstream.calls.length).toBeGreaterThan(15)
+  // Half open: one probe, tried three times like any call, and its failure shuts the circuit again.
+  expect(upstream.calls).toHaveLength(18)
+  const shut = await on.settle(on.summarize({ text: 'x' }))
+  expect(failure(shut.result)).toEqual(Option.some('circuit_open'))
+  expect(upstream.calls).toHaveLength(18)
 })
 
 test('an answer that is no summary, and a service that never answers, are refused', async () => {

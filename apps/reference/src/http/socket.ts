@@ -12,7 +12,7 @@ import { answer } from './answer.ts'
 
 /** The WebSocket close code for a frame the server does not take (RFC 6455 "unsupported data"). */
 export const UNSUPPORTED_DATA = 1003
-/** The code for a client that fell behind the feed's backlog. */
+/** The code for a client that fell behind the feed's backlog or its socket's buffer. */
 export const TOO_SLOW = 1013
 
 export type NoteSockets = {
@@ -28,14 +28,20 @@ export function createNoteSockets(feed: Feed<Note>): NoteSockets {
   const sockets = new Set<ServerWebSocket>()
   const open = new Map<ServerWebSocket, AbortController>()
 
+  /** Whether the frame was taken: `0` is Bun dropping it, past the socket's `backpressureLimit`. */
   const send = (socket: ServerWebSocket, event: string, data: unknown) =>
-    socket.send(JSON.stringify({ event, data }))
+    socket.send(JSON.stringify({ event, data })) !== 0
 
   async function pump(socket: ServerWebSocket, signal: AbortSignal) {
     const subscription = feed.subscribe(signal)
     try {
       send(socket, 'ready', {})
-      for await (const created of subscription.items) send(socket, 'note', answer(created))
+      for await (const created of subscription.items) {
+        if (send(socket, 'note', answer(created))) continue
+        // A dropped note is never sent again, so the client is told to reconnect and read the list.
+        socket.close(TOO_SLOW, 'the client is too slow')
+        return
+      }
       // The feed ended with the socket still open: the client fell behind, or the feed was closed.
       if (!signal.aborted) socket.close(TOO_SLOW, 'the feed ended')
     } finally {

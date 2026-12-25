@@ -54,6 +54,14 @@ test('a failure after the note is written leaves no note, no row and no job', as
   expect(services.jobs.waiting()).toEqual([])
 })
 
+test('notes of one time are listed by id, the highest first, as the database orders them', async () => {
+  const services = await fakeServices()
+  const first = await services.run(createNote({ body: 'first' }))
+  const second = await services.run(createNote({ body: 'second' }))
+  expect(second.createdAt).toEqual(first.createdAt)
+  expect(await services.run(listNotes)).toEqual([second, first])
+})
+
 test('the list is newest first', async () => {
   const services = await fakeServices()
   await services.run(createNote({ body: 'older' }))

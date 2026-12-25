@@ -23,7 +23,7 @@ bun src/index.ts
 | `DATABASE_URL` | required | the role needs `CREATE` on the database: the migrator creates schema `reference` |
 | `PGHOST`, `PGPORT`, `PGUSER` | unset | the host, port and user `DATABASE_URL` leaves out, as libpq reads them; a host that starts with `/` is a socket directory |
 | `API_TOKENS` | required | `name:token` pairs separated by commas, each token 32 characters or more, without whitespace |
-| `SESSION_SECRET` | unset | 32 characters or more: the secret of Elysia's signature on the `session` cookie, whose value names the caller; unset, only a token admits |
+| `SESSION_SECRET` | unset | 32 characters or more: the secret of Elysia's signature on the `session` cookie, whose value names the caller (an unsafe method or an upgrade from another origin is refused); unset, only a token admits |
 | `DATABASE_POOL_MAX` | `2` | sessions of the app's pool |
 | `JOBS_POOL_MAX` | `2` | sessions of the job queue's pool |
 | `EMAIL_GATEWAY_URL` | unset | where the outbox is delivered; unset, no delivery job runs and rows stay pending |
@@ -131,6 +131,7 @@ runtime is released, and one fiber cannot overlap itself.
 | `src/services/probe.ts` | the health probe on a pool of its own (`poolLayer`) | written here |
 | `src/services/delivery.ts` | the outbox's delivery job and a root span per attempt on the row's trace | the ladder from email-gateway `src/db/jobs.ts` |
 | `src/http/` | Elysia: `createApp` and the type `App`, one route factory per resource, the tagged errors' problem documents | iris `server/src/http/` |
+| `src/http/origin.ts` | the cookie door's same-origin check: the server's job, as the package's BEARER.md says | written here |
 | `src/http/socket.ts`, `src/http/relay.ts` | the WebSocket on Bun's native handler, and the OTLP relay on `createOtlpSender` | `basalt-server/lifecycle`, `basalt-server/telemetry` |
 | `src/http/` | the bearer guard, the request span and the token parser come from `basalt-server/elysia` | spike S1 |
 | `basalt-server/lifecycle` `drainListener` | the listener's drain step | software-factory `apps/server/src/shutdown.ts` |
