@@ -1,5 +1,15 @@
 {
-  "entry": ["apps/reference/test/support/delivery-worker.ts", "scripts/node-kit.ts"],
+  "entry": [
+    "apps/reference/test/support/aot-build.ts",
+    "apps/reference/test/support/aot-entry.ts",
+    "apps/reference/test/support/delivery-worker.ts",
+    "docs/pictures/overview.ts",
+    "oxfmt.config.ts",
+    "packages/server/src/lint/no-try.mjs",
+    "scripts/node-kit.ts",
+    "scripts/public-scan.ts",
+    "scripts/template-check.ts"
+  ],
   "ignorePatterns": ["packages/server/test/oxlint/fixtures/**"],
   "ignoreDependencies": ["basalt-config", "changie"]
 }

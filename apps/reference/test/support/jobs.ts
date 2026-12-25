@@ -12,7 +12,7 @@ const TEST_TIMING: JobsTiming = {
   retryDelaySeconds: 0,
 }
 
-export const MIGRATIONS = fileURLToPath(new URL('../../drizzle', import.meta.url))
+const MIGRATIONS = fileURLToPath(new URL('../../drizzle', import.meta.url))
 
 export const migrate = (url: string) => Effect.runPromise(migrateOnStart(url, MIGRATIONS))
 

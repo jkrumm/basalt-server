@@ -63,7 +63,7 @@ function findPackage(repo: string, name: string, sha: string): { dir: string; pr
 }
 
 /** The highest released version whose tag `sha` contains. */
-export function lastVersion(repo: string, name: string, sha: string): string | null {
+function lastVersion(repo: string, name: string, sha: string): string | null {
   const versions = lines(git(repo, ['tag', '--list', `${name}@*`, '--merged', sha]))
     .map((tag) => tag.slice(name.length + 1))
     .filter((version) => /^\d+\.\d+\.\d+$/.test(version))
