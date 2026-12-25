@@ -94,7 +94,7 @@ Boot is environment, telemetry, migration, runtime, listen; a failed step prints
 step builds the app layer: the pool, the job queue, the delivery worker and the retention schedule. SIGTERM and SIGINT
 turn `/health` to 503, close the sockets with 4002, end the event streams, stop the listener, dispose the runtime (the schedule stops, the job worker
 lets its running handler finish, the job queue and the pool close, in reverse of their build), flush telemetry and exit
-0; after 20 s the process exits 1 and names the step that hung. All of that is `basalt-server/lifecycle`. The listener stays open while requests are in flight, at most 5 s,
+0; after 20 s the process names the step that hung, flushes telemetry within a second and exits 1. All of that is `basalt-server/lifecycle`. The listener stays open while requests are in flight, at most 5 s,
 so a probe reads the 503 instead of a refused connection.
 
 ## Outbox

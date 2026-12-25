@@ -2,17 +2,19 @@
  * The process between start and stop: named boot steps, one drain with a deadline for a signal or a crash, and
  * the health body that says which of the two it is in.
  */
-import { logs, SeverityNumber, type Attributes } from '@opentelemetry/api'
+import { SeverityNumber, type Attributes } from '@opentelemetry/api'
 
 import { errorLine } from './error-line.ts'
 import { createHealth, type Health } from './health.ts'
+import { record } from './record.ts'
 
-/** How long a drain may take; the supervisor's grace has to be longer. */
+/** How long a drain may take; the supervisor's grace has to be longer, by `LAST_STEPS_MS` too. */
 export const DRAIN_DEADLINE_MS = 20_000
 
-const SLOW_STEP_MS = 500
+/** What the `last` steps get in all once the deadline has passed. */
+const LAST_STEPS_MS = 1000
 
-const EVENT = 'basalt.lifecycle.event'
+const SLOW_STEP_MS = 500
 
 const FRAME = /^[ \t]+at /m
 
@@ -34,29 +36,6 @@ function exception(error: unknown): Attributes {
     if (frames) attributes['exception.stacktrace'] = error.stack.slice(from + frames.index)
   }
   return attributes
-}
-
-/**
- * One record on the global logger. A body never holds an error's message: that is `exception.message`, which
- * `dropLogErrorMessages` drops. A throw
- * (a processor may) is dropped, so no exit depends on telemetry.
- */
-function record(
-  event: string,
-  severityNumber: SeverityNumber,
-  body: string,
-  attributes: () => Attributes = () => ({}),
-) {
-  try {
-    logs.getLogger('basalt-server/lifecycle').emit({
-      severityNumber,
-      severityText: SeverityNumber[severityNumber],
-      body,
-      attributes: { [EVENT]: event, ...attributes() },
-    })
-  } catch {
-    // dropped
-  }
 }
 
 export type LifecycleOptions = {
@@ -168,6 +147,57 @@ export function createLifecycle(options: LifecycleOptions): Lifecycle {
     exit(code)
   }
 
+  const begun = new Set<Step>()
+
+  /** Runs one step and says how it went; it never rejects. */
+  const runStep = async (step: Step) => {
+    begun.add(step)
+    let cancelStep: (() => void) | undefined
+    const stepBegan = clock.now()
+    try {
+      const work = step.run()
+      if (step.timeoutMs === undefined) await work
+      else {
+        const ms = step.timeoutMs
+        await Promise.race([
+          work,
+          new Promise<never>((_, reject) => {
+            cancelStep = timers.after(ms, () => reject(new Error(`timed out after ${ms} ms`)))
+          }),
+        ])
+      }
+      const took = clock.now() - stepBegan
+      if (step.expectedMs === undefined ? took >= slowStepMs : took > step.expectedMs) {
+        const line = `drain: step "${step.name}" took ${Math.round(took)} ms`
+        out.log(line)
+        record('drain.step.slow', SeverityNumber.WARN, line, () => ({
+          'basalt.lifecycle.step': step.name,
+        }))
+      }
+    } catch (error) {
+      stepFailed = true
+      const what = `drain: step "${step.name}" failed`
+      out.error(`${what}: ${errorLine(error)}`)
+      record('drain.step.failed', SeverityNumber.ERROR, what, () => ({
+        'basalt.lifecycle.step': step.name,
+        ...exception(error),
+      }))
+    } finally {
+      cancelStep?.()
+    }
+  }
+
+  /** Past the deadline: the last steps no one has started, so the telemetry flush still sends `drain.stuck`. */
+  const endStuck = async () => {
+    const cancel = timers.after(LAST_STEPS_MS, () => end(1))
+    for (const step of finalSteps) {
+      if (ended) return
+      if (!begun.has(step)) await runStep(step)
+    }
+    cancel()
+    end(1)
+  }
+
   const drain = async (cause: string, exitCode?: number, linger = 0) => {
     if (draining) return
     draining = true
@@ -176,6 +206,7 @@ export function createLifecycle(options: LifecycleOptions): Lifecycle {
     record('drain.start', SeverityNumber.INFO, `${cause}: draining`)
     const began = clock.now()
     let current = 'none'
+    let stuck: Promise<void> | undefined
     // The timer keeps the process alive, so a step that holds no handle still ends in the deadline.
     const cancel = timers.after(deadlineMs, () => {
       const line = `drain: stuck in step "${current}" after ${deadlineMs} ms`
@@ -183,7 +214,7 @@ export function createLifecycle(options: LifecycleOptions): Lifecycle {
       record('drain.stuck', SeverityNumber.ERROR, line, () => ({
         'basalt.lifecycle.step': current,
       }))
-      end(1)
+      stuck = endStuck()
     })
     if (linger > 0) {
       out.log(`drain: lingering ${linger} ms before the first step`)
@@ -193,44 +224,13 @@ export function createLifecycle(options: LifecycleOptions): Lifecycle {
     }
     // Each queue is read as it grows. The exit does not wait for a boot step in flight.
     for (const step of drainSteps()) {
-      if (ended) return
+      // A stuck step that returns late: `endStuck` has the rest and the exit.
+      if (stuck) return stuck
       if (finalSteps.includes(step)) recordStepsDone()
       current = step.name
-      let cancelStep: (() => void) | undefined
-      const stepBegan = clock.now()
-      try {
-        const work = step.run()
-        if (step.timeoutMs === undefined) await work
-        else {
-          const ms = step.timeoutMs
-          await Promise.race([
-            work,
-            new Promise<never>((_, reject) => {
-              cancelStep = timers.after(ms, () => reject(new Error(`timed out after ${ms} ms`)))
-            }),
-          ])
-        }
-        const took = clock.now() - stepBegan
-        if (step.expectedMs === undefined ? took >= slowStepMs : took > step.expectedMs) {
-          const line = `drain: step "${step.name}" took ${Math.round(took)} ms`
-          out.log(line)
-          record('drain.step.slow', SeverityNumber.WARN, line, () => ({
-            'basalt.lifecycle.step': step.name,
-          }))
-        }
-      } catch (error) {
-        stepFailed = true
-        const what = `drain: step "${step.name}" failed`
-        out.error(`${what}: ${errorLine(error)}`)
-        record('drain.step.failed', SeverityNumber.ERROR, what, () => ({
-          'basalt.lifecycle.step': step.name,
-          ...exception(error),
-        }))
-      } finally {
-        cancelStep?.()
-      }
+      await runStep(step)
     }
-    if (ended) return
+    if (stuck) return stuck
     recordStepsDone()
     cancel()
     out.log(`drained in ${Math.round(clock.now() - began)} ms`)

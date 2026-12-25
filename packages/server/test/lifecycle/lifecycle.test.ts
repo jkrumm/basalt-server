@@ -169,6 +169,70 @@ test('a step that never ends exits 1 at the deadline and is named', async () => 
   expect([ran, exits]).toEqual([[], [1]])
 })
 
+test('past the deadline the last steps run once, and a stuck step that returns late changes nothing', async () => {
+  recording = recordingTelemetry()
+  const { lifecycle, emit, exits, timer, exited } = setup()
+  const ran: string[] = []
+  const stuck = Promise.withResolvers<void>()
+  const flush = Promise.withResolvers<void>()
+  lifecycle.onDrain('listener', () => stuck.promise)
+  lifecycle.onDrain('database', () => ran.push('database'))
+  lifecycle.onDrain(
+    'telemetry',
+    async () => {
+      ran.push('telemetry')
+      await flush.promise
+    },
+    { last: true },
+  )
+  lifecycle.onDrain('runtime', () => ran.push('runtime'), { last: true })
+  emit('SIGTERM')
+  await settle()
+  timer.fire?.()
+  stuck.resolve()
+  await settle()
+  expect([ran, exits]).toEqual([['telemetry'], []])
+  flush.resolve()
+  expect(await exited).toBe(1)
+  await settle()
+  expect([ran, exits]).toEqual([['telemetry', 'runtime'], [1]])
+  expect(events(recording)).toEqual(['drain.start', 'drain.stuck'])
+})
+
+test('a lone stuck step that returns after the exit does not exit again', async () => {
+  const { lifecycle, emit, lines, exits, timer } = setup()
+  const stuck = Promise.withResolvers<void>()
+  lifecycle.onDrain('telemetry', () => stuck.promise, { last: true })
+  emit('SIGTERM')
+  await settle()
+  timer.fire?.()
+  stuck.resolve()
+  await settle()
+  expect([exits, lines]).toEqual([[1], ['SIGTERM: draining']])
+})
+
+test('a stuck last step is not started again, and the ones after it get one second', async () => {
+  const { lifecycle, emit, exits, timer } = setup()
+  const ran: string[] = []
+  for (const name of ['runtime', 'telemetry', 'never']) {
+    lifecycle.onDrain(
+      name,
+      () => {
+        ran.push(name)
+        return new Promise(() => {})
+      },
+      { last: true },
+    )
+  }
+  emit('SIGTERM')
+  await settle()
+  timer.fire?.()
+  await settle()
+  expect([ran, exits, timer.ms]).toEqual([['runtime', 'telemetry'], [], 1000])
+  timer.fire?.()
+  expect(exits).toEqual([1])
+})
+
 test('the deadline runs on a real timer too', async () => {
   const { lifecycle, emit, errors, exited } = setup({ deadlineMs: 5, realTimers: true })
   lifecycle.onDrain('jobs', () => new Promise(() => {}))

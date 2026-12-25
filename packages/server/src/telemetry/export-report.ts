@@ -1,5 +1,5 @@
 /**
- * Says that an export failed: the SDK reports it to a diagnostics logger nobody registers. A stderr line, and for
+ * Says that an export failed: the SDK reports it to a diagnostics logger nobody registers. A stderr line (the recovery goes to stdout), and for
  * traces and metrics a WARN record, which a failing log export must not make: it would feed itself. Both name the
  * signal and the status or error code, never the endpoint, a header or the collector's answer.
  */
@@ -13,7 +13,10 @@ export type ExportReportOptions = {
   readonly signal: 'traces' | 'logs' | 'metrics'
   /** A clock in milliseconds that never goes back. */
   readonly now?: () => number
+  /** Takes the failure lines. */
   readonly write?: (line: string) => void
+  /** Takes the recovery line, which is no error. */
+  readonly writeRecovery?: (line: string) => void
 }
 
 /** On the provider `startTelemetry` registered. The root context: an export belongs to no request's trace. */
@@ -28,7 +31,12 @@ function emitWarn(body: string, attributes: Attributes) {
 }
 
 export function exportReport(options: ExportReportOptions): (result: ExportResult) => void {
-  const { signal, now = () => performance.now(), write = console.error } = options
+  const {
+    signal,
+    now = () => performance.now(),
+    write = console.error,
+    writeRecovery = console.info,
+  } = options
   let failures = 0
   let writtenAt = -Infinity
   /** A failure line is out and no recovery line has answered it. */
@@ -36,7 +44,7 @@ export function exportReport(options: ExportReportOptions): (result: ExportResul
 
   return ({ code, error }) => {
     if (code === ExportResultCode.SUCCESS) {
-      if (open) write(`telemetry: ${signal} export works again`)
+      if (open) writeRecovery(`telemetry: ${signal} export works again`)
       open = false
       return
     }

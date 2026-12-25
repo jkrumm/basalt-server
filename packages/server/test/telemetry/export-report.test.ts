@@ -16,6 +16,7 @@ function report() {
     signal: 'traces',
     now: () => clock.at,
     write: (line) => lines.push(line),
+    writeRecovery: (line) => lines.push(line),
   })
   return { lines, clock, send }
 }
@@ -45,6 +46,16 @@ test('recovery is said once, and a flapping collector adds no lines within the t
     'telemetry: traces export failed: Request timed out',
     'telemetry: traces export works again',
   ])
+})
+
+test('a recovery writes nothing to stderr', () => {
+  using stderr = spyOn(console, 'error').mockImplementation(() => {})
+  using stdout = spyOn(console, 'info').mockImplementation(() => {})
+  const send = exportReport({ signal: 'logs' })
+  send(failed(coded(503)))
+  send(ok)
+  expect(stderr.mock.calls).toEqual([['telemetry: logs export failed: HTTP 503']])
+  expect(stdout.mock.calls).toEqual([['telemetry: logs export works again']])
 })
 
 test('a failure without an error still gets a line', () => {
