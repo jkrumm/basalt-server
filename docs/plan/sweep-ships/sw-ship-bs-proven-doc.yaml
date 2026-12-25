@@ -1,0 +1,20 @@
+title: "The workflow guide says whose runs the proven action reads"
+kind: bug
+prio: 35
+seat:
+  role: light
+paths:
+  - docs/check-workflow.md
+facts:
+  why: |-
+    9c5594e9e (row sw-pkg-proven-action): docs/check-workflow.md:76 says that under another name than ci.yml the gate always runs. The script always reads the runs of ci.yml (scripts/ci-proven.ts:27, 200, 250). In a repo with a ci.yml a second workflow that follows the example skips its own gate on the green run of ci.yml. A second reader confirmed it by walking the code. Re-check each line before acting.
+  what: |-
+    docs/check-workflow.md:76.
+  change: |-
+    Write instead: the action judges by the runs of ci.yml, whichever workflow calls it; without a ci.yml the gate always runs, and another workflow may skip only what ci.yml has run.
+  acceptance: |-
+    - The sentence holds against scripts/ci-proven.ts, read again. make check-fast passes.
+  decided: |-
+    The sweep's: the smallest change that closes the fault.
+  not: |-
+    The script: free-planning-poker calls it from a second workflow on purpose.
