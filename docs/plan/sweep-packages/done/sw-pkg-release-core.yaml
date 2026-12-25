@@ -9,6 +9,8 @@ after:
   - "sw-bs-check"
 needs:
   - "sw-bs-gate"
+issue: 11006
+outcome: done
 facts:
   why: |-
     basalt-server, basalt-ui-draw, basalt-ui-mail and basalt-ui-obsidian each carry git.ts, release-plan.ts, release-notes.ts and release.sh, about 540 lines a copy. The copies in the three packages have 0 to 77 lines of test for code that decides what goes to npm. Each copy improved something the others lack: mail names the fragment that does not parse, two derive the repository from gh, three leave *.test.tsx and tests/ out of a release.
