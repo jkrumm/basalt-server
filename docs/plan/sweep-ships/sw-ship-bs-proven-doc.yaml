@@ -13,7 +13,7 @@ facts:
   change: |-
     Write instead: the action judges by the runs of ci.yml, whichever workflow calls it; without a ci.yml the gate always runs, and another workflow may skip only what ci.yml has run.
   acceptance: |-
-    - The sentence holds against scripts/ci-proven.ts, read again. make check-fast passes.
+    - rg "under another name the gate always runs" docs/check-workflow.md finds nothing (one line today); the new sentence holds against scripts/ci-proven.ts, read again. make check passes.
   decided: |-
     The sweep's: the smallest change that closes the fault.
   not: |-
