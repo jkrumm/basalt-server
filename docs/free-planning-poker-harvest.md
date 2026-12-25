@@ -26,8 +26,8 @@ Verdicts: **adopted** (here), **shipped** (a package or the reusable `check.yml`
 
 **Not shipped.** Nothing was shipped for consumers: no pattern passed both tests this repo sets (two repos wrote it, and it
 is code a consumer imports, extends or calls). So no `MIGRATING.md` entry, and no switch Issue in free-planning-poker.
-The one exception that would qualify later is `scripts/public-scan.ts`: when a second repo carries a copy (Issue 4422), it
-is a candidate for `basalt-config`.
+The public scan qualified later, once fpp carried a copy (Issue 4422): it ships in `basalt-config` as
+`basalt-public-scan`.
 
 ## Measured: `make check` before and after
 
