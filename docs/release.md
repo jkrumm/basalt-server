@@ -12,7 +12,10 @@ commits that ask for it and the notes. It changes no file.
 `publish.yml` and polls npm for up to an hour. It needs `gh` signed in with write access, `npm` and `jq`, and a
 finished green `ci` run on the head of master; without one it refuses before it dispatches the release. Publishing an existing tag again (below) needs none.
 
-The codes are those of `scripts/release.sh`; `make` shows a failing recipe as `Error N` and exits 2 itself.
+Both targets install from the frozen lockfile, then call `basalt-release` from its source in
+`packages/basalt-config/src/release`, never the published bin: a broken release of the tool can still be replaced.
+
+The codes are those of `basalt-release`; `make` shows a failing recipe as `Error N` and exits 2 itself.
 
 | Exit | Meaning |
 |-|-|
@@ -23,8 +26,8 @@ The codes are those of `scripts/release.sh`; `make` shows a failing recipe as `E
 
 ## Version
 
-From the conventional commits that touch `packages/<dir>` (test files aside) since the package's last tag: `!` or
-`BREAKING CHANGE:` is a major, `feat` a minor, `fix`, `perf` and a revert a patch, and a commit that moves a `toolPins` entry of the manifest is a patch whatever its type. The first release is 1.0.0. A
+From the conventional commits that touch `packages/<dir>` since the package's last tag, `*.test.ts`, `*.test.tsx` and
+the package's own `test/` and `tests/` aside: `!` or `BREAKING CHANGE:` is a major (a minor while the major is 0), `feat` a minor, `fix`, `perf` and a revert a patch, and a commit that moves a `toolPins` entry of the manifest is a patch whatever its type. The first release is 1.0.0. A
 `private` package is not released. The tree holds `0.0.0`: the tag is the version, written into the manifest by the
 publish job.
 

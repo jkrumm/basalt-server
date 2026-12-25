@@ -1,24 +1,28 @@
 /**
- * The release wrapper and the publish pack, against a throwaway origin and stand-ins for `gh` and `npm`:
- * nothing here reaches GitHub or the registry. The stand-in `gh` writes every call to a log and shows one
- * new run per dispatched workflow; the stand-in `npm` serves the version in a file.
+ * The `basalt-release` bin against a throwaway origin and stand-ins for `gh` and `npm`: nothing here reaches
+ * GitHub or the registry. The stand-in `gh` writes every call to a log, shows one new run per dispatched workflow
+ * and fails every call while a file says so; the stand-in `npm` serves the version in a file.
  */
-import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
+import { afterAll, beforeAll, beforeEach, describe, expect, spyOn, test } from 'bun:test'
 import { chmod, cp, mkdir, mkdtemp, rm, symlink } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { delimiter, dirname, join } from 'node:path'
-import { git } from './git.ts'
+import { main } from '../../src/release/cli.ts'
+import { git } from '../../src/release/git.ts'
 
 const TIMEOUT_MS = 60_000
-const REPO = join(import.meta.dir, '..')
+const REPO = join(import.meta.dir, '../../../..')
+const RELEASE = join(import.meta.dir, '../../src/release')
 
 const GH = `#!/usr/bin/env bash
 echo "gh $*" >>"$STUB/calls"
+[ -f "$STUB/gh-fails" ] && { echo "gh: no token" >&2; exit 4; }
 case "$1 $2" in
+  "repo view") echo acme/widgets ;;
   "run list")
     workflow=""
     while [ $# -gt 0 ]; do [ "$1" = --workflow ] && workflow="$2"; shift; done
-    if [ "$workflow" = ci.yml ]; then
+    if [ "$workflow" = ci.yml ] || [ "$workflow" = check.yml ]; then
       if [ -f "$STUB/ci-pending" ]; then echo false; else echo true; fi
       exit 0
     fi
@@ -34,8 +38,7 @@ exit 0
 `
 
 const NPM = `#!/usr/bin/env bash
-# Only \`view\` is answered here: packing is the real npm's.
-[ "$1" = view ] || exec "$REAL_NPM" "$@"
+[ "$1" = view ] || exit 9
 if [ -f "$STUB/down" ]; then echo "npm error code ECONNRESET" >&2; exit 1; fi
 case "$2" in
   *@*) [ -f "$STUB/has-version" ] && { echo "\${2#*@}"; exit 0; } ;;
@@ -64,7 +67,6 @@ beforeAll(async () => {
   git(origin, ['init', '-q', '-b', 'master'])
   git(origin, ['config', 'user.email', 'test@example.com'])
   git(origin, ['config', 'user.name', 'test'])
-  await cp(join(REPO, 'scripts'), join(origin, 'scripts'), { recursive: true })
   await cp(join(REPO, '.changie.yaml'), join(origin, '.changie.yaml'))
   await put(origin, {
     '.gitignore': 'node_modules\n',
@@ -79,7 +81,7 @@ beforeAll(async () => {
   git(origin, ['add', '-A'])
   git(origin, ['commit', '-qm', 'feat: base'])
   git(root, ['clone', '-q', origin, work])
-  // The release scripts run the changie of the checkout they sit in.
+  // The release runs the changie of the repo it releases.
   await symlink(join(REPO, 'node_modules'), join(work, 'node_modules'))
   await put(join(root, 'bin'), { gh: GH, npm: NPM })
   await chmod(join(root, 'bin', 'gh'), 0o755)
@@ -94,14 +96,13 @@ afterAll(async () => {
   await rm(root, { recursive: true, force: true })
 })
 
-async function bash(args: string[], options: { stdin?: string; cwd?: string } = {}) {
-  const child = Bun.spawn(['bash', ...args], {
+async function run(command: string[], options: { stdin?: string; cwd?: string } = {}) {
+  const child = Bun.spawn(command, {
     cwd: options.cwd ?? work,
     env: {
       ...process.env,
       PATH: [join(root, 'bin'), dirname(process.execPath), process.env['PATH']].join(delimiter),
       STUB: stub,
-      REAL_NPM: Bun.which('npm') ?? 'npm',
       REGISTRY_TIMEOUT: '0',
       REGISTRY_INTERVAL: '0',
     },
@@ -117,17 +118,29 @@ async function bash(args: string[], options: { stdin?: string; cwd?: string } = 
   return { code, output: stdout + stderr }
 }
 
-async function dispatched(): Promise<string[]> {
+async function ghCalls(): Promise<string[]> {
   const log = Bun.file(join(stub, 'calls'))
   if (!(await log.exists())) return []
-  return (await log.text()).split('\n').filter((line) => line.startsWith('gh workflow run'))
+  return (await log.text()).trimEnd().split('\n')
 }
 
-const release = (stdin: string, name = 'basalt-config') =>
-  bash(['scripts/release.sh', 'release', name], { stdin })
+const dispatched = async () =>
+  (await ghCalls()).filter((line) => line.startsWith('gh workflow run'))
+
+const tool = (args: string[], options: { stdin?: string; cwd?: string } = {}) =>
+  run([process.execPath, join(RELEASE, 'cli.ts'), ...args], options)
+
+const release = (stdin: string, name = 'basalt-config', settings: string[] = []) =>
+  tool(['release', name, ...settings], { stdin })
 
 const wait = () =>
-  bash(['-c', 'source scripts/release.sh; await_registry basalt-config 1.1.0 1.0.0'])
+  run([
+    'bash',
+    '-c',
+    'source "$1"; await_registry basalt-config 1.1.0 1.0.0',
+    'wait',
+    join(RELEASE, 'release.sh'),
+  ])
 
 describe('the registry wait', () => {
   test('ends well on the wanted version', async () => {
@@ -150,25 +163,64 @@ describe('the registry wait', () => {
   })
 })
 
-describe('make release-dry and make release', () => {
+describe('basalt-release', () => {
   test(
-    'a dry run previews and dispatches nothing',
+    'plan and dry preview from any directory of the repo and call no gh',
     async () => {
-      const result = await bash(['scripts/release.sh', 'dry', 'basalt-config'])
+      await put(stub, { 'gh-fails': '' })
+      const cwd = join(work, 'packages/basalt-config')
+      const planned = await tool(['plan', 'basalt-config'], { cwd })
+      const result = await tool(['dry', 'basalt-config'], { cwd })
       expect(result.code).toBe(0)
       expect(result.output).toContain('next:     1.0.0')
       expect(result.output).toContain('* A sentence.')
-      expect(await dispatched()).toEqual([])
+      expect(planned).toEqual(result)
+      expect(await ghCalls()).toEqual([])
       expect(git(work, ['status', '--porcelain', '--untracked-files=no'])).toBe('')
     },
     TIMEOUT_MS,
   )
 
-  test('no package is a usage error', async () => {
-    const result = await bash(['scripts/release.sh', 'release', ''])
-    expect(result.code).toBe(2)
-    expect(result.output).toContain('PKG is required')
-  })
+  test(
+    'no verb, no package and an unknown flag are usage errors, another failure is one line',
+    async () => {
+      const log = spyOn(console, 'log').mockImplementation(() => {})
+      const error = spyOn(console, 'error').mockImplementation(() => {})
+      try {
+        expect(await main(['--help'], work)).toBe(0)
+        expect(await main([], work)).toBe(2)
+        expect(await main(['plan', ''], work)).toBe(2)
+        expect(await main(['release', ''], work)).toBe(2)
+        expect(error).toHaveBeenLastCalledWith(expect.stringContaining('PKG is required'))
+        expect(await main(['dry', 'basalt-config', '--after-publish', 'true'], work)).toBe(2)
+        expect(await main(['plan', 'basalt-other'], work)).toBe(1)
+      } finally {
+        log.mockRestore()
+        error.mockRestore()
+      }
+      expect(await main(['dry', 'basalt-server'], work)).toBe(0)
+      const unknown = await tool(['plan', 'basalt-other'])
+      expect(unknown).toEqual({
+        code: 1,
+        output:
+          'no package "basalt-other" under packages/: it is one of basalt-config, basalt-server\n',
+      })
+    },
+    TIMEOUT_MS,
+  )
+
+  test(
+    'a gh that fails stops a release after its preview',
+    async () => {
+      await put(stub, { serves: '0.0.0\n', 'gh-fails': '' })
+      const result = await release('1.0.0\n')
+      expect(result.code).toBe(1)
+      expect(result.output).toContain('next:     1.0.0')
+      expect(result.output).toContain('gh is not authenticated')
+      expect(await dispatched()).toEqual([])
+    },
+    TIMEOUT_MS,
+  )
 
   test(
     'nothing is dispatched without the typed version or before the name is on npm',
@@ -177,7 +229,9 @@ describe('make release-dry and make release', () => {
       expect((await release('yes\n')).output).toContain('not confirmed')
       expect((await release('')).code).toBe(1)
       await rm(join(stub, 'serves'))
-      expect((await release('1.0.0\n')).output).toContain('npm-bootstrap.sh basalt-config')
+      expect((await release('1.0.0\n')).output).toContain(
+        "as this repo's release notes say (docs/release.md or AGENTS.md)",
+      )
       expect(await dispatched()).toEqual([])
       const unreleased = await release('', 'basalt-server')
       expect(unreleased.code).toBe(0)
@@ -187,12 +241,14 @@ describe('make release-dry and make release', () => {
   )
 
   test(
-    'nothing is dispatched for a commit ci has not passed yet',
+    'nothing is dispatched for a commit the check workflow has not passed yet',
     async () => {
       await put(stub, { serves: '0.0.0\n', 'ci-pending': '' })
       const result = await release('1.0.0\n')
       expect(result.code).toBe(1)
-      expect(result.output).toContain('ci has no successful push run')
+      expect(result.output).toContain('check.yml has no successful push run')
+      const named = await release('1.0.0\n', 'basalt-config', ['--check-workflow', 'ci.yml'])
+      expect(named.output).toContain('ci.yml has no successful push run')
       expect(await dispatched()).toEqual([])
     },
     TIMEOUT_MS,
@@ -207,8 +263,38 @@ describe('make release-dry and make release', () => {
       expect(result.code).toBe(0)
       const sha = git(work, ['rev-parse', 'origin/master']).trim()
       expect(await dispatched()).toEqual([
-        `gh workflow run release.yml --repo jkrumm/basalt-server --ref master -f package=basalt-config -f version=1.0.0 -f sha=${sha}`,
+        `gh workflow run release.yml --repo acme/widgets --ref master -f package=basalt-config -f version=1.0.0 -f sha=${sha}`,
       ])
+    },
+    TIMEOUT_MS,
+  )
+
+  test(
+    'the command after the publish gets the version, and its failure changes no exit code',
+    async () => {
+      const after = async (command: string, served: string) => {
+        stub = await mkdtemp(join(root, 'stub-'))
+        await put(stub, { serves: '0.0.0\n', 'then-serves': `${served}\n` })
+        return release('1.0.0\n', 'basalt-config', ['--after-publish', command])
+      }
+
+      expect(await after('echo after the publish:', '1.0.0')).toMatchObject({
+        code: 0,
+        output: expect.stringContaining('after the publish: 1.0.0\n'),
+      })
+
+      // Published and still propagating.
+      const failed = await after('echo after the publish: && false', '0.0.0')
+      expect(failed.code).toBe(3)
+      expect(failed.output).toContain('after the publish: ')
+      expect(failed.output).toContain(
+        'basalt-config@1.0.0 is published, but the command after it failed',
+      )
+
+      // A registry that serves something else is no published release.
+      const other = await after('echo after the publish:', '0.0.9')
+      expect(other.code).toBe(1)
+      expect(other.output).not.toContain('after the publish: 1.0.0')
     },
     TIMEOUT_MS,
   )
@@ -221,7 +307,7 @@ describe('make release-dry and make release', () => {
         await put(stub, { serves: '0.0.0\n', 'then-serves': '1.0.0\n' })
         expect((await release('1.0.0\n')).code).toBe(0)
         expect(await dispatched()).toEqual([
-          'gh workflow run publish.yml --repo jkrumm/basalt-server --ref basalt-config@1.0.0',
+          'gh workflow run publish.yml --repo acme/widgets --ref basalt-config@1.0.0',
         ])
         await put(stub, { 'has-version': '' })
         await rm(join(stub, 'calls'))
@@ -231,34 +317,6 @@ describe('make release-dry and make release', () => {
         git(join(root, 'origin'), ['tag', '-d', 'basalt-config@1.0.0'])
         git(work, ['tag', '-d', 'basalt-config@1.0.0'])
       }
-    },
-    TIMEOUT_MS,
-  )
-})
-
-async function pack(tag: string) {
-  const out = await mkdtemp(join(root, 'pack-'))
-  return bash(['scripts/release-pack.sh', tag, out])
-}
-
-describe('the publish pack', () => {
-  test(
-    'packs the tag version and leaves the tree as it was',
-    async () => {
-      const result = await pack('basalt-config@1.2.3')
-      expect(result.output).toContain('basalt-config-1.2.3.tgz')
-      expect(result.code).toBe(0)
-      expect(git(work, ['status', '--porcelain', '--untracked-files=no'])).toBe('')
-    },
-    TIMEOUT_MS,
-  )
-
-  test(
-    'refuses a private package and a ref that is no release tag',
-    async () => {
-      expect((await pack('basalt-server@1.0.0')).output).toContain('is private')
-      expect((await pack('v1.0.0')).output).toContain('is no release tag')
-      expect((await pack('basalt-config@1.0')).code).toBe(1)
     },
     TIMEOUT_MS,
   )

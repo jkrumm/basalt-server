@@ -1,15 +1,13 @@
 /**
- * The release rule. Two version lines, tagged `<package>@<version>`: a package's next version comes from the
- * conventional commits that touch its directory since its last tag (breaking: major, feat: minor, fix, perf or
- * revert: patch), and its first release is 1.0.0. A package marked `private` is not released. The same code
- * previews on a developer's machine and decides in the release workflow.
+ * The release rule. A version line per package, tagged `<package>@<version>`: a package's next version comes from
+ * the conventional commits that touch its directory since its last tag (breaking: major, or minor while the major
+ * is 0; feat: minor; fix, perf or revert: patch), and its first release is 1.0.0. A package marked `private` is not
+ * released. The same code previews on a developer's machine and decides in the release workflow.
  *
- * usage: bun scripts/release-plan.ts <package> [--sha <commit>] [--json]
- *        bun scripts/release-plan.ts <package> --sha <commit> --require <version> --notes-out <file> [--name-out <file>]
- * The second form exits 1 unless exactly that version is due and may be released.
+ * It is the `plan` verb of `basalt-release` (cli.ts has the usage). With `--require` it exits 1 unless exactly
+ * that version is due and may be released.
  */
 import { writeFileSync } from 'node:fs'
-import { resolve } from 'node:path'
 import { parseArgs } from 'node:util'
 import { git, gitOrNull, lines } from './git.ts'
 import { pending, releaseName, renderNotes } from './release-notes.ts'
@@ -45,8 +43,8 @@ export function levelOf(message: string): Level | null {
 
 export function nextVersion(previous: string, level: Level): string {
   const [major = 0, minor = 0, patch = 0] = previous.split('.').map(Number)
-  if (level === 'major') return `${major + 1}.0.0`
-  if (level === 'minor') return `${major}.${minor + 1}.0`
+  if (level === 'major' && major > 0) return `${major + 1}.0.0`
+  if (level !== 'patch') return `${major}.${minor + 1}.0`
   return `${major}.${minor}.${patch + 1}`
 }
 
@@ -114,8 +112,11 @@ export function plan(repo: string, name: string, ref = 'HEAD'): Plan {
     since === null ? sha : `${since}..${sha}`,
     '--',
     found.dir,
-    // What no user receives, as the fragment gate reads it.
+    // What no user receives. Only the package's own test directory: one deeper may ship, as a template's does.
     `:(exclude,glob)${found.dir}/**/*.test.ts`,
+    `:(exclude,glob)${found.dir}/**/*.test.tsx`,
+    `:(exclude)${found.dir}/test`,
+    `:(exclude)${found.dir}/tests`,
   ])
   const commits: string[] = []
   let level: Level | null = null
@@ -177,8 +178,8 @@ export function main(argv: string[], repo: string): number {
     },
   })
   const [name] = positionals
-  if (name === undefined) {
-    console.error('usage: bun scripts/release-plan.ts <package> [--sha <commit>] [--json]')
+  if (!name) {
+    console.error('usage: basalt-release plan <package> [--sha <commit>] [--json]')
     return 2
   }
   const result = plan(repo, name, values.sha)
@@ -194,13 +195,4 @@ export function main(argv: string[], repo: string): number {
   if (values['name-out'] !== undefined)
     writeFileSync(values['name-out'], `${releaseName(result.notes)}\n`)
   return 0
-}
-
-if (import.meta.main) {
-  try {
-    process.exit(main(Bun.argv.slice(2), resolve(import.meta.dir, '..')))
-  } catch (error) {
-    console.error(error instanceof Error ? error.message : error)
-    process.exit(1)
-  }
 }

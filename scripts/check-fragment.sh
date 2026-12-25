@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Release-notes gate (repo-standards release.md): a branch with a commit under the product paths that the release
-# plan releases (levelOf in scripts/release-plan.ts: feat, fix, perf, revert, git's own 'Revert "..."' subject, a
+# plan releases (levelOf in basalt-config's src/release/release-plan.ts: feat, fix, perf, revert, git's own 'Revert "..."' subject, a
 # "!" on any type, a BREAKING CHANGE footer) must add a changie fragment under .changes/unreleased/. A commit that
 # needs no release note says so with the trailer "Changelog: none" (a fix for a bug that never shipped).
 # Each package has its own version line: the fragment names its package (`project:`), a commit that touches a
@@ -68,8 +68,9 @@ for entry in "${PACKAGES[@]}"; do
     [[ -n "$commit" ]] || continue
     releases "$commit" || continue
     git log -1 --format=%B "$commit" | grep -qix 'Changelog: none' && continue
-    # What a user of the package can notice: its directory without test files.
-    [[ -n "$(git diff-tree --no-commit-id --name-only -r "$commit" -- "$dir" ':(exclude)**/*.test.ts')" ]] || continue
+    # What a user of the package can notice: its directory without test files, as the release plan reads it.
+    [[ -n "$(git diff-tree --no-commit-id --name-only -r "$commit" -- "$dir" ':(exclude)**/*.test.ts' \
+      ':(exclude)**/*.test.tsx' ":(exclude)$dir/test" ":(exclude)$dir/tests")" ]] || continue
     offenders+=("$(git log -1 --format='%h %s' "$commit")")
   done < <(git log --no-merges --format=%H "$base..HEAD")
 

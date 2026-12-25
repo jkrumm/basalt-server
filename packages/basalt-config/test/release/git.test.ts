@@ -6,7 +6,7 @@ import { afterAll, afterEach, beforeAll, expect, test } from 'bun:test'
 import { chmod, mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { forgetHung, git, gitOrNull, lines } from './git.ts'
+import { forgetHung, git, gitOrNull, lines } from '../../src/release/git.ts'
 
 let dir = ''
 let path = ''

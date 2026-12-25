@@ -1,13 +1,15 @@
 #!/usr/bin/env bash
-# The front door to a release (make release-dry, make release). It releases origin/master, never the local
-# tree: preview, one confirmation on the version, the release workflow, the publish workflow it dispatches, then
-# the registry until it serves that version. Nobody dispatches either workflow by hand.
+# The front door to a release: the dry and release verbs of basalt-release (cli.ts), which reads the arguments and
+# starts this in the root of the releasing repo. It releases origin/master, never the local tree: preview, one
+# confirmation on the version, the release workflow, the publish workflow it dispatches, then the registry until it
+# serves that version. Nobody dispatches either workflow by hand.
 #
-# usage: scripts/release.sh <dry|release> <package>
+# usage: release.sh dry <package>
+#        release.sh release <package> <check workflow> <command after the publish, or ''>
 # exit: 0 done or nothing due, 1 refused or failed, 2 usage,
 #       3 published and the registry still serves the previous version (do not release again)
 
-REPO=jkrumm/basalt-server
+CLI="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/cli.ts"
 REGISTRY_TIMEOUT="${REGISTRY_TIMEOUT:-3600}"
 REGISTRY_INTERVAL="${REGISTRY_INTERVAL:-10}"
 RUN_APPEAR_TIMEOUT=180
@@ -92,29 +94,15 @@ fi
 
 set -euo pipefail
 
-mode="${1:-}"
-name="${2:-}"
-case "$mode" in
-  dry | release) ;;
-  *)
-    echo "usage: $0 <dry|release> <package>" >&2
-    exit 2
-    ;;
-esac
-if [ -z "$name" ]; then
-  echo "release: PKG is required, there is no default: make release PKG=basalt-config" >&2
-  exit 2
-fi
+mode="$1"
+name="$2"
+check_workflow="${3:-}"
+after_publish="${4:-}"
 
-cd "$(dirname "$0")/.."
-# release-notes.ts runs the changie that package.json pins from node_modules: a fresh worktree has none until it is installed.
-if [ ! -f node_modules/changie/npm/changie.js ]; then
-  bun install --frozen-lockfile >&2
-fi
 git fetch --quiet --tags origin master
 sha=$(git rev-parse origin/master)
-json=$(bun scripts/release-plan.ts "$name" --sha "$sha" --json)
-bun scripts/release-plan.ts "$name" --sha "$sha"
+json=$(bun "$CLI" plan "$name" --sha "$sha" --json)
+bun "$CLI" plan "$name" --sha "$sha"
 [ "$mode" = release ] || exit 0
 
 field() { jq -r "$1 // empty" <<<"$json"; }
@@ -135,14 +123,15 @@ else
 fi
 
 gh auth status >/dev/null 2>&1 || die "gh is not authenticated"
+REPO=$(gh repo view --json nameWithOwner --jq .nameWithOwner) || die "gh cannot name this repository"
 before=$(registry_version "$name") || die "cannot read the registry"
 # Without the name on npm there is no trusted publisher, and a tag would be cut that nothing can publish.
-[ -n "$before" ] || die "$name is not on npm yet: run scripts/npm-bootstrap.sh $name first (docs/release.md)"
-# release.yml refuses a commit ci has not passed, and that refusal is a red run on the commit: ask before dispatching.
+[ -n "$before" ] || die "$name is not on npm yet: set the name up first, as this repo's release notes say (docs/release.md or AGENTS.md)"
+# release.yml refuses a commit the check workflow has not passed, and that refusal is a red run on the commit: ask before dispatching.
 if [ "$resume" = 0 ]; then
-  green=$(gh run list --repo "$REPO" --workflow ci.yml --commit "$sha" --event push \
-    --json conclusion --jq 'any(.[]; .conclusion == "success")') || die "cannot read ci's runs"
-  [ "$green" = true ] || die "ci has no successful push run on $sha: wait for it, then release again"
+  green=$(gh run list --repo "$REPO" --workflow "$check_workflow" --commit "$sha" --event push \
+    --json conclusion --jq 'any(.[]; .conclusion == "success")') || die "cannot read the runs of $check_workflow"
+  [ "$green" = true ] || die "$check_workflow has no successful push run on $sha: wait for it, then release again"
 fi
 
 confirm "$version"
@@ -158,4 +147,11 @@ else
   follow release.yml "release $tag" "$release_before"
 fi
 follow publish.yml "publish $tag" "$publish_before"
-await_registry "$name" "$version" "$before"
+registry=0
+await_registry "$name" "$version" "$before" || registry=$?
+# Published, served or still propagating: the command runs either way, and its failure is no failed release.
+if [ -n "$after_publish" ] && { [ "$registry" = 0 ] || [ "$registry" = 3 ]; }; then
+  bash -c "$after_publish \"\$1\"" after-publish "$version" ||
+    echo "release: $tag is published, but the command after it failed: $after_publish $version" >&2
+fi
+exit "$registry"

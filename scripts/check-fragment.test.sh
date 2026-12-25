@@ -70,6 +70,10 @@ new_repo; commit 'fix(reference): typo' apps/reference/a.txt
 expect 'fix outside the packages passes' pass
 new_repo; commit 'fix: test only' packages/server/src/a.test.ts
 expect 'fix touching only tests passes' pass
+new_repo; commit 'fix: test support' packages/server/test/support/a.ts packages/server/tests/a.ts packages/server/src/a.test.tsx
+expect 'fix touching only test support passes' pass
+new_repo; commit 'fix: the template' packages/server/template/test/a.ts
+expect 'fix of a test directory that ships fails without a fragment' fail
 new_repo; commit $'fix: never shipped\n\nChangelog: none' packages/server/src/a.ts
 expect 'the Changelog: none trailer passes' pass
 new_repo; commit 'fix!: break x' packages/server/src/a.ts

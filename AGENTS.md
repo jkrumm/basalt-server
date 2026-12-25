@@ -4,7 +4,7 @@ One public repo for two npm packages and the app that proves them:
 
 | Path | What |
 |-|-|
-| `packages/basalt-config` | `basalt-config`: oxlint base, format keys, tsconfig base, exact tool versions |
+| `packages/basalt-config` | `basalt-config`: oxlint base, format keys, tsconfig base, exact tool versions, release tool |
 | `packages/server` | `basalt-server`: telemetry bootstrap, lifecycle and health, test kit, Elysia plugins, backend lint preset |
 | `apps/reference` | the reference server, first consumer of both packages |
 
@@ -116,6 +116,7 @@ An accepted ask becomes a row in this repo's plan folder `docs/plan/` and a rele
 - **Pull requests only.** One pull request per Issue, merged once CI is green on its head. Commits are conventional.
 - **`make check` is the whole gate.** CI runs it, then `make image`, which needs Docker and so stays out of `check`.
 - **A part enters a package when two servers already wrote it,** the reference app uses it, and one named server adopts it in that release.
+- **Release and check tooling enters `basalt-config`** when two repos wrote it and a third repo adopts it, without a use in the reference app.
 - **Nothing is synced into a consumer.** A consumer imports, extends by path, or calls. The one scaffold is `basalt-server init`, run once for a new server; an existing server is never re-templated.
 - **Every dependency is pinned exactly.** A new version waits seven days before it is taken. The one range is the
   `basalt-config` peer of `basalt-server`: an exact one would nest a second base beside the consumer's.
