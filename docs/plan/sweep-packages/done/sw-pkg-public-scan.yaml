@@ -3,6 +3,8 @@ kind: feature
 prio: 10
 after:
   - "sw-pkg-release-core"
+issue: 11342
+outcome: done
 facts:
   why: |-
     scripts/public-scan.ts and its test are byte-identical in free-planning-poker (121 and 137 lines), copied by hand. Other public repos of the same owner have no scan at all, and the sweep of 2026-12-24 found private names or values in tracked files of several repos.
