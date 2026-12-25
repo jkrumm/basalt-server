@@ -1,0 +1,4 @@
+project: basalt-server
+kind: Changed
+body: The effect, @effect/opentelemetry, @effect/sql-pg and typebox peers move to their 4.2.1 and 1.4.10 patch releases; a PgPool no longer starts a sql.connect span for a checkout that only waits on tracing-disabled callers.
+time: 2026-12-25T20:51:34.030645+01:00

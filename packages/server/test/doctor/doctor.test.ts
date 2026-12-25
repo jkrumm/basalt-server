@@ -555,7 +555,7 @@ const strictServer = ({
 } = {}) =>
   server({
     manifest: {
-      dependencies: { 'basalt-server': '1.0.0', effect: '4.2.0' },
+      dependencies: { 'basalt-server': '1.0.0', effect: '4.2.1' },
       devDependencies: {
         '@effect/tsgo': '0.74.4',
         'basalt-config': '2.0.0',
@@ -1266,8 +1266,8 @@ describe('effect', () => {
       manifest: {
         dependencies: {
           'basalt-server': '1.0.0',
-          effect: '4.2.0',
-          '@effect/sql-pg': '4.2.0',
+          effect: '4.2.1',
+          '@effect/sql-pg': '4.2.1',
           ...fixture.dependencies,
         },
         devDependencies: trio,
@@ -1320,7 +1320,7 @@ describe('effect', () => {
       '@effect/sql-pg',
       '@effect/platform-bun',
     ])
-    expect(found[2]).toContain('pin exactly "4.2.0"')
+    expect(found[2]).toContain('pin exactly "4.2.1"')
   })
 
   test('the language service packages keep their own versions', async () => {
