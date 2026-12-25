@@ -8,9 +8,14 @@ import { problemFromError, problemResponse, type ProblemDocument } from '../elys
 import { isDatabaseUnavailable } from './outage.ts'
 import { ClientGone } from './run.ts'
 
-/** One document per tag of `Tagged`: a tag with no document does not compile. */
+/**
+ * One document per tag of `Tagged`, or a function of that tag's error returning one: a tag with no document does not
+ * compile.
+ */
 export type TaggedProblems<Tagged extends { readonly _tag: string }> = {
-  readonly [Tag in Tagged['_tag']]: ProblemDocument
+  readonly [Tag in Tagged['_tag']]:
+    | ProblemDocument
+    | ((error: Extract<Tagged, { readonly _tag: Tag }>) => ProblemDocument)
 }
 
 /**
@@ -22,12 +27,17 @@ export type TaggedProblems<Tagged extends { readonly _tag: string }> = {
 export function createErrorProblem<Tagged extends { readonly _tag: string }>(
   documents: TaggedProblems<Tagged>,
 ): (error: unknown, report: (error: unknown) => void) => Response {
-  const byTag: Readonly<Record<string, ProblemDocument>> = documents
+  const byTag: Readonly<Record<string, ProblemDocument | ((error: never) => ProblemDocument)>> =
+    documents
   const tags = Object.keys(byTag)
   return (error, report) => {
     if (error instanceof ClientGone) return new Response(null, { status: 499 })
     const tag = tags.find((each) => Predicate.isTagged(error, each))
     const tagged = tag === undefined ? undefined : byTag[tag]
+    if (typeof tagged === 'function') {
+      // The tag was just matched, so this is the error the function takes.
+      return problemResponse((tagged as (error: unknown) => ProblemDocument)(error))
+    }
     if (tagged) return problemResponse(tagged)
     if (isDatabaseUnavailable(error)) {
       return problemResponse(

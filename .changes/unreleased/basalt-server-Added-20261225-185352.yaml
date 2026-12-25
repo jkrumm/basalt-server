@@ -1,0 +1,4 @@
+project: basalt-server
+kind: Added
+body: A 422 for a refused body now carries `fieldErrors` (field name to message, never the sent value), and a TaggedProblems value may be a function of the tag's error.
+time: 2026-12-25T18:53:52.103119+01:00

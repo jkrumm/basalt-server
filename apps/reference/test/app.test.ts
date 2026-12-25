@@ -208,7 +208,7 @@ test.each([
   ['a body that does not match', '{"body":1}', 422, 'validation', 'Unprocessable Content'],
   ['a body that is no JSON', '{', 400, 'bad_request', 'Bad Request'],
 ])(
-  'answers %s with exactly type, title, status and detail',
+  'answers %s with type, title, status and detail, and the refused fields',
   async (_name, body, status, type, title) => {
     const { call, reported } = await setup()
     const response = await call('/notes', { body })
@@ -220,8 +220,9 @@ test.each([
       status === 422
         ? 'The request body does not match its schema.'
         : 'The request could not be read.'
-    // Nothing of the schema or the input, with or without NODE_ENV=production.
-    expect(await response.json()).toEqual({ type, title, status, detail })
+    // Nothing of the input, with or without NODE_ENV=production.
+    const fields = status === 422 ? { fieldErrors: { body: expect.any(String) } } : {}
+    expect(await response.json()).toEqual({ type, title, status, detail, ...fields })
     expect(reported).toEqual([])
   },
 )
