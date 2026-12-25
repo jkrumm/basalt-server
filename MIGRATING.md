@@ -169,7 +169,7 @@ fixes of part 3.
      `.use(openapi(...))` fails as TS2769 (lint: `no-unsafe-class-instance-assignment`).
   4. Do not take `@elysia/opentelemetry`: it cannot drop the URL, the query, the user agent or the client address (part 3).
      Replace the OpenTelemetry plugin of Elysia 1 with `requestSpan` from `basalt-server/elysia`, first in the chain, and delete
-     any span processor that scrubbed what the plugin recorded: `requestSpan` records method, route, status code and, on a 5xx, `error.type` (the class of a thrown error, else the status code) only.
+     any span processor that scrubbed what the plugin recorded: `requestSpan` records method, route, status code and, on a 5xx, `error.type` (the name of a thrown error, its class name where the name is only "Error", else the status code) only.
   5. Fix the breaks of part 3 that your code meets.
 - **(c) Step 5 of "Adopting 1.0"**, one commit for each part it names: `bearer`, `requestSpan` (if not done in b), `sseResponse`,
   `createFeed`, `sseSchema`, `checkContract`. The guard stays in `onRequest` and refuses with a `Response`. A cookie session is `bearer`'s `authenticate`; any other guard is written the same way: part 3.
