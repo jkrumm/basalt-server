@@ -1,0 +1,24 @@
+title: "A composite action tells a master push whether its tree is already proven"
+kind: feature
+prio: 20
+facts:
+  why: |-
+    Two repos carry the same scripts/ci-proven.ts and test (272 and 127 lines, byte-identical), and a third is about to copy them. Both copies share a fault that has already switched the same script off elsewhere: gh's answer runs through spawnSync, whose buffer ends at 1 MiB, so a long run list reads as "cannot be read" and the whole gate runs again.
+  what: |-
+    A new .github/actions/proven/action.yml, scripts/ci-proven.ts and scripts/ci-proven.test.ts (from rollhook, scripts/ci-proven.ts), docs/check-workflow.md.
+  change: |-
+    1. A composite action without inputs and with one output, run: it runs the script with Bun through $GITHUB_ACTION_PATH and passes github.token as GH_TOKEN. The caller keeps its checkout of package.json, setup-bun, continue-on-error and the permissions actions: read and pull-requests: read.
+    2. The script lies in scripts/, where tsconfig.json and the test run reach it. The conditions of judge() stay as they are; any doubt gives an empty output.
+    3. spawnSync gets a buffer of 32 MiB, and a spawn error is named in the job summary.
+    4. Tests with a gh stub cover the ports as well, so the coverage floor holds; one answer is larger than 1 MiB.
+    5. docs/check-workflow.md: a caller example, pinned to a commit.
+  acceptance: |-
+    - The test with the answer above 1 MiB is red without the buffer.
+    - make check passes. The ship names the merge commit callers pin.
+    - The first adopter's run on a merged pull request skips its matrix and names the run it stands on (its own row proves it).
+  evidence: |-
+    Both copies and the third repo's plan were read by a hunter and a second reader on 2026-12-25; about 320 lines fewer once both adopted, about 720 against a third copy. Nothing was run.
+  decided: |-
+    An action pinned by commit, not a package export: the job runs before any install. The sweep's.
+  not: |-
+    The scripts of basalt-ui and software-factory differ on purpose and stay. No changie fragment: the npm packages do not change.

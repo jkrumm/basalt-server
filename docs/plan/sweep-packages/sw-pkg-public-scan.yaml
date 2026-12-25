@@ -1,0 +1,23 @@
+title: "basalt-config ships the public scan, so every public repo can run it"
+kind: feature
+prio: 10
+after:
+  - "sw-pkg-release-core"
+facts:
+  why: |-
+    scripts/public-scan.ts and its test are byte-identical in free-planning-poker (121 and 137 lines), copied by hand. Other public repos of the same owner have no scan at all, and the sweep of 2026-12-24 found private names or values in tracked files of several repos.
+  what: |-
+    scripts/public-scan.ts, scripts/public-scan.test.ts, packages/basalt-config (package.json exports and bin, README.md, src/public-scan.ts, test/), Makefile:64, AGENTS.md, docs/free-planning-poker-harvest.md:29.
+  change: |-
+    Move the scan and its test into packages/basalt-config; export main and scanText as basalt-config/public-scan and add a bin. The default directory becomes the working directory. scripts/public-scan.ts stays as a file of a few lines that calls main: the plan check of the factory's CLI runs that path in any checkout that has it.
+    README: how a public repo turns it on (one line in make check), what it knows (shapes, never names) and how a false positive is handled.
+  acceptance: |-
+    - bun scripts/public-scan.ts prints the same verdict as before in this repo, and a planted address in a scratch repo exits 1.
+    - factory plan check docs/plan still prints the scan's lines for a planted value in a plan file (try it, do not commit it).
+    - make check passes. One basalt-config fragment.
+  evidence: |-
+    Both files compared byte for byte on 2026-12-25; the plan check's use was read in the CLI's source. Re-check before acting.
+  decided: |-
+    Opt-in: no preset or doctor asks for it. The sweep's.
+  not: |-
+    Rules for names: the scan knows shapes only. The factory's own scanner, which has an allow list, stays where it is.

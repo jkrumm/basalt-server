@@ -1,0 +1,21 @@
+title: "basalt-config 2.1.0 goes to npm with the release tool and the public scan"
+kind: chore
+prio: 10
+seat:
+  role: "light"
+needs:
+  - "sw-pkg-release-core"
+  - "sw-pkg-public-scan"
+facts:
+  why: |-
+    Four adopting repos wait for this release: three for the release tool, one for the public scan.
+  what: |-
+    .changes/unreleased/basalt-config.lead.md and the release of packages/basalt-config; docs/release.md says how.
+  change: |-
+    Read the unreleased basalt-config fragments and write the lead (one to three sentences, with a title). Land it, wait for a green ci run on master, then make release PKG=basalt-config. The first release runs from the workspace source, so a fault in the moved tool shows here and not in an adopter.
+  acceptance: |-
+    npm view basalt-config version prints the new version, and make release-dry PKG=basalt-config prints "no release is due". The packed bin prints its plan in one adopter's checkout after an install, quoted.
+  decided: |-
+    A minor: additions only. The sweep's.
+  not: |-
+    A release of basalt-server. The adopters' bumps: each has its own row behind this release.
