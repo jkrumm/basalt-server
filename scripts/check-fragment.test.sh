@@ -49,9 +49,9 @@ expect 'feat on the other package with no fragment fails and names it' fail 'cha
 new_repo; commit 'feat: config key' packages/basalt-config/src/a.ts; fragment 'docs: note' basalt-config
 expect 'a basalt-config fragment covers packages/basalt-config' pass
 new_repo; commit 'feat: config key' packages/basalt-config/src/a.ts; fragment 'docs: note' basalt-server
-expect 'a fragment of the other package does not count' fail 'feat/fix commits change basalt-config'
+expect 'a fragment of the other package does not count' fail 'released commits change basalt-config'
 new_repo; commit 'feat: both' packages/basalt-config/src/a.ts packages/server/src/a.ts; fragment 'docs: note' basalt-config
-expect 'a commit on both packages needs a fragment of each' fail 'feat/fix commits change basalt-server'
+expect 'a commit on both packages needs a fragment of each' fail 'released commits change basalt-server'
 new_repo; commit 'feat: both' packages/basalt-config/src/a.ts packages/server/src/a.ts; fragment 'docs: one' basalt-config; fragment 'docs: two' basalt-server
 expect 'a fragment of each passes' pass
 new_repo; printf 'kind: Fixed\nbody: x\n' > .changes/unreleased/Fixed-1.yaml && git add -A && git commit -qm 'docs: note'
@@ -74,6 +74,14 @@ new_repo; commit $'fix: never shipped\n\nChangelog: none' packages/server/src/a.
 expect 'the Changelog: none trailer passes' pass
 new_repo; commit 'fix!: break x' packages/server/src/a.ts
 expect 'a breaking fix with no fragment fails' fail
+for message in 'perf: faster x' 'revert: drop x' 'Revert "feat: x"' 'refactor!: drop x' \
+  $'refactor: drop x\n\nBREAKING CHANGE: x is gone'; do
+  subject="${message%%$'\n'*}"
+  new_repo; commit "$message" packages/server/src/a.ts
+  expect "$subject with no fragment fails" fail 'changie new --projects basalt-server'
+  fragment 'docs: note' basalt-server
+  expect "$subject with a fragment passes" pass
+done
 new_repo; git checkout -q master && fragment 'chore: old fragment' basalt-server && git checkout -q topic && git merge -q --ff-only master
 git rm -q .changes/unreleased/basalt-server-Fixed-1.yaml
 printf 'project: basalt-server\nkind: Fixed\nbody: x\n' > .changes/unreleased/basalt-server-Fixed-2.yaml

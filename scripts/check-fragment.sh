@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
-# Release-notes gate (repo-standards release.md): a branch with a feat or fix commit under the product paths
-# must add a changie fragment under .changes/unreleased/. A commit that needs no release note says so with the
-# trailer "Changelog: none" (a fix for a bug that never shipped).
+# Release-notes gate (repo-standards release.md): a branch with a commit under the product paths that the release
+# plan releases (levelOf in scripts/release-plan.ts: feat, fix, perf, revert, git's own 'Revert "..."' subject, a
+# "!" on any type, a BREAKING CHANGE footer) must add a changie fragment under .changes/unreleased/. A commit that
+# needs no release note says so with the trailer "Changelog: none" (a fix for a bug that never shipped).
 # Each package has its own version line: the fragment names its package (`project:`), a commit that touches a
 # package needs one of that package, and a fragment without a known package fails, since changie would drop it.
 #
@@ -42,6 +43,15 @@ while IFS= read -r fragment; do
   [[ -n "$fragment" ]] && added+=("$fragment")
 done < <(git diff --name-only --no-renames --diff-filter=A "$base" HEAD -- '.changes/unreleased/*.yaml')
 
+releases() { # <commit>; the header and footer rules of levelOf
+  local subject header='^[[:alnum:]_]+(\([^\)]*\))?(!)?:'
+  subject="$(git log -1 --format=%s "$1")"
+  [[ "$subject" == 'Revert "'* ]] && return 0
+  [[ "$subject" =~ $header ]] || return 1
+  [[ -n "${BASH_REMATCH[2]}" || "$subject" =~ ^(feat|fix|perf|revert)[\(:] ]] && return 0
+  git log -1 --format=%B "$1" | grep -E '^BREAKING[ -]CHANGE: ' >/dev/null
+}
+
 has_fragment() { # <project>
   local fragment
   for fragment in ${added[@]+"${added[@]}"}; do
@@ -56,8 +66,7 @@ for entry in "${PACKAGES[@]}"; do
   offenders=()
   while IFS= read -r commit; do
     [[ -n "$commit" ]] || continue
-    subject="$(git log -1 --format=%s "$commit")"
-    [[ "$subject" =~ ^(feat|fix)(\([^\)]*\))?!?: ]] || continue
+    releases "$commit" || continue
     git log -1 --format=%B "$commit" | grep -qix 'Changelog: none' && continue
     # What a user of the package can notice: its directory without test files.
     [[ -n "$(git diff-tree --no-commit-id --name-only -r "$commit" -- "$dir" ':(exclude)**/*.test.ts')" ]] || continue
@@ -68,7 +77,7 @@ for entry in "${PACKAGES[@]}"; do
   has_fragment "$project" && continue
   failed=1
   {
-    echo "check-fragment: feat/fix commits change $project, and the branch adds no release-note fragment for it:"
+    echo "check-fragment: released commits change $project, and the branch adds no release-note fragment for it:"
     printf '  %s\n' "${offenders[@]}"
     echo "Write one sentence for the user, in the same commit:"
     echo "  bunx changie new --projects $project --kind <Added|Changed|Fixed|Removed|Security> --body \"<sentence>\" --interactive=false"

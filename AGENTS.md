@@ -95,7 +95,7 @@ undone by going back to an earlier release, so it must still work with the relea
 
 ## Release notes
 
-A `feat` or `fix` commit under `packages/basalt-config` or `packages/server` adds one sentence for a user of the package, in the same commit, one fragment per package it touches:
+A commit under `packages/basalt-config` or `packages/server` that releases (`feat`, `fix`, `perf`, `revert`, git's `Revert "..."`, a `!` on any type, a `BREAKING CHANGE` footer) adds one sentence for a user of the package, in the same commit, one fragment per package it touches:
 
 `bunx changie new --projects <basalt-config|basalt-server> --kind <Added|Changed|Fixed|Removed|Security> --body "<sentence>" --interactive=false`
 

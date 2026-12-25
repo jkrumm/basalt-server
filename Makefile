@@ -98,7 +98,7 @@ template-check: ## Generate a server with `basalt-server init` from the packed p
 consumer-check: ## Run a server's own gate against the packed packages: REPO=<name> [PKG=<dir>] [TARGET=<target>]
 	@bun scripts/consumer-check.ts "$(REPO)" "$(PKG)" "$(TARGET)"
 
-check-fragment: ## A feat or fix commit on a package path needs a changie fragment (plus the gate's own test)
+check-fragment: ## A releasing commit on a package path needs a changie fragment (plus the gate's own test)
 	@bash scripts/check-fragment.test.sh
 	@bash scripts/check-fragment.sh origin/master
 
