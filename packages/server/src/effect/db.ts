@@ -5,11 +5,13 @@
 import * as PgClient from '@effect/sql-pg/PgClient'
 import * as PgDrizzle from 'drizzle-orm/effect-postgres'
 import { migrate } from 'drizzle-orm/effect-postgres/migrator'
+import * as Cause from 'effect/Cause'
 import * as Context from 'effect/Context'
 import * as Effect from 'effect/Effect'
 import * as Layer from 'effect/Layer'
 import * as Redacted from 'effect/Redacted'
 import * as SqlClient from 'effect/sql/SqlClient'
+import { isSqlError, LockTimeoutError, StatementTimeoutError } from 'effect/sql/SqlError'
 import { Transactions } from './transactions.ts'
 
 export { isDatabaseUnavailable } from './outage.ts'
@@ -68,25 +70,59 @@ export type MigrateOptions = {
   readonly lockNamespace: number
   /** the second integer; default 1 */
   readonly lockKey?: number
+  /** how long a migration statement waits for each lock; default 10_000, 0 means no limit */
+  readonly lockTimeoutMs?: number
+  /** how long one migration statement may take, lock waits included; default 600_000, 0 means no limit */
+  readonly statementTimeoutMs?: number
+}
+
+/**
+ * A query error names the statement and never why it failed, and a boot line prints no more than that. When the
+ * database ended the statement at a limit, say so. The `cause` stays the one of the query error, so
+ * `isDatabaseUnavailable` answers as before.
+ */
+const namingTheLimit = <E>(error: E, limits: string): E | Error => {
+  if (!(error instanceof Error) || !Cause.isCause(error.cause)) return error
+  for (const reason of error.cause.reasons) {
+    if (!Cause.isFailReason(reason) || !isSqlError(reason.error)) continue
+    const failure = reason.error.reason
+    if (!(failure instanceof LockTimeoutError) && !(failure instanceof StatementTimeoutError))
+      continue
+    const said = failure.cause instanceof Error ? failure.cause.message : failure.message
+    return new Error(`${error.message}: ${said} (${limits})`, { cause: error.cause })
+  }
+  return error
 }
 
 /**
  * Applies every migration that has not run yet, so two processes that start together run them one after the
  * other. The lock is held by the transaction the migrator runs in and ends with it, also when the process dies.
- * The connection carries no serving limits: waiting for the lock or building an index may take longer.
+ * The wait for that lock has no limit, not even the role's own. Each migration statement then runs under
+ * `lockTimeoutMs` and `statementTimeoutMs`: DDL that waits for a lock makes every later query on its table wait.
  */
 export const migrateOnStart = (options: MigrateOptions) =>
   Effect.gen(function* () {
     const sql = yield* SqlClient.SqlClient
     const database = yield* makeDatabase
+    const lockMs = options.lockTimeoutMs ?? 10_000
+    const statementMs = options.statementTimeoutMs ?? 600_000
+    // For this transaction only, as SET LOCAL does; unlike SET it takes parameters.
+    const limit = (lock: number, statement: number) =>
+      sql`SELECT set_config('lock_timeout', ${String(lock)}, true), set_config('statement_timeout', ${String(statement)}, true)`
     yield* sql.withTransaction(
       Effect.gen(function* () {
+        yield* limit(0, 0)
         yield* sql`SELECT pg_advisory_xact_lock(${options.lockNamespace}, ${options.lockKey ?? 1})`
+        yield* limit(lockMs, statementMs)
         yield* migrate(database, {
           migrationsFolder: options.migrationsFolder,
           migrationsSchema: options.migrationsSchema,
           migrationsTable: '__drizzle_migrations',
-        })
+        }).pipe(
+          Effect.mapError((error) =>
+            namingTheLimit(error, `lock_timeout ${lockMs} ms, statement_timeout ${statementMs} ms`),
+          ),
+        )
       }),
     )
   }).pipe(

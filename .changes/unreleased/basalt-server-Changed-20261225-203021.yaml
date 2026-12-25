@@ -1,0 +1,4 @@
+project: basalt-server
+kind: Changed
+body: migrateOnStart now ends a migration statement that waits more than 10 s for a lock or runs longer than 10 min (options lockTimeoutMs and statementTimeoutMs, 0 means no limit), says which limit it hit, and waits for another process's migrations without limit.
+time: 2026-12-25T20:30:21.293483+01:00
