@@ -1,0 +1,4 @@
+project: basalt-server
+kind: Changed
+body: The OpenTelemetry SDK packages move to 3.2.0 and the OTLP proto exporters to 0.303.0; shutdown and forceFlush now wait for every span processor, log record processor and metric reader before they settle.
+time: 2026-12-25T20:38:15.121835+01:00
