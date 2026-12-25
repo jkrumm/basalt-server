@@ -7,6 +7,8 @@ paths:
   - 'scripts/check-fragment.sh'
   - 'scripts/check-fragment.test.sh'
   - 'AGENTS.md'
+issue: 10654
+outcome: done
 facts:
   why: |-
     doctor reports config-direct, but refuses an allow for it as "no rule id"; the rule shipped in basalt-server 4.0.0, so this fix takes a fragment. effect-preset reads only direct extends, so a preset behind a shared base is a false finding. The fragment gate asks only feat and fix for a fragment, while the release plan also releases perf, revert and breaking commits: such a change passes CI and is refused at the release.
