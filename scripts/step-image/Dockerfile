@@ -23,9 +23,13 @@ RUN chmod 666 /etc/passwd
 ENV PG_BIN_DIR=/usr/lib/postgresql/16/bin
 ENV PATH=/usr/lib/postgresql/16/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
 
-RUN curl -fsSL -o /tmp/bun.zip "https://github.com/oven-sh/bun/releases/download/bun-v$BUN/bun-linux-x64.zip" \
- && unzip -q /tmp/bun.zip -d /tmp && mv /tmp/bun-linux-x64/bun /usr/local/bin/bun && ln -s bun /usr/local/bin/bunx \
- && rm -rf /tmp/bun.zip /tmp/bun-linux-x64
+# The MacBook step host is ARM and runs the image natively: under x86 emulation oxlint cannot start tsgolint ("Cannot
+# allocate memory") and the lint tests fail there. Bun names that architecture aarch64, Node arm64.
+RUN arch=$(dpkg --print-architecture) && case "$arch" in amd64) bun=x64 ;; arm64) bun=aarch64 ;; *) exit 1 ;; esac \
+ && curl -fsSL -o /tmp/bun.zip "https://github.com/oven-sh/bun/releases/download/bun-v$BUN/bun-linux-$bun.zip" \
+ && unzip -q /tmp/bun.zip -d /tmp && mv "/tmp/bun-linux-$bun/bun" /usr/local/bin/bun && ln -s bun /usr/local/bin/bunx \
+ && rm -rf /tmp/bun.zip "/tmp/bun-linux-$bun"
 
-RUN curl -fsSL "https://nodejs.org/dist/v$NODE/node-v$NODE-linux-x64.tar.xz" | tar -xJ -C /usr/local --strip-components=1 \
+RUN arch=$(dpkg --print-architecture) && case "$arch" in amd64) node=x64 ;; arm64) node=arm64 ;; *) exit 1 ;; esac \
+ && curl -fsSL "https://nodejs.org/dist/v$NODE/node-v$NODE-linux-$node.tar.xz" | tar -xJ -C /usr/local --strip-components=1 \
  && rm -f /usr/local/CHANGELOG.md /usr/local/LICENSE /usr/local/README.md

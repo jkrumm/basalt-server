@@ -21,7 +21,8 @@ signals:
 steps:
   # oxlint maps 6 GiB at once for the lint preset's JS plugins, so the lint tests abort on a host with less RAM and
   # swap (2026-12-23: iumac's 4 GB VM without swap, 8 red; the VPS passes). `minMemory: 8GiB` keeps the step off any
-  # host whose RAM plus swap is below 8 GiB, so it runs off the mini and never on iumac. `dockerfile` is what it runs in.
+  # host whose RAM plus swap is below 8 GiB. `dockerfile` is what it runs in; `platforms` lets an ARM host (iumac's 10 GiB
+  # step VM) run it natively: emulated, 8 lint tests failed there ("Cannot allocate memory" starting tsgolint).
   test:
     {
       make: test,
@@ -29,6 +30,7 @@ steps:
       remote: true,
       minMemory: 8GiB,
       dockerfile: scripts/step-image/Dockerfile,
+      platforms: [linux/amd64, linux/arm64],
     }
   # the type-aware lint spawns tsgolint, which a step host ran out of memory on ("Cannot allocate memory"); the mini passes it
   check: { make: check, remote: false }
