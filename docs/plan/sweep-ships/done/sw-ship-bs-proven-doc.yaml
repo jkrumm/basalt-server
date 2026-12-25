@@ -5,6 +5,8 @@ seat:
   role: light
 paths:
   - docs/check-workflow.md
+issue: 11089
+outcome: done
 facts:
   why: |-
     9c5594e9e (row sw-pkg-proven-action): docs/check-workflow.md:76 says that under another name than ci.yml the gate always runs. The script always reads the runs of ci.yml (scripts/ci-proven.ts:27, 200, 250). In a repo with a ci.yml a second workflow that follows the example skips its own gate on the green run of ci.yml. A second reader confirmed it by walking the code. Re-check each line before acting.
