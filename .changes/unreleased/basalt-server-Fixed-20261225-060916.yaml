@@ -1,0 +1,4 @@
+project: basalt-server
+kind: Fixed
+body: '`doctor` accepts an allow of `config-direct`, and finds a lint preset reached through a shared base config.'
+time: 2026-12-25T06:09:16.540989+01:00

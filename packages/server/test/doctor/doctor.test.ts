@@ -94,6 +94,16 @@ describe('config-direct', () => {
     expect(await findings(dir)).toEqual([message('.oxlintrc.json')])
   })
 
+  test('the finding can be allowed with a reason', async () => {
+    const dir = await server({
+      manifest: {
+        basaltServer: { doctor: { allow: { 'config-direct': 'the root installs basalt-config' } } },
+      },
+      files: { '.oxlintrc.json': PRESET },
+    })
+    expect(await findings(dir)).toEqual([])
+  })
+
   test('a parent folder that declares basalt-config does not count', async () => {
     const dir = await server({ files: { '.oxlintrc.json': PRESET } })
     await Bun.write(
@@ -1285,6 +1295,14 @@ describe('effect', () => {
         "effect-preset: no oxlint config extends a preset of '@effect/tsgo/oxlint-presets/'",
       ),
     ])
+  })
+
+  test('a preset reached through a base outside the folder counts as extended', async () => {
+    const dir = await effectServer({
+      files: { 'oxlint.effect.json': '{"extends": ["../shared.lint.json"]}' },
+    })
+    await Bun.write(join(dir, '..', 'shared.lint.json'), LINT)
+    expect(await findings(dir)).toEqual([])
   })
 
   test('effect and every @effect package at another version than versions.json is a finding', async () => {

@@ -302,15 +302,9 @@ async function effectChecks({
       .filter((name) => OXLINT_CONFIG.test(name))
       .map(async (name) => ({ name, text: await Bun.file(join(root, name)).text() })),
   )
-  const extended = (suffix: RegExp) =>
-    configs.some(({ text }) => {
-      const extendsList = record(parseJsonc(text))['extends']
-      return (
-        Array.isArray(extendsList) &&
-        extendsList.some((entry) => typeof entry === 'string' && suffix.test(entry))
-      )
-    })
-  if (!extended(/(?:^|\/)basalt-server\/oxlint-effect\.json$/)) {
+  const extended = async (preset: RegExp) =>
+    (await lintConfigs(root, OXLINT_CONFIG, preset)).length > 0
+  if (!(await extended(EFFECT_LINT))) {
     add(
       'package.json',
       1,
@@ -318,7 +312,7 @@ async function effectChecks({
       `no oxlint config extends '${EFFECT_PRESET}': add it to the config the Effect lint (effect-tsgo oxlint) runs`,
     )
   }
-  if (!extended(/(?:^|\/)@effect\/tsgo\/oxlint-presets\/[\w-]+\.json$/)) {
+  if (!(await extended(/(?:^|\/)@effect\/tsgo\/oxlint-presets\/[\w-]+\.json$/))) {
     add(
       'package.json',
       1,
@@ -750,6 +744,7 @@ async function diagnose(dir: string, entry?: string): Promise<Report> {
     LINE_RULES.map((rule) => rule.rule).concat(
       'local-plugin',
       'pin',
+      'config-direct',
       'effect-preset',
       'effect-layout',
       'effect-tools',
