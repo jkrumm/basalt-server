@@ -80,21 +80,18 @@ async function inProduction<Result>(run: () => Promise<Result>): Promise<Result>
 test.each([
   ['development', <Result>(run: () => Promise<Result>) => run()],
   ['production', inProduction],
-])(
-  'a refused body names its nested and missing fields, never a value (%s)',
-  async (_name, run) => {
-    const text = await run(() => refuse('/order', { lines: [{ qty: 's3cret' }], note: 's3cret' }))
-    expect(text).not.toContain('s3cret')
-    expect(JSON.parse(text)).toMatchObject({
-      detail: 'The request body does not match its schema.',
-      fieldErrors: {
-        'a/b': 'is required',
-        'lines[0].sku': 'is required',
-        'lines[0].qty': 'must be number',
-      },
-    })
-  },
-)
+])('a refused body names its nested and missing fields, never a value (%s)', async (_name, run) => {
+  const text = await run(() => refuse('/order', { lines: [{ qty: 's3cret' }], note: 's3cret' }))
+  expect(text).not.toContain('s3cret')
+  expect(JSON.parse(text)).toMatchObject({
+    detail: 'The request body does not match its schema.',
+    fieldErrors: {
+      'a/b': 'is required',
+      'lines[0].sku': 'is required',
+      'lines[0].qty': 'must be number',
+    },
+  })
+})
 
 test('the sentence of a schema is the message of its field', async () => {
   const text = await refuse('/order', { lines: [], note: 1, 'a/b': '' })

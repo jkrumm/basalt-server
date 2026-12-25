@@ -78,7 +78,8 @@ function segmentsOf(issue: object): (string | number)[] {
 
 /** The properties a TypeBox `required` error misses; `undefined` for any other error. */
 function missingOf(issue: object): string[] | undefined {
-  if (!('keyword' in issue) || issue.keyword !== 'required' || !('params' in issue)) return undefined
+  if (!('keyword' in issue) || issue.keyword !== 'required' || !('params' in issue))
+    return undefined
   const { params } = issue
   if (typeof params !== 'object' || params === null || !('requiredProperties' in params)) return []
   const names = params.requiredProperties
