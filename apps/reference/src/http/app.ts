@@ -13,6 +13,7 @@ import type { Note } from '../core/notes.ts'
 import type { AppServices } from '../services/layer.ts'
 import { noteRoutes } from './notes.ts'
 import { openApiRoutes } from './openapi.ts'
+import { isForeign } from './origin.ts'
 import { errorProblem } from './problem.ts'
 import { relayRoutes, RELAY_MAX_BODY_BYTES } from './relay.ts'
 import type { NoteSockets } from './socket.ts'
@@ -51,9 +52,9 @@ export function createApp(deps: AppDeps) {
       bearer({
         tokens: deps.tokens,
         publicPaths: PUBLIC_PATHS,
-        // A tampered or absent cookie answers `undefined`, which the guard refuses with 401.
+        // A foreign request, and a tampered or absent cookie, answer `undefined`, which the guard refuses with 401.
         authenticate: (request) =>
-          deps.sessionSecret === undefined
+          deps.sessionSecret === undefined || isForeign(request)
             ? undefined
             : readSignedCookie(request, { name: 'session', secrets: deps.sessionSecret }),
       }),

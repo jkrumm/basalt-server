@@ -25,7 +25,12 @@ export const memoryNotes = Layer.sync(NoteStore, () => {
     find: (id) => Effect.sync(() => notes.find((note) => note.id === id)),
     list: (limit) =>
       Effect.sync(() =>
-        notes.toSorted((a, b) => b.createdAt.getTime() - a.createdAt.getTime()).slice(0, limit),
+        notes
+          // Equal times by id, as the database orders them.
+          .toSorted(
+            (a, b) => b.createdAt.getTime() - a.createdAt.getTime() || b.id.localeCompare(a.id),
+          )
+          .slice(0, limit),
       ),
     deleteCreatedBefore: (cutoff) =>
       Effect.sync(() => {

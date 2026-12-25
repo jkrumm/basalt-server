@@ -80,19 +80,67 @@ test('the caller name, never the token, is on the request context', async () => 
   expect(await response.json()).toEqual({ caller: 'ci' })
 })
 
-test('a session cookie Elysia signed admits, a tampered one is 401 and a cookie never opens a server without the secret', async () => {
-  const secret = 's'.repeat(40)
-  const login = new Elysia({ cookie: { secrets: secret, sign: ['session'] } }).get(
+const SECRET = 's'.repeat(40)
+
+/** The `session` cookie as Elysia signs it for `ann`. */
+async function sessionCookie() {
+  const login = new Elysia({ cookie: { secrets: SECRET, sign: ['session'] } }).get(
     '/login',
     ({ cookie }) => {
       cookie['session']!.value = 'ann'
       return 'in'
     },
   )
-  const issued = (await login.handle(new Request('http://localhost/login'))).headers
-    .getSetCookie()[0]!
-    .split(';')[0]!
-  const session = await setup({ sessionSecret: secret })
+  const response = await login.handle(new Request('http://localhost/login'))
+  return response.headers.getSetCookie()[0]!.split(';')[0]!
+}
+
+/** A note posted through the cookie door (or with the token) with these headers; TLS ends before the app. */
+async function postWith(headers: Record<string, string>) {
+  const { app } = await setup({ sessionSecret: SECRET })
+  const response = await app.handle(
+    new Request('http://localhost/notes', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', cookie: await sessionCookie(), ...headers },
+      body: '{"body":"hello"}',
+    }),
+  )
+  return response.status
+}
+
+test.each([
+  ['a foreign origin', { origin: 'https://evil.example' }],
+  ['an opaque origin', { origin: 'null' }],
+  ['a sibling site', { 'sec-fetch-site': 'same-site', origin: 'http://localhost' }],
+])('a valid cookie is refused to %s', async (_name, headers) => {
+  expect(await postWith(headers)).toBe(401)
+})
+
+test.each([
+  ['an https origin of its own host', { origin: 'https://localhost' }],
+  ['a same-origin fetch', { 'sec-fetch-site': 'same-origin' }],
+  ['a client that is no browser', {}],
+  ['a token request of another origin', { authorization: `Bearer ${token}`, origin: 'null' }],
+])('takes %s', async (_name, headers) => {
+  expect(await postWith(headers)).toBe(201)
+})
+
+test('a foreign upgrade is refused though it is a GET; a foreign read is not', async () => {
+  const { app } = await setup({ sessionSecret: SECRET })
+  const cookie = await sessionCookie()
+  const status = async (path: string, headers: Record<string, string>) => {
+    const request = new Request(`http://localhost${path}`, {
+      headers: { cookie, origin: 'https://evil.example', ...headers },
+    })
+    return (await app.handle(request)).status
+  }
+  expect(await status('/notes/socket', { upgrade: 'websocket' })).toBe(401)
+  expect(await status('/notes', {})).toBe(200)
+})
+
+test('a session cookie Elysia signed admits, a tampered one is 401 and a cookie never opens a server without the secret', async () => {
+  const issued = await sessionCookie()
+  const session = await setup({ sessionSecret: SECRET })
   const probe = session.app.get('/me', ({ caller }) => ({ caller }))
   const withCookie = (cookie: string) =>
     probe.handle(new Request('http://localhost/me', { headers: { cookie } }))

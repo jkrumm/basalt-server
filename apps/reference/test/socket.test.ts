@@ -14,12 +14,13 @@ afterEach(async () => {
   for (const stop of stops.splice(0)) await stop()
 })
 
-async function setup() {
+async function setup(options: { readonly backpressureLimit?: number } = {}) {
   const fake = await fakeApp()
   const server = fake.app.listen({
     port: 0,
     hostname: '127.0.0.1',
     ...listenOptions(fake.sockets),
+    websocket: { ...fake.sockets.handler, ...options },
   }).server
   if (!server) throw new Error('no server')
   stops.push(() => fake.app.stop(true))
@@ -91,6 +92,20 @@ test('a feed that ends under an open socket closes it with 1013', async () => {
   const { closed } = await connect()
   services.feed.close()
   expect(await closed).toBe(TOO_SLOW)
+})
+
+test('a socket whose buffer is full is closed with 1013, not left short of a note', async () => {
+  const { connect, services } = await setup({ backpressureLimit: 1024 })
+  const { socket, closed } = await connect()
+  const reason = new Promise<string>((resolve) => {
+    socket.addEventListener('close', (event) => resolve(event.reason))
+  })
+  // Published in one turn, so the client reads nothing in between: fewer notes than the feed's backlog, each large.
+  const body = 'x'.repeat(1024 * 1024)
+  for (let n = 0; n < 32; n++) {
+    services.feed.publish({ id: String(n), body, createdAt: new Date(0) })
+  }
+  expect([await closed, await reason]).toEqual([TOO_SLOW, 'the client is too slow'])
 })
 
 test('the drain closes every socket with the drain code and answers how many stayed', async () => {

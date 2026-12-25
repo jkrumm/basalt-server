@@ -22,15 +22,39 @@ async function sources(dir: string): Promise<string[]> {
   return found
 }
 
+/**
+ * The sleeps of a source with their delay in milliseconds: the last argument of `Bun.sleep` or `setTimeout`, when it is
+ * a number. The call is read up to its own closing bracket, so a callback's brackets do not end it.
+ */
+function sleeps(text: string): { readonly call: string; readonly ms: number }[] {
+  return [...text.matchAll(/(?:Bun\.sleep|setTimeout)\(/g)].flatMap((start) => {
+    const from = start.index + start[0].length
+    let depth = 1
+    let end = from
+    for (; end < text.length && depth > 0; end++) {
+      if (text[end] === '(') depth++
+      else if (text[end] === ')') depth--
+    }
+    const delay = /(?:^|,)\s*(\d[\d_]*)\s*,?\s*$/.exec(text.slice(from, end - 1))?.[1]
+    if (delay === undefined) return []
+    return [{ call: text.slice(start.index, end), ms: Number(delay.replaceAll('_', '')) }]
+  })
+}
+
+test('the delay is read as the last argument, past an arrow callback', () => {
+  const planted =
+    'setTimeout(() => done(1), 5_000); Bun.sleep(20); setTimeout(\n  () => {},\n  3000,\n)'
+  expect(sleeps(planted).map((sleep) => sleep.ms)).toEqual([5000, 20, 3000])
+})
+
 test('no test sleeps over a second on the wall clock, bar the one that measures Bun', async () => {
   const long: string[] = []
   for (const file of await sources(TESTS)) {
     if (file.endsWith('clock-discipline.test.ts')) continue
     const text = await readFile(file, 'utf8')
-    for (const match of text.matchAll(/(?:Bun\.sleep|setTimeout)\([^)]*?(\d[\d_]*)\)/g)) {
-      const ms = Number((match[1] ?? '0').replaceAll('_', ''))
+    for (const { call, ms } of sleeps(text)) {
       const name = file.slice(TESTS.length)
-      if (ms > LIMIT_MS && !MEASURES_BUN.has(name)) long.push(`${name}: ${match[0]}`)
+      if (ms > LIMIT_MS && !MEASURES_BUN.has(name)) long.push(`${name}: ${call}`)
     }
   }
   expect(long).toEqual([])
