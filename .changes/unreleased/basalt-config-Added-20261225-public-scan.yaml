@@ -1,0 +1,4 @@
+project: basalt-config
+kind: Added
+body: 'The bin `basalt-public-scan` and the export `basalt-config/public-scan` fail a public repo whose tracked files, or the files named with `--files`, hold an address, an internal host name, a token or a secret reference.'
+time: 2026-12-25T14:00:00Z

@@ -3,7 +3,7 @@ import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
-import { main, scanText } from './public-scan.ts'
+import { main, scanText } from '../src/public-scan.ts'
 
 // Red values are joined here, so that this tracked file holds none of them.
 const ipv4 = [10, 1, 2, 3].join('.')
@@ -65,12 +65,12 @@ async function repo(name: string, files: Record<string, string>): Promise<string
   return dir
 }
 
-async function run(dir: string): Promise<{ code: number; output: string }> {
+async function run(...argv: string[]): Promise<{ code: number; output: string }> {
   const lines: string[] = []
   const log = spyOn(console, 'log').mockImplementation((line) => void lines.push(String(line)))
   const error = spyOn(console, 'error').mockImplementation((line) => void lines.push(String(line)))
   try {
-    return { code: await main([dir]), output: lines.join('\n') }
+    return { code: await main(argv), output: lines.join('\n') }
   } finally {
     log.mockRestore()
     error.mockRestore()
@@ -133,5 +133,46 @@ describe('the public scan', () => {
     await Bun.write(join(dir, 'untracked'), '')
     expect(Bun.spawnSync(['git', 'init', '--quiet'], { cwd: dir }).exitCode).toBe(0)
     expect((await run(dir)).output).toContain('no tracked file to scan')
+  })
+})
+
+describe('the bin', () => {
+  const bin = join(import.meta.dir, '../src/public-scan.ts')
+
+  /** The bin itself, run in `cwd`. */
+  function spawn(cwd: string, ...argv: string[]): { code: number | null; stderr: string } {
+    const { exitCode, stderr } = Bun.spawnSync([bin, ...argv], { cwd })
+    return { code: exitCode, stderr: stderr.toString() }
+  }
+
+  test('scans the working directory when it is named none', async () => {
+    const dir = await repo('cwd', { 'notes.md': ipv4 })
+    const { code, stderr } = spawn(dir)
+    expect(code).toBe(1)
+    expect(stderr).toContain('notes.md:1: ipv4 (')
+  })
+
+  test('--files scans exactly those files, tracked or not, in no repository too', async () => {
+    const dir = join(root, 'loose')
+    await Bun.write(join(dir, 'docs/plan.yaml'), ipv4)
+    await Bun.write(join(dir, 'clean'), 'kept')
+    await Bun.write(join(dir, 'unnamed'), ipv4)
+    const { code, stderr } = spawn(dir, '--files', 'docs/plan.yaml', 'clean')
+    expect(code).toBe(1)
+    expect(stderr).toContain('docs/plan.yaml:1: ipv4 (')
+    expect(stderr).toContain('public scan: 1 finding(s)')
+    expect(spawn(dir, '--files', 'clean').code).toBe(0)
+  })
+
+  test.each([
+    [['--files', 'gone'], 'gone'],
+    [['--files'], 'usage: '],
+    [['--file', 'x'], 'usage: '],
+    [['.', 'x'], 'usage: '],
+  ])('is red for %j', async (argv, message) => {
+    const { code, output } = await run(...argv)
+    expect(code).toBe(1)
+    expect(output).toContain('public scan failed: ')
+    expect(output).toContain(message)
   })
 })

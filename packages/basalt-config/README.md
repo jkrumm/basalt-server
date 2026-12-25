@@ -1,6 +1,6 @@
 # basalt-config
 
-Oxlint base, format keys, tsconfig base, the tool versions they were tested with, and a release tool. Backend and frontend lint presets
+Oxlint base, format keys, tsconfig base, the tool versions they were tested with, a release tool and a public scan. Backend and frontend lint presets
 extend this base; nothing in it is specific to either.
 
 Part of the [`basalt-server`](https://github.com/jkrumm/basalt-server) repo, where its
@@ -191,3 +191,34 @@ What the repo brings:
 
 A test can hold every fragment to valid YAML before it is committed: `parseFragment(path, text)` from
 `basalt-config/release-notes` throws `<path> is not valid YAML: <why>`.
+
+## Public scan
+
+`basalt-public-scan` is for public repos: it fails on tracked files that hold values no public repo should. It is opt-in, and no basalt-config preset or check asks for it.
+
+To turn it on, declare `basalt-config` in `devDependencies` and add this line to the repo's `make check`:
+
+```make
+	bun run basalt-public-scan
+```
+
+| Call | Scans |
+|-|-|
+| `basalt-public-scan [repo-dir]` | The files git tracks in `repo-dir` (default: the working directory) |
+| `basalt-public-scan --files <path...>` | Exactly these files, relative to the working directory, tracked or not |
+
+Each finding is one line, `path:line: rule (first four characters…)`, and exits 1. So does a run that cannot read what it was asked to scan. Binary files are skipped.
+
+It matches shapes only:
+
+- IPv4 addresses, except loopback, `0.0.0.0` and the documentation ranges (RFC 5737)
+- Tailnet and internal host names
+- The usual token formats and private keys
+- A long value given to a name that says it is secret
+- A 1Password reference
+
+It does not find private names, because a list of names to refuse would itself publish them.
+
+There is no allow list. For a false positive, change the value so it no longer has the shape: use a placeholder or a documentation address in a text, or join the value from parts in a test. If a rule is wrong, [open an issue](https://github.com/jkrumm/basalt-server/issues).
+
+From code, `basalt-config/public-scan` exports `main(argv)`, which prints the verdict and returns the exit code, and `scanText(path, text)`, which returns the findings of one text.
