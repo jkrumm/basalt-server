@@ -1,0 +1,23 @@
+title: "A drain that runs out of time leaves a record, and a slow listener says how many requests held it"
+kind: bug
+prio: 20
+seat: {tier: opus, effort: medium, why: "Seat: opus because every server of the fleet stops through this code"}
+paths:
+  - "packages/server/src/lifecycle/lifecycle.ts"
+  - "packages/server/src/lifecycle/listener.ts"
+  - "packages/server/src/lifecycle/DRAIN.md"
+  - "packages/server/src/telemetry/export-report.ts"
+facts:
+  why: |-
+    Argo ran into the 20 s deadline of its drain five times; its local log says "drain: stuck", ClickStack holds no such record in 14 days, because the timer ends the process without a flush. 36 warnings of a slow listener on argo, iris and finances say how long and never what: the holders had to be guessed. And 35 of the factory's error records in 14 days are the line "telemetry export works again", written with console.error.
+  what: |-
+    Record, second reader's verdict and what must be respected: ~/.local/state/plan/sweep/out/errors/groups/drain.json (local to the mini). Re-check every line before acting and leave out what no longer holds. Entry 4, and sf-silent-errors.json entry 9.
+    packages/server/src/lifecycle/lifecycle.ts (the deadline timer records drain.stuck and calls end(1) at once), lifecycle/listener.ts (drainListener), lifecycle/DRAIN.md, packages/server/src/telemetry/export-report.ts:26, their tests.
+  change: |-
+    At the deadline run the last steps that have not begun, bounded by one second in all, then exit 1. drainListener records the number of pending requests and sockets when it closes by force. The recovery line of the export goes to console.info; its failure lines stay. A release note.
+  acceptance: |-
+    Tests with a stand-in collector: a step that never ends still delivers drain.stuck and the process ends within the deadline plus a second; a forced close names one pending request; a recovery writes nothing to stderr. After the bump in argo, ClickStack holds a drain.stuck record at the next stuck stop (0 in 14 days today).
+  decided: |-
+    The scope and each default here are the sweep's (production record of 10 to 24 December 2026), never the owner's. One revert undoes the row.
+  not: |-
+    The length of the deadline and the order of the steps. LaunchAgents that kill earlier: sw-dot-exit-timeout in dotfiles.
