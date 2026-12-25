@@ -7,6 +7,8 @@ paths:
   - 'packages/server/test/effect/transactions.server.test.ts'
   - 'packages/server/test/telemetry/start.test.ts'
   - 'scripts/deploy.test.ts'
+issue: 10653
+outcome: done
 facts:
   why: |-
     The test step is the longest part of the check (p50 129 s on the mini). Four transaction cases wait a fixed 5 s window one after another (20.2 s in CI). The pack test runs in full twice per check, once of it outside the test slot. changie parses 140 fragments on every check, changed or not (3.4 s in CI). One test spins a core for 1.3 s. Times are from CI run 51483486671; the mini's own were not measured.
