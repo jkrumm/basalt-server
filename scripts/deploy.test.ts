@@ -41,7 +41,9 @@ case "$3" in
   clickstack_table) cat "$STATE/points.json" ;;
 esac`,
   ps: `cat "$STATE/etime"`,
-  sleep: `echo "$1" >> "$STATE/sleeps"`,
+  // The full path: a bare `sleep` finds this stub on PATH. The health wait polls each second and would spin without it.
+  sleep: `echo "$1" >> "$STATE/sleeps"
+if [ "$1" = 1 ]; then /bin/sleep 0.1; fi`,
 }
 
 let tmp: string

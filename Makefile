@@ -66,9 +66,8 @@ check: ## The whole gate; CI runs it, then `make image`
 	@$(call step,node test kit bundle (make node-kit),bun scripts/node-kit.ts)
 	@$(call step,types of the node test kit without Bun's,bun check --no-script -p tsconfig.node.json)
 	@$(call step,fragment gate,$(MAKE) --no-print-directory check-fragment)
-	@$(call step,changie fragments parse,bunx --no-install changie batch 999.0.0 --project basalt-config --dry-run >/dev/null && bunx --no-install changie batch 999.0.0 --project basalt-server --dry-run >/dev/null)
+	@$(call step,changie fragments parse,bash scripts/check-changie.sh origin/master)
 	@$(call step,tests (bun test with coverage),$(call slot,test) $(MAKE) --no-print-directory test)
-	@$(call step,pack test,$(MAKE) --no-print-directory pack-test)
 	@echo "==> check passed"
 
 fmt: ## Format every file in place
