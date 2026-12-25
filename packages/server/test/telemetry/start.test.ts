@@ -53,6 +53,26 @@ function receiver(answer: () => Response | Promise<Response>) {
   return { seen, endpoint: server.url.href }
 }
 
+/**
+ * A collector that keeps what it gets, of one signal's path or of all. Protobuf carries its strings as they are, so the
+ * names can be read from the bytes.
+ */
+function collector(path?: string) {
+  const bodies: string[] = []
+  const server = Bun.serve({
+    port: 0,
+    hostname: '127.0.0.1',
+    async fetch(request) {
+      if (path === undefined || new URL(request.url).pathname === path) {
+        bodies.push(await request.text())
+      }
+      return new Response()
+    },
+  })
+  servers.push(server)
+  return { bodies, endpoint: server.url.href }
+}
+
 function start(options: Partial<TelemetryOptions>) {
   telemetry = startTelemetry({ ...resource, ...options })
   return telemetry
@@ -81,18 +101,8 @@ test("a server's own span, metric and log leave through what the package exports
   const tracer = trace.getTracer('server')
   const logger = logs.getLogger('server')
   const tooEarly = metrics.getMeter('server').createCounter('server.too_early')
-  const bodies: string[] = []
-  const server = Bun.serve({
-    port: 0,
-    hostname: '127.0.0.1',
-    // Protobuf carries its strings as they are, so the names can be read from the bytes.
-    async fetch(request) {
-      bodies.push(await request.text())
-      return new Response()
-    },
-  })
-  servers.push(server)
-  const started = start({ endpoint: server.url.href })
+  const { bodies, endpoint } = collector()
+  const started = start({ endpoint })
   const span = tracer.startSpan('server.span', { kind: SpanKind.SERVER })
   span.setStatus({ code: SpanStatusCode.ERROR })
   span.end()
@@ -106,16 +116,7 @@ test("a server's own span, metric and log leave through what the package exports
 })
 
 test('span processors run in order before OTLP export', async () => {
-  const bodies: string[] = []
-  const server = Bun.serve({
-    port: 0,
-    hostname: '127.0.0.1',
-    async fetch(request) {
-      if (new URL(request.url).pathname === '/v1/traces') bodies.push(await request.text())
-      return new Response()
-    },
-  })
-  servers.push(server)
+  const { bodies, endpoint } = collector('/v1/traces')
   const attribute: AttributeValue = 'original-attribute'
   const scrub: SpanProcessor = {
     onStart(span) {
@@ -131,7 +132,7 @@ test('span processors run in order before OTLP export', async () => {
     shutdown: () => Promise.resolve(),
   }
   const started = start({
-    endpoint: server.url.href,
+    endpoint,
     spanProcessors: [
       scrub,
       {
@@ -157,19 +158,10 @@ test('span processors run in order before OTLP export', async () => {
 })
 
 test('an error span leaves with error.type from its exception, which a processor of the server already sees', async () => {
-  const bodies: string[] = []
-  const server = Bun.serve({
-    port: 0,
-    hostname: '127.0.0.1',
-    async fetch(request) {
-      if (new URL(request.url).pathname === '/v1/traces') bodies.push(await request.text())
-      return new Response()
-    },
-  })
-  servers.push(server)
+  const { bodies, endpoint } = collector('/v1/traces')
   const seen: unknown[] = []
   const started = start({
-    endpoint: server.url.href,
+    endpoint,
     spanProcessors: [
       {
         onStart() {},
@@ -190,16 +182,7 @@ test('an error span leaves with error.type from its exception, which a processor
 })
 
 test('log record processors scrub bodies and attributes before OTLP export, in order', async () => {
-  const bodies: string[] = []
-  const server = Bun.serve({
-    port: 0,
-    hostname: '127.0.0.1',
-    async fetch(request) {
-      if (new URL(request.url).pathname === '/v1/logs') bodies.push(await request.text())
-      return new Response()
-    },
-  })
-  servers.push(server)
+  const { bodies, endpoint } = collector('/v1/logs')
   const scrub: LogRecordProcessor = {
     onEmit(record) {
       if (typeof record.body === 'string') {
@@ -212,7 +195,7 @@ test('log record processors scrub bodies and attributes before OTLP export, in o
     shutdown: () => Promise.resolve(),
   }
   const started = start({
-    endpoint: server.url.href,
+    endpoint,
     logRecordProcessors: [
       scrub,
       { ...scrub, onEmit: (record) => void record.setBody(`${String(record.body)} second`) },
@@ -258,17 +241,8 @@ test.each([
 })
 
 test('metricLabels exports only the listed attributes of its instrument', async () => {
-  const bodies: string[] = []
-  const server = Bun.serve({
-    port: 0,
-    hostname: '127.0.0.1',
-    async fetch(request) {
-      bodies.push(await request.text())
-      return new Response()
-    },
-  })
-  servers.push(server)
-  const started = start({ endpoint: server.url.href, metricLabels: { 'a.count': ['build'] } })
+  const { bodies, endpoint } = collector()
+  const started = start({ endpoint, metricLabels: { 'a.count': ['build'] } })
   const counter = metrics.getMeter('test').createCounter('a.count')
   counter.add(1, { build: '1', room: 'x' })
   counter.add(1, { room: 'y' })
@@ -280,17 +254,8 @@ test('metricLabels exports only the listed attributes of its instrument', async 
 })
 
 test('an observable gauge exports only the series observed in the current collection', async () => {
-  const bodies: string[] = []
-  const server = Bun.serve({
-    port: 0,
-    hostname: '127.0.0.1',
-    async fetch(request) {
-      if (new URL(request.url).pathname === '/v1/metrics') bodies.push(await request.text())
-      return new Response()
-    },
-  })
-  servers.push(server)
-  start({ endpoint: server.url.href, metricIntervalMs: 100 })
+  const { bodies, endpoint } = collector('/v1/metrics')
+  start({ endpoint, metricIntervalMs: 100 })
   let collection = 0
   const meter = metrics.getMeter('test')
   meter.createCounter('queue.total').add(1)
@@ -312,17 +277,8 @@ test('an observable gauge exports only the series observed in the current collec
 })
 
 test('process.memory.usage leaves as an up-down counter of bytes without attributes', async () => {
-  const bodies: string[] = []
-  const server = Bun.serve({
-    port: 0,
-    hostname: '127.0.0.1',
-    async fetch(request) {
-      if (new URL(request.url).pathname === '/v1/metrics') bodies.push(await request.text())
-      return new Response()
-    },
-  })
-  servers.push(server)
-  await start({ endpoint: server.url.href }).shutdown()
+  const { bodies, endpoint } = collector('/v1/metrics')
+  await start({ endpoint }).shutdown()
   const sent = bodies.join()
   expect(sent).toContain('process.memory.usage')
   expect(sent).toContain('By')
@@ -346,19 +302,10 @@ test('the event-loop lag gauge reports a stall once', async () => {
 })
 
 test.each([true, false])('eventLoopLag: %p decides the gauge and its timer', async (on) => {
-  const bodies: string[] = []
-  const server = Bun.serve({
-    port: 0,
-    hostname: '127.0.0.1',
-    async fetch(request) {
-      bodies.push(await request.text())
-      return new Response()
-    },
-  })
-  servers.push(server)
+  const { bodies, endpoint } = collector()
   using set = spyOn(globalThis, 'setInterval')
   using cleared = spyOn(globalThis, 'clearInterval')
-  const started = start({ endpoint: server.url.href, eventLoopLag: on })
+  const started = start({ endpoint, eventLoopLag: on })
   // The export interval is a minute, so a timer of 1 s is the sampler's.
   const samplers = set.mock.calls.flatMap(([, ms], call) =>
     ms === 1000 ? [set.mock.results[call]?.value] : [],

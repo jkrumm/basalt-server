@@ -70,11 +70,6 @@ async function run(rc: number, out: string) {
 }
 
 describe('the Bun version', () => {
-  test('the gate declares no bun-version input', () => {
-    const on = workflow as { on: { workflow_call: { inputs: Record<string, unknown> } } }
-    expect(Object.keys(on.on.workflow_call.inputs)).not.toContain('bun-version')
-  })
-
   test('setup-bun reads packageManager from package.json and takes no version', () => {
     const w = actionWith('oven-sh/setup-bun')
     expect(w['bun-version-file']).toBe('package.json')

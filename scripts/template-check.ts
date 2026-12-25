@@ -14,7 +14,7 @@ import { mkdir, mkdtemp, realpath, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { freePort, startServerProcess } from '../packages/server/src/test-kit/index.ts'
-import { COOLDOWN_EXCLUDES, packPackages } from './pack-test.ts'
+import { baseVersion, COOLDOWN_EXCLUDES, packPackages } from './pack-test.ts'
 
 const ROOT = resolve(import.meta.dir, '..')
 const NAME = 'template-probe'
@@ -43,22 +43,6 @@ async function pass(step: string, command: string[], cwd: string) {
     throw new Error(`${step}: ${command.join(' ')} exited ${result.code}\n${result.output}`)
   }
   return result.output
-}
-
-/** A `basalt-config` version inside the peer range of `basalt-server` that npm does not serve. */
-async function baseVersion(): Promise<string> {
-  const manifest: unknown = await Bun.file(join(ROOT, 'packages/server/package.json')).json()
-  const peers =
-    typeof manifest === 'object' && manifest !== null && 'peerDependencies' in manifest
-      ? manifest.peerDependencies
-      : undefined
-  const range =
-    typeof peers === 'object' && peers !== null && 'basalt-config' in peers
-      ? String(peers['basalt-config'])
-      : ''
-  const major = /\d+/.exec(range)?.[0]
-  if (major === undefined) throw new Error('basalt-server has no peer range for basalt-config')
-  return `${major}.999.0`
 }
 
 const scratch = await realpath(await mkdtemp(join(tmpdir(), 'basalt-template-')))

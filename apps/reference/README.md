@@ -184,5 +184,5 @@ allow-list in `tsconfig.json` by name.
 
 Change `src/services/schema.ts`, then `bunx drizzle-kit generate` in this folder and commit `drizzle/`. The drift test
 fails a schema change without one. Drizzle 1.0 keeps one folder per migration; `drizzle-kit up` converted the two of
-0.45, and the 1.0 migrator names the rows of a journal 0.45 wrote on its first run. The first migration was edited to
+0.45. The first migration was edited to
 `CREATE SCHEMA IF NOT EXISTS`, because the migrator creates the schema for its journal first.

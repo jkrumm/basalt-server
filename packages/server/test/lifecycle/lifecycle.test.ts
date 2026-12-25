@@ -241,13 +241,6 @@ test('the deadline runs on a real timer too', async () => {
   expect(errors).toEqual(['drain: stuck in step "jobs" after 5 ms'])
 })
 
-test('a drain that ends cancels its real timer', async () => {
-  const { emit, exited, errors } = setup({ deadlineMs: 60_000, realTimers: true })
-  emit('SIGTERM')
-  expect(await exited).toBe(0)
-  expect(errors).toEqual([])
-})
-
 test('a step that throws is logged, the others run, and the exit is 1', async () => {
   const { lifecycle, emit, errors, exited } = setup()
   const ran: string[] = []

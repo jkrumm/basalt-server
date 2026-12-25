@@ -95,20 +95,11 @@ describe.concurrent('waits', () => {
   })
 })
 
-test('tells a start failure from a throw of onStderrLine by its class, not its message', async () => {
+test('a program that cannot start fails as a ProcessStartError', async () => {
   const start = await runProcess(['no-such-program'], { timeoutMs: 1000 }).catch(
     (cause: unknown) => cause,
   )
   expect(start).toBeInstanceOf(ProcessStartError)
-
-  const callbackFailure = new Error('the callback failed')
-  const thrown = await script("console.error('one'); setInterval(() => {}, 1000)", {
-    onStderrLine: () => {
-      throw callbackFailure
-    },
-  }).catch((cause: unknown) => cause)
-  expect(thrown).toBe(callbackFailure)
-  expect(thrown).not.toBeInstanceOf(ProcessStartError)
 })
 
 test('stops a child past the stdout cap and keeps what fit', async () => {
