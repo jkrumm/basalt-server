@@ -1,6 +1,6 @@
 # basalt-config
 
-Oxlint base, format keys, tsconfig base and the tool versions they were tested with. Backend and frontend lint presets
+Oxlint base, format keys, tsconfig base, the tool versions they were tested with, and a release tool. Backend and frontend lint presets
 extend this base; nothing in it is specific to either.
 
 Part of the [`basalt-server`](https://github.com/jkrumm/basalt-server) repo, where its
@@ -149,3 +149,45 @@ for the first, `prop?: T | undefined` where a value may be absent for the second
 `basalt-server`, which `basalt-server/tsconfig-strict.json` turns on.
 
 A server on 1.0.0 with both flags on sets them in its own `compilerOptions` before the bump: [MIGRATING.md](https://github.com/jkrumm/basalt-server/blob/master/MIGRATING.md#basalt-config-110-the-two-flags).
+
+## Release
+
+`basalt-release` previews and cuts the npm releases of a repo's packages and works out each version from the commits, so
+nobody picks one by hand. It releases the packages under `packages/*` from `origin/master`, never from the local tree. It
+is optional: no preset or check of basalt-config asks a repo to use it.
+
+| Call | What it does |
+|-|-|
+| `basalt-release dry <package>` | prints the last tag, the next version, the commits that ask for it and the notes |
+| `basalt-release release <package>` | the same preview, then asks you to type the version, dispatches `release.yml`, follows `publish.yml` and waits for npm |
+| `basalt-release plan <package> [--sha <commit>] [--json]` | the preview for `HEAD` or any commit |
+| `basalt-release plan <package> --sha <commit> --require <version> --notes-out <file> --name-out <file>` | the step of `release.yml`: exits 1 unless exactly that version is due, then writes the notes and the release's name |
+
+`plan` and `dry` need no token. `release` needs `gh` signed in with write access, `npm` and `jq`. It has two settings:
+
+- `--check-workflow <file>`: the workflow that has to be green on the commit, `check.yml` by default.
+- `--after-publish <command>`: a shell command that runs in the repository root once the package is published, with the
+  version as its last argument. When it fails, the tool says so and keeps its exit code.
+
+The next version comes from the conventional commits that touch the package since its last tag, `<package>@<version>`.
+The first release is 1.0.0. A breaking change is a major, or a minor while the major is 0. `feat` is a minor. `fix`,
+`perf`, a revert and a moved `toolPins` entry in the package's manifest are a patch. Commits that touch only `*.test.ts`,
+`*.test.tsx` or the package's own `test/` and `tests/` release nothing.
+
+What the repo brings:
+
+- `release.yml` with the inputs `package`, `version` and `sha` and the run name `release <package>@<version>`. It tags the
+  commit and dispatches `publish.yml` on the tag, whose run name is `publish <package>@<version>`.
+- `changie` as a `devDependency`, a `.changie.yaml` with one project per package, and fragments in `.changes/unreleased`.
+  A first, minor or major release also needs a lead in `.changes/unreleased/<package>.lead.md`.
+- An installed `node_modules`: the tool installs nothing, so the `make` target runs `bun install --frozen-lockfile` first.
+
+| Exit | Meaning |
+|-|-|
+| 0 | npm serves the version, or nothing is due |
+| 1 | refused or failed; the line above says why |
+| 2 | no verb, no package or an unknown flag |
+| 3 | published, and npm still serves the previous version: wait, do not release again |
+
+A test can hold every fragment to valid YAML before it is committed: `parseFragment(path, text)` from
+`basalt-config/release-notes` throws `<path> is not valid YAML: <why>`.

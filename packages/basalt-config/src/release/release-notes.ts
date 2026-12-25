@@ -7,19 +7,29 @@
  * A lead may open with `# <title>`: it names the release, so it goes onto the version heading instead of into
  * the lead text, and `releaseName` reads it back for the GitHub release.
  */
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join, resolve } from 'node:path'
+import { join } from 'node:path'
 import { git, lines } from './git.ts'
 
 const UNRELEASED = '.changes/unreleased'
-/** The changie that package.json pins, run with this Bun. */
-const CHANGIE = resolve(import.meta.dir, '..', 'node_modules', 'changie', 'npm', 'changie.js')
+/** The changie that the releasing repo's package.json pins, run with this Bun. */
+const CHANGIE = 'node_modules/changie/npm/changie.js'
 
 export type Pending = { fragments: string[]; lead: string | null }
 
-function projectOf(fragment: string): unknown {
-  const parsed: unknown = Bun.YAML.parse(fragment)
+/** One fragment's YAML; a parse error names the file, which Bun's own message does not. */
+export function parseFragment(path: string, text: string): unknown {
+  try {
+    return Bun.YAML.parse(text)
+  } catch (error) {
+    const why = error instanceof Error ? error.message : String(error)
+    throw new Error(`${path} is not valid YAML: ${why}`, { cause: error })
+  }
+}
+
+function projectOf(path: string, text: string): unknown {
+  const parsed = parseFragment(path, text)
   return typeof parsed === 'object' && parsed !== null && 'project' in parsed
     ? parsed.project
     : undefined
@@ -45,7 +55,8 @@ export function pending(repo: string, name: string, sha: string, since: string |
   const leadPath = `${UNRELEASED}/${name}.lead.md`
   return {
     fragments: changed('A').filter(
-      (path) => path.endsWith('.yaml') && projectOf(git(repo, ['show', `${sha}:${path}`])) === name,
+      (path) =>
+        path.endsWith('.yaml') && projectOf(path, git(repo, ['show', `${sha}:${path}`])) === name,
     ),
     // A lead is rewritten in place for the next release, so a changed one counts too.
     lead: changed('AM').includes(leadPath) ? leadPath : null,
@@ -73,6 +84,8 @@ export function renderNotes(
   version: string,
   { fragments, lead }: Pending,
 ): string {
+  const changie = join(repo, CHANGIE)
+  if (!existsSync(changie)) throw new Error(`no ${CHANGIE} in ${repo}: run bun install first`)
   const scratch = mkdtempSync(join(tmpdir(), 'release-notes-'))
   try {
     mkdirSync(join(scratch, UNRELEASED), { recursive: true })
@@ -91,7 +104,7 @@ export function renderNotes(
     const env = { ...process.env }
     delete env['CHANGIE_CONFIG_PATH']
     const done = Bun.spawnSync(
-      [process.execPath, CHANGIE, 'batch', version, '--project', name, ...header, '--dry-run'],
+      [process.execPath, changie, 'batch', version, '--project', name, ...header, '--dry-run'],
       { cwd: scratch, env, stderr: 'pipe' },
     )
     if (done.exitCode !== 0) {

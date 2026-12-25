@@ -1,6 +1,6 @@
 # Release notes: one fragment per user-visible change of a package (repo-standards release.md). Nothing is batched
 # into the tree: a release batches the fragments added since the package's last tag in a scratch copy
-# (scripts/release-notes.ts), and its GitHub release is the changelog. scripts/release-plan.ts computes the
+# (basalt-release in packages/basalt-config/src/release), and its GitHub release is the changelog. It computes the
 # version; changie is always given it, never "auto".
 changesDir: .changes
 unreleasedDir: unreleased

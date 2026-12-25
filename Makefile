@@ -102,13 +102,17 @@ check-fragment: ## A releasing commit on a package path needs a changie fragment
 	@bash scripts/check-fragment.test.sh
 	@bash scripts/check-fragment.sh origin/master
 
-# PKG has no default here: a release names its package.
+# PKG has no default here: a release names its package. The tool is basalt-config's basalt-release, called from the
+# workspace source: a broken published bin cannot stop the release that repairs it.
+RELEASE = bun packages/basalt-config/src/release/cli.ts
 .PHONY: release release-dry
 release-dry: ## Preview the next release of PKG=<package> from origin/master; changes nothing
-	@bash scripts/release.sh dry "$(PKG)"
+	@bun install --frozen-lockfile >&2
+	@$(RELEASE) dry "$(PKG)"
 
 release: ## Release PKG=<package>: preview, confirm the version, publish from CI, wait for npm
-	@bash scripts/release.sh release "$(PKG)"
+	@bun install --frozen-lockfile >&2
+	@$(RELEASE) release "$(PKG)" --check-workflow ci.yml
 
 # Not part of `check`, which needs no Docker; CI runs it after. Without an environment the process must get as
 # far as refusing it, which proves the modules resolve and the image's user can read them.

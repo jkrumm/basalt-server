@@ -52,7 +52,8 @@ async function readManifest(dir: string): Promise<Manifest> {
   }
 }
 
-async function run(command: string[], cwd: string): Promise<void> {
+/** What the command printed; throws with it when the command fails. */
+async function run(command: string[], cwd: string): Promise<string> {
   const child = Bun.spawn(command, { cwd, stdout: 'pipe', stderr: 'pipe' })
   const [stdout, stderr, code] = await Promise.all([
     new Response(child.stdout).text(),
@@ -62,6 +63,7 @@ async function run(command: string[], cwd: string): Promise<void> {
   if (code !== 0) {
     throw new Error(`${command.join(' ')} exited ${code}\n${stdout}${stderr}`.trim())
   }
+  return stdout
 }
 
 /** The subdirectories only: a stray file such as `.DS_Store` is no package. */
@@ -220,6 +222,30 @@ async function doctorInstalled(consumer: string, scratch: string): Promise<void>
     throw new Error(
       `the installed ${PRESET} bin: doctor exited ${codes.misuse} on misuse (want 2) and ${codes.clean} on a clean server (want 0)`,
     )
+  }
+}
+
+/**
+ * The installed `basalt-release` bin previews a repo with nothing to release: `dry` runs the shell script and the
+ * plan from the tarball. The repo is its own origin.
+ */
+async function releaseInstalled(consumer: string, scratch: string): Promise<void> {
+  const repo = join(scratch, 'release-repo')
+  await Bun.write(join(repo, 'packages/thing/package.json'), JSON.stringify({ name: 'thing' }))
+  for (const args of [
+    ['init', '-q', '-b', 'master'],
+    ['config', 'user.email', 'test@example.com'],
+    ['config', 'user.name', 'test'],
+    ['remote', 'add', 'origin', repo],
+    ['add', '-A'],
+    ['commit', '-qm', 'chore: base'],
+  ]) {
+    await run(['git', ...args], repo)
+  }
+  const bin = join(consumer, 'node_modules/.bin/basalt-release')
+  const output = await run(['bun', '--no-install', bin, 'dry', 'thing'], repo)
+  if (!output.includes('no release is due')) {
+    throw new Error(`the installed ${BASE} bin: basalt-release dry printed\n${output}`)
   }
 }
 
@@ -524,6 +550,9 @@ export async function packTest(packageDirs: string[]): Promise<string[]> {
       }
     }
     if (absent.length > 0) throw new Error(`the tarball lacks a bin target: ${absent.join(', ')}`)
+    if (packed.some(({ manifest }) => manifest.name === BASE && binTargets(manifest).length > 0)) {
+      await releaseInstalled(consumer, scratch)
+    }
     if (PRESET in tarballs) {
       if (imports.includes(`${PRESET}/elysia`)) await elysiaWithoutOpenApi(consumer)
       if (

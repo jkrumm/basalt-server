@@ -1,0 +1,4 @@
+project: basalt-config
+kind: Added
+body: 'The bin `basalt-release` previews and cuts the releases of a repo''s packages (`plan`, `dry`, `release`), and `basalt-config/release-notes` exports `parseFragment`, which names the changie fragment that does not parse.'
+time: 2026-12-25T13:40:00Z

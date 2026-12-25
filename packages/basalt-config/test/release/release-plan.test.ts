@@ -3,12 +3,21 @@
  * when a real release is refused. The notes come from the real changie with this repo's config.
  */
 import { afterAll, beforeAll, describe, expect, spyOn, test } from 'bun:test'
-import { mkdir, mkdtemp, rm } from 'node:fs/promises'
+import { mkdir, mkdtemp, rm, symlink } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
-import { git } from './git.ts'
-import { levelOf, main, nextVersion, plan, report, type Plan } from './release-plan.ts'
-import { releaseName } from './release-notes.ts'
+import { git } from '../../src/release/git.ts'
+import { parseFragment, releaseName } from '../../src/release/release-notes.ts'
+import {
+  levelOf,
+  main,
+  nextVersion,
+  plan,
+  report,
+  type Plan,
+} from '../../src/release/release-plan.ts'
+
+const REPO = join(import.meta.dir, '../../../..')
 
 // Each case runs git and changie, which takes seconds on a loaded host. A case that needs 30 s is hung, and a hung file
 // must not hold the gate to the slot's limit: five runs of 300 s on 2026-12-03.
@@ -41,11 +50,14 @@ async function newRepo(): Promise<string> {
   git(repo, ['config', 'user.email', 'test@example.com'])
   git(repo, ['config', 'user.name', 'test'])
   await commit(repo, 'chore: base', {
-    '.changie.yaml': await Bun.file(join(import.meta.dir, '..', '.changie.yaml')).text(),
+    '.changie.yaml': await Bun.file(join(REPO, '.changie.yaml')).text(),
+    '.gitignore': 'node_modules\n',
     '.changes/unreleased/.gitkeep': '',
     'packages/basalt-config/package.json': '{ "name": "basalt-config" }',
     'packages/server/package.json': '{ "name": "basalt-server", "private": true }',
   })
+  // The notes run the changie of the repo that releases.
+  await symlink(join(REPO, 'node_modules'), join(repo, 'node_modules'))
   return repo
 }
 
@@ -79,6 +91,12 @@ describe('the bump', () => {
     expect(nextVersion('1.9.3', 'major')).toBe('2.0.0')
     expect(nextVersion('1.9.3', 'minor')).toBe('1.10.0')
     expect(nextVersion('1.9.3', 'patch')).toBe('1.9.4')
+  })
+
+  test('a breaking change moves the minor while the major is 0', () => {
+    expect(nextVersion('0.9.3', 'major')).toBe('0.10.0')
+    expect(nextVersion('0.9.3', 'minor')).toBe('0.10.0')
+    expect(nextVersion('0.9.3', 'patch')).toBe('0.9.4')
   })
 })
 
@@ -218,6 +236,77 @@ describe('plan', () => {
       const minor = due(plan(repo, 'basalt-config'))
       expect(minor).toMatchObject({ version: '1.1.0', refusal: null })
       expect(minor.notes).toContain('The new lead.')
+    },
+    TIMEOUT_MS,
+  )
+
+  test(
+    'a breaking commit after a 0.x tag is due as the next minor',
+    async () => {
+      const repo = await newRepo()
+      await commit(repo, 'feat: base', { 'packages/basalt-config/index.ts': '1' })
+      git(repo, ['tag', 'basalt-config@0.3.1'])
+      await commit(repo, 'feat!: drop a thing', {
+        'packages/basalt-config/index.ts': '2',
+        ...fragment('new', 'A thing is gone.'),
+        [LEAD]: 'A lead.\n',
+      })
+      expect(due(plan(repo, 'basalt-config'))).toMatchObject({
+        previous: '0.3.1',
+        version: '0.4.0',
+        refusal: null,
+      })
+    },
+    TIMEOUT_MS,
+  )
+
+  test(
+    "a commit on the package's own tests releases nothing, one on a test directory deeper in it does",
+    async () => {
+      const repo = await newRepo()
+      await commit(repo, 'feat: base', { 'packages/basalt-config/index.ts': '1' })
+      git(repo, ['tag', 'basalt-config@1.0.0'])
+      for (const path of ['tests/helper.ts', 'test/helper.ts', 'src/a.test.ts', 'src/a.test.tsx']) {
+        await commit(repo, `fix: ${path}`, { [`packages/basalt-config/${path}`]: '1' })
+      }
+      expect(plan(repo, 'basalt-config')).toMatchObject({ due: false, previous: '1.0.0' })
+      await commit(repo, 'fix: the template', {
+        'packages/basalt-config/template/test/helper.ts': '1',
+      })
+      expect(due(plan(repo, 'basalt-config')).commits).toEqual([
+        expect.stringContaining('fix: the template'),
+      ])
+    },
+    TIMEOUT_MS,
+  )
+
+  test(
+    'a fragment that does not parse is named',
+    async () => {
+      const repo = await newRepo()
+      await commit(repo, 'feat: base', {
+        'packages/basalt-config/index.ts': '1',
+        ...fragment('good', 'A sentence.'),
+        ...fragment('broken', 'A search syntax: from and to'),
+      })
+      expect(() => plan(repo, 'basalt-config')).toThrow(
+        '.changes/unreleased/broken.yaml is not valid YAML: ',
+      )
+      expect(parseFragment('good.yaml', 'body: x')).toEqual({ body: 'x' })
+    },
+    TIMEOUT_MS,
+  )
+
+  test(
+    'a repo whose packages are not installed is told to install them',
+    async () => {
+      const repo = await newRepo()
+      await commit(repo, 'feat: base', {
+        'packages/basalt-config/index.ts': '1',
+        ...fragment('one', 'A sentence.'),
+      })
+      await rm(join(repo, 'node_modules'))
+      expect(() => plan(repo, 'basalt-config')).toThrow('run bun install first')
     },
     TIMEOUT_MS,
   )
