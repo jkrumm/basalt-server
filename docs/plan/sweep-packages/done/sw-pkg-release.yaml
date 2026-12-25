@@ -6,6 +6,8 @@ seat:
 needs:
   - "sw-pkg-release-core"
   - "sw-pkg-public-scan"
+issue: 11385
+outcome: done
 facts:
   why: |-
     Four adopting repos wait for this release: three for the release tool, one for the public scan.
