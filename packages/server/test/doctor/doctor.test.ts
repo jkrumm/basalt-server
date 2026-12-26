@@ -1316,7 +1316,7 @@ describe('effect', () => {
       '@effect/sql-pg',
       '@effect/platform-bun',
     ])
-    expect(found[2]).toContain(`pin exactly "${VERSIONS['@effect/platform-bun'] ?? effect}"`)
+    expect(found[2]).toContain(`pin exactly "${effect}"`)
   })
 
   test('the language service packages keep their own versions', async () => {
