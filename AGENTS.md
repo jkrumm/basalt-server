@@ -46,7 +46,8 @@ Run `make consumer-check REPO=<name>` before a release, and on a change to a pre
 - A reference app route takes Elysia `t` or Effect schemas, one response schema per status it answers, and answers errors as
   problem documents (`http/problem.ts`); a changed route goes into the same commit as `make spec`.
   `packages/server/versions.json` names the one Elysia release (and `@elysia/*` release) the peers, the dev pins and the
-  reference app take; a test holds them equal, so a candidate moves in one commit. Eden is imported
+  reference app take; a test holds them equal, so a candidate moves in one commit. A bump edits that file and both
+  manifests: a test fixture reads it (or `effect-tools.json` for the lint tools) and a doc points at it, never at a number. Eden is imported
   in tests only.
 - In the reference app `src/http` is Elysia, `src/services` Effect, `src/core` neither (the `basalt-server/oxlint-effect.json` preset, `apps/reference/oxlint.effect.json`, `test/lint.test.ts`);
   only `index.ts` reads `process.env`. A dependency is a service with its fake in `services/fakes.ts`: no mocking calls.

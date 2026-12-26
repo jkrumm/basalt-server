@@ -4,16 +4,9 @@ Effect 4.2 carries the reference app's service layer, and all seven marks pass. 
 named: the OpenAPI schema needs no `mapJsonSchema`, and the `try` ban is a local oxlint rule, because oxlint has no
 `no-restricted-syntax`. What moves into `packages/server` and `basalt-config` is the table at the end.
 
-| Package | Pin |
-|-|-|
-| `effect`, `@effect/opentelemetry`, `@effect/sql-pg` | 4.2.1 |
-| `drizzle-orm`, `drizzle-kit` | 1.0.0-rc.6 |
-| `@effect/tsgo` | 0.74.4 |
-| `oxlint` | 1.96.0, the root's version and the one `@effect/tsgo` 0.74.4 takes |
-| `oxlint-tsgolint` | 7.0.2009, likewise |
-
-The root and `apps/reference` both lint with oxlint 1.96.0, the oxlint that `@effect/tsgo` 0.74.4 takes. That set is the
-only set of `effect-tools.json`.
+The pins it runs on are named where they are held: `effect`, `@effect/*` and `drizzle-orm` in
+`packages/server/versions.json`, `@effect/tsgo` with the `oxlint` and `oxlint-tsgolint` it takes in
+`packages/server/effect-tools.json`, and `drizzle-kit` in `apps/reference/package.json`.
 
 ## Marks
 

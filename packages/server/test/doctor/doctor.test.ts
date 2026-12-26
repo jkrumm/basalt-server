@@ -295,6 +295,13 @@ const VERSIONS: Record<string, string> = JSON.parse(
   await Bun.file(resolve(import.meta.dir, '../../versions.json')).text(),
 )
 const elysia = VERSIONS['elysia'] ?? ''
+const effect = VERSIONS['effect'] ?? ''
+
+const TOOLS: { sets: Record<string, string>[] } = JSON.parse(
+  await Bun.file(resolve(import.meta.dir, '../../effect-tools.json')).text(),
+)
+/** The first supported set of `@effect/tsgo`, oxlint and tsgolint, with the base they come from. */
+const trio: Record<string, string> = { ...TOOLS.sets[0], 'basalt-config': '2.0.0' }
 
 describe('pin', () => {
   test('another version, a range and a tag are findings in dependencies, devDependencies and overrides', async () => {
@@ -555,13 +562,8 @@ const strictServer = ({
 } = {}) =>
   server({
     manifest: {
-      dependencies: { 'basalt-server': '1.0.0', effect: '4.2.1' },
-      devDependencies: {
-        '@effect/tsgo': '0.74.4',
-        'basalt-config': '2.0.0',
-        oxlint: '1.96.0',
-        'oxlint-tsgolint': '7.0.2009',
-      },
+      dependencies: { 'basalt-server': '1.0.0', effect },
+      devDependencies: trio,
       basaltServer: {
         strict,
         ...(layout ? { layout } : {}),
@@ -1242,12 +1244,6 @@ test('node_modules, dist and dot directories are not scanned', async () => {
 })
 
 describe('effect', () => {
-  const trio = {
-    '@effect/tsgo': '0.74.4',
-    'basalt-config': '2.0.0',
-    oxlint: '1.96.0',
-    'oxlint-tsgolint': '7.0.2009',
-  }
   const LINT = JSON.stringify({
     extends: [
       './node_modules/@effect/tsgo/oxlint-presets/recommended.json',
@@ -1266,8 +1262,8 @@ describe('effect', () => {
       manifest: {
         dependencies: {
           'basalt-server': '1.0.0',
-          effect: '4.2.1',
-          '@effect/sql-pg': '4.2.1',
+          effect,
+          '@effect/sql-pg': VERSIONS['@effect/sql-pg'],
           ...fixture.dependencies,
         },
         devDependencies: trio,
@@ -1320,7 +1316,7 @@ describe('effect', () => {
       '@effect/sql-pg',
       '@effect/platform-bun',
     ])
-    expect(found[2]).toContain('pin exactly "4.2.1"')
+    expect(found[2]).toContain(`pin exactly "${VERSIONS['@effect/platform-bun'] ?? effect}"`)
   })
 
   test('the language service packages keep their own versions', async () => {
@@ -1418,11 +1414,13 @@ describe('effect', () => {
 
   test('the tsgo, oxlint and tsgolint versions must be a supported set', async () => {
     const mixed = await effectServer({
-      manifest: { devDependencies: { ...trio, oxlint: '1.95.0' } },
+      manifest: { devDependencies: { ...trio, oxlint: '0.0.1' } },
     })
+    const tsgo = trio['@effect/tsgo']
+    const tsgolint = trio['oxlint-tsgolint']
     expect(await findings(mixed)).toEqual([
       expect.stringContaining(
-        'effect-tools: @effect/tsgo 0.74.4, oxlint 1.95.0, oxlint-tsgolint 7.0.2009 is not a supported set: @effect/tsgo 0.74.4, oxlint 1.96.0, oxlint-tsgolint 7.0.2009',
+        `effect-tools: @effect/tsgo ${tsgo}, oxlint 0.0.1, oxlint-tsgolint ${tsgolint} is not a supported set: @effect/tsgo ${tsgo}, oxlint ${trio['oxlint']}, oxlint-tsgolint ${tsgolint}`,
       ),
     ])
     const dropped = await effectServer({
@@ -1437,9 +1435,11 @@ describe('effect', () => {
     })
     expect(await findings(dropped)).toEqual([expect.stringContaining('is not a supported set')])
     const loose = await effectServer({
-      manifest: { devDependencies: { ...trio, oxlint: '^1.96.0' } },
+      manifest: { devDependencies: { ...trio, oxlint: `^${trio['oxlint']}` } },
     })
-    expect(await findings(loose)).toEqual([expect.stringContaining('oxlint (not exact) ^1.96.0')])
+    expect(await findings(loose)).toEqual([
+      expect.stringContaining(`oxlint (not exact) ^${trio['oxlint']}`),
+    ])
   })
 
   test('a tool left out is named', async () => {
