@@ -23,10 +23,6 @@ TEST_TIMEOUT_MS = 30000
 # (six runs) and 545 to 558 with it (three), in the same 47 to 50 s. Bun's own --smol did nothing to the workers.
 JSC_LEAN = BUN_JSC_forceRAMSize=1073741824
 
-# The Go type checkers behind the type-aware lint (tsgolint, effect-tsgo) hold a heap per thread: on 2026-12-10 the lint
-# step peaked at 755 to 1016 MiB and the lint test at about 500 MiB beside the workers. One Go thread and a soft heap
-# limit take the heap down and the lint takes about 4 s instead of 2. It changes no finding.
-GO_LEAN = GOMAXPROCS=1 GOMEMLIMIT=300MiB
 # The test files whose child processes hold about 200 MiB: the type-aware lint (the Effect lint over the reference app,
 # both presets over their fixtures, the pack test's lint cases) and the ones that run a `bun test --parallel` of their
 # own (the coverage gate, the test kit's shared cluster). They run alone, before the workers; beside two workers the test
@@ -83,9 +79,9 @@ node-kit: ## Rewrite the bundle basalt-server/test/node from its TypeScript sour
 test: ## bun test with coverage: the seconds-long document checks first, the memory-heavy files alone, then the others in 1 worker
 	@if ! getent passwd $$(id -u) >/dev/null 2>&1 && [ -w /etc/passwd ]; then echo "step:x:$$(id -u):$$(id -g)::$${HOME:-/tmp}:/bin/sh" >> /etc/passwd; fi
 	@bun test $(QUICK_TESTS:%=./%) --timeout=$(TEST_TIMEOUT_MS) $(call JUNIT,quick)
-	@$(JSC_LEAN) $(GO_LEAN) bun test $(SOLO_TESTS:%=./%) --timeout=$(TEST_TIMEOUT_MS) $(call JUNIT,solo) || { rc=$$?; bun scripts/coverage-floor.ts; exit $$rc; }
+	@$(JSC_LEAN) bun test $(SOLO_TESTS:%=./%) --timeout=$(TEST_TIMEOUT_MS) $(call JUNIT,solo) || { rc=$$?; bun scripts/coverage-floor.ts; exit $$rc; }
 	@rm -f coverage/lcov.info
-	@$(JSC_LEAN) $(GO_LEAN) bun test --parallel=$(TEST_WORKERS) $(SOLO_TESTS:%=--path-ignore-patterns '%') $(QUICK_TESTS:%=--path-ignore-patterns '%') --timeout=$(TEST_TIMEOUT_MS) $(call JUNIT,unit) || { rc=$$?; bun scripts/coverage-floor.ts; exit $$rc; }
+	@$(JSC_LEAN) bun test --parallel=$(TEST_WORKERS) $(SOLO_TESTS:%=--path-ignore-patterns '%') $(QUICK_TESTS:%=--path-ignore-patterns '%') --timeout=$(TEST_TIMEOUT_MS) $(call JUNIT,unit) || { rc=$$?; bun scripts/coverage-floor.ts; exit $$rc; }
 
 pack-test: ## Pack both packages, install the tarballs outside the workspace, import every export
 	@bun scripts/pack-test.ts
