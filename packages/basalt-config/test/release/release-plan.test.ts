@@ -281,6 +281,24 @@ describe('plan', () => {
   )
 
   test(
+    'a body that holds U+0001 keeps its breaking footer, and an empty message shifts no other commit',
+    async () => {
+      const repo = await newRepo()
+      await commit(repo, 'feat: base', { 'packages/basalt-config/index.ts': '1' })
+      git(repo, ['tag', 'basalt-config@1.0.0'])
+      await commit(repo, 'fix: a\n\nbefore \x01 after\n\nBREAKING CHANGE: b', {
+        'packages/basalt-config/index.ts': '2',
+      })
+      await Bun.write(join(repo, 'packages/basalt-config/index.ts'), '3')
+      git(repo, ['commit', '-qam', '', '--allow-empty-message'])
+      const result = due(plan(repo, 'basalt-config'))
+      expect(result).toMatchObject({ version: '2.0.0', bump: 'major' })
+      expect(result.commits).toEqual([expect.stringMatching(/ fix: a$/)])
+    },
+    TIMEOUT_MS,
+  )
+
+  test(
     'a fragment that does not parse is named',
     async () => {
       const repo = await newRepo()
