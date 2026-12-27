@@ -269,9 +269,8 @@ flags on skips this step.
 basalt-config 2.0.0 pins Bun 1.5.0 and compares a tool only where the repo declares it. Per repo, in one commit with
 `make check` green after it:
 
-1. **Bun.** `packageManager` is `bun@1.5.0` and `@types/bun` is 1.5.0. Both are younger than the seven-day cooldown until
-   2026-12-26: `bun add -d -E @types/bun@1.5.0 --minimum-release-age-excludes=@types/bun,bun-types`, per command and
-   never in `bunfig.toml`. A pipeline or a Dockerfile that names the Bun version moves with it.
+1. **Bun.** `packageManager` is `bun@1.5.0` and `@types/bun` is 1.5.0: `bun add -d -E @types/bun@1.5.0`. A pipeline or
+   a Dockerfile that names the Bun version moves with it.
 2. **`basalt-config` as a direct `devDependency`** beside every config that extends one of its presets, at 2.0.0.
 3. **The tools.** `oxfmt` and `oxlint-tsgolint` are no pins of the base any more: a repo may keep, move or drop either
    (the pin compare no longer names them). `oxlint` and `typescript` stay at the versions in the README's table.
