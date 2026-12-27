@@ -1,0 +1,4 @@
+project: basalt-config
+kind: Fixed
+body: basalt-release reads a commit body that holds U+0001 whole, so a BREAKING CHANGE line after it counts.
+time: 2026-12-27T08:59:55.610728+01:00
