@@ -28,7 +28,7 @@ import { mkdtemp, realpath, rm } from 'node:fs/promises'
 import { constants, homedir, tmpdir } from 'node:os'
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 
-import { COOLDOWN_EXCLUDES, directories, packPackages, type Packed } from './pack-test.ts'
+import { directories, packPackages, type Packed } from './pack-test.ts'
 
 const USAGE = 'make consumer-check REPO=<name> [PKG=<dir>] [TARGET=<make target>]'
 const SIGNALS = ['SIGINT', 'SIGTERM', 'SIGHUP'] as const
@@ -450,8 +450,7 @@ async function gate(
   if (resolve(worktree, pkg) === worktree) await refuseUnreached(worktree, names)
   const left = await leftToServer(base, options.packageDirs)
   const manifests = await useTarballs(worktree, base, pkg, packed, pins, set, left, options.log)
-  // Bun 1.5.0's types are younger than a server's cooldown until 2026-12-26 (see COOLDOWN_EXCLUDES).
-  const installed = await run(['bun', 'install', ...COOLDOWN_EXCLUDES], base, options)
+  const installed = await run(['bun', 'install'], base, options)
   if (installed !== 0) throw new Error(`bun install exited ${installed}`)
   // The edit must not turn the server's own format check red: sort the keys the way it does.
   const formatter = join(base, 'node_modules/.bin/oxfmt')

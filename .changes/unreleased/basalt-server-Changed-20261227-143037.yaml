@@ -1,0 +1,4 @@
+project: basalt-server
+kind: Changed
+body: basalt-server init now prints a plain bun install as the next step, without the flag that exempted Bun 1.5.0's types from the seven-day cooldown.
+time: 2026-12-27T14:30:37.545315+01:00

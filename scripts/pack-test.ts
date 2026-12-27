@@ -115,12 +115,6 @@ export async function* packPackages(
 }
 
 /** The preset's package, the base it takes as a peer, and the tools its consumer declares. */
-/**
- * Bun 1.5.0 and its types are younger than the cooldown of `bunfig.toml` until 2026-12-26: a scratch install
- * that takes them passes this flag, per command and never in a bunfig. Drop it after that date.
- */
-export const COOLDOWN_EXCLUDES = ['--minimum-release-age-excludes=@types/bun,bun-types']
-
 const PRESET = 'basalt-server'
 const BASE = 'basalt-config'
 const LINT_TOOLS = ['oxlint', 'oxlint-tsgolint']
@@ -164,7 +158,7 @@ async function lintInstalled(
       devDependencies: await rootPins(LINT_TOOLS),
     }),
   )
-  await run(['bun', 'install', ...COOLDOWN_EXCLUDES, '--linker', linker], consumer)
+  await run(['bun', 'install', '--linker', linker], consumer)
   const lint = await lintFixtures(consumer, {}, join(consumer, 'node_modules/.bin'))
   if (lint.code !== 1 || !Bun.deepEquals(lint.findings, EXPECTED)) {
     throw new Error(
@@ -274,7 +268,7 @@ async function productionInstallLacksTools(
       overrides: tarballs,
     }),
   )
-  await run(['bun', 'install', ...COOLDOWN_EXCLUDES, '--production'], consumer)
+  await run(['bun', 'install', '--production'], consumer)
   const present: string[] = []
   for (const tool of await pinnedTools()) {
     if (await Bun.file(join(consumer, 'node_modules', tool, 'package.json')).exists())
@@ -327,7 +321,7 @@ async function testKitAlone(
     }),
   )
   // Hoisted: every installed package is at the top of node_modules, where the check below looks.
-  await run(['bun', 'install', ...COOLDOWN_EXCLUDES, '--linker', 'hoisted'], consumer)
+  await run(['bun', 'install', '--linker', 'hoisted'], consumer)
   const exporters = (await installedFrom(consumer, 'hoisted', '@opentelemetry')).filter((name) =>
     name.includes('exporter'),
   )
@@ -423,7 +417,7 @@ async function tracingAlone(
       overrides: tarballs,
     }),
   )
-  await run(['bun', 'install', ...COOLDOWN_EXCLUDES, '--linker', linker], consumer)
+  await run(['bun', 'install', '--linker', linker], consumer)
   const telemetry = await installedFrom(consumer, linker, '@opentelemetry')
   if (telemetry.join() !== TRACING_OPENTELEMETRY.join()) {
     throw new Error(`the tracing-only consumer (${linker}) holds ${telemetry.join(', ')}`)
@@ -476,7 +470,7 @@ async function effectAlone(
     }),
   )
   // Hoisted: every installed package is at the top of node_modules, where the check below looks.
-  await run(['bun', 'install', ...COOLDOWN_EXCLUDES, '--linker', 'hoisted'], consumer)
+  await run(['bun', 'install', '--linker', 'hoisted'], consumer)
   // `typebox` is a peer of `elysia` itself, so it is there.
   for (const peer of Object.keys({ ...effectPins(pins), ...telemetryPins(pins) })) {
     if (peer === 'effect' || peer === 'typebox') continue
@@ -528,7 +522,7 @@ export async function packTest(packageDirs: string[]): Promise<string[]> {
         overrides: tarballs,
       }),
     )
-    await run(['bun', 'install', ...COOLDOWN_EXCLUDES], consumer)
+    await run(['bun', 'install'], consumer)
     await importAll(consumer, imports)
     if (imports.includes(`${PRESET}/effect`)) {
       await effectAlone(join(scratch, 'effect-consumer'), tarballs, pins)
