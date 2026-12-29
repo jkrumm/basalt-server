@@ -1,0 +1,4 @@
+project: basalt-config
+kind: Added
+body: The bin `basalt-changed` runs or selects for CI only the parts a change reads, listed in `basalt-changed.json`, and reuses a green result of the same content or of an earlier GitHub Actions run.
+time: 2026-12-29T17:00:35.081489+01:00

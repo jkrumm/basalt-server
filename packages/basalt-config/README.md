@@ -1,6 +1,6 @@
 # basalt-config
 
-Oxlint base, format keys, tsconfig base, the tool versions they were tested with, a release tool and a public scan. Backend and frontend lint presets
+Oxlint base, format keys, tsconfig base, the tool versions they were tested with, a release tool, a path gate and a public scan. Backend and frontend lint presets
 extend this base; nothing in it is specific to either.
 
 Part of the [`basalt-server`](https://github.com/jkrumm/basalt-server) repo, where its
@@ -190,6 +190,66 @@ What the repo brings:
 
 A test can hold every fragment to valid YAML before it is committed: `parseFragment(path, text)` from
 `basalt-config/release-notes` throws `<path> is not valid YAML: <why>`.
+
+## Changed parts
+
+`basalt-changed` runs, or selects for CI, only the parts of a repo a change reads, and reuses a green result. It is opt-in and runs on Bun: declare `basalt-config` at an exact version and call the bin.
+
+The parts are in `basalt-changed.json` at the repository root (`--config` names another file):
+
+```json
+{
+  "always": ["bun.lock", "package.json"],
+  "parts": {
+    "server": { "reads": ["src/", "test/"] },
+    "app": { "ignore": ["docs/", "*.md", "!docs/cli.md"], "job": "app build" }
+  }
+}
+```
+
+| Key | Means |
+|-|-|
+| `reads` | the paths the part reads. Absent: every path, so a path no one listed selects it |
+| `ignore` | paths taken out of `reads`; a leading `!` puts one back, and the last pattern that matches wins |
+| `job` | the name of the CI job that proves the part; the part's name by default |
+| `always` | paths that count for every part, `ignore` notwithstanding. The config file is one of them |
+
+Patterns match as in bash's `[[ $path == $pattern ]]`: a trailing `/` is a directory, `*` crosses slashes, `[...]` is a class.
+
+| Call | What it does |
+|-|-|
+| `basalt-changed run <part> [--stamp-extra <text>] -- <command...>` | runs the command when the branch or the working tree changes a file the part reads, against the merge base with origin's default branch. A green run is remembered for 7 days under the file contents, in the git directory all worktrees share; `--stamp-extra` adds what files do not say, such as a toolchain version. With `CI` or `BASALT_CHANGED_ALL` set it always runs |
+| `basalt-changed base <part> --workflow <file> [--job <name>]` | prints the newest commit whose job of that name succeeded and that is an ancestor of `HEAD` or has `HEAD`'s tree; nothing when there is none |
+| `basalt-changed select --workflow <file>` | prints `<part>=true\|false` for `$GITHUB_OUTPUT`, each part from the diff between its own proven commit and `HEAD`; a change of the workflow file selects every part |
+| `basalt-changed select --paths` | the same from a list of changed files on stdin, no network |
+
+Every doubt runs or selects the part: no proven commit, a git or API error, an empty list, a bad entry. A config file that names no part makes `select` exit 1, so let the jobs run when the selecting job fails.
+
+The proof is GitHub's own record of this repository's runs (never a fork's): the newest 100 each from `push` and `pull_request` events. A skipped job is no success, and a matrix job counts when every `<name> (...)` succeeded. A job of a reusable workflow is named `<caller> / <job>`. A `pull_request` run tests the merge of its head with the base branch, so its proof is exact where a branch has to be up to date before it merges.
+
+In a workflow:
+
+```yaml
+  select:
+    runs-on: ubuntu-latest
+    permissions: { contents: read, actions: read }
+    outputs:
+      server: ${{ steps.select.outputs.server }}
+    steps:
+      - uses: actions/checkout@v7
+        with: { fetch-depth: 0 }
+      - uses: oven-sh/setup-bun@v2
+      - run: bun install --frozen-lockfile
+      - id: select
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bun run basalt-changed select --workflow ci.yml >> "$GITHUB_OUTPUT"
+  server:
+    needs: select
+    if: ${{ !cancelled() && (needs.select.result != 'success' || needs.select.outputs.server != 'false') }}
+```
+
+`base` and `select --workflow` need `GH_TOKEN` with `actions: read`, `GITHUB_REPOSITORY` (set in Actions) and the full history (`fetch-depth: 0`).
 
 ## Public scan
 

@@ -9,6 +9,7 @@
     "directory": "packages/basalt-config"
   },
   "bin": {
+    "basalt-changed": "./src/changed/cli.ts",
     "basalt-public-scan": "./src/public-scan.ts",
     "basalt-release": "./src/release/cli.ts"
   },
