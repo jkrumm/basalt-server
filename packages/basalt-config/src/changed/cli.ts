@@ -16,6 +16,8 @@ import {
 import { join, relative, resolve } from 'node:path'
 import { parseArgs } from 'node:util'
 
+import { git } from '../release/git.ts'
+
 import {
   type Config,
   findProof,
@@ -66,16 +68,6 @@ function githubApi(env: Io['env']): Api {
     if (!response.ok) throw new Error(`GitHub answered ${response.status} for ${path}`)
     return response.json()
   }
-}
-
-function git(cwd: string, args: string[], input?: string): string {
-  const run = Bun.spawnSync(['git', ...args], {
-    cwd,
-    stdin: input === undefined ? 'ignore' : Buffer.from(input),
-    stderr: 'pipe',
-  })
-  if (run.exitCode !== 0) throw new Error(`git ${args[0]}: ${run.stderr.toString().trim()}`)
-  return run.stdout.toString()
 }
 
 const paths = (root: string, args: string[]): string[] =>
@@ -131,10 +123,11 @@ function stampPath(repo: Repo, name: string, seed: string[]): string {
     return `${file} link ${readlinkSync(path)}`
   })
   const blobs =
-    files.length > 0 ? git(root, ['hash-object', '--stdin-paths'], files.join('\n')) : ''
+    files.length > 0 ? git(root, ['hash-object', '--stdin-paths'], undefined, files.join('\n')) : ''
   const key = git(
     root,
     ['hash-object', '--stdin'],
+    undefined,
     JSON.stringify([name, seed, lines, blobs]),
   ).trim()
   const common = git(root, ['rev-parse', '--path-format=absolute', '--git-common-dir']).trim()
