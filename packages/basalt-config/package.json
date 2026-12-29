@@ -1,7 +1,7 @@
 {
   "name": "basalt-config",
   "version": "0.0.0",
-  "description": "Oxlint base, format keys, tsconfig base, the tool versions they were tested with, the release tool, the path gate and the public scan.",
+  "description": "Oxlint base, format keys, tsconfig base, the tool versions they were tested with, the release tool, the path gate, the public scan and the Apple slot wrapper.",
   "license": "Apache-2.0",
   "repository": {
     "type": "git",
@@ -9,6 +9,7 @@
     "directory": "packages/basalt-config"
   },
   "bin": {
+    "basalt-apple-slot": "./src/apple/apple-slot.sh",
     "basalt-changed": "./src/changed/cli.ts",
     "basalt-public-scan": "./src/public-scan.ts",
     "basalt-release": "./src/release/cli.ts"
