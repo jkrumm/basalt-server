@@ -1,6 +1,6 @@
 import { afterAll, afterEach, beforeEach, describe, expect, spyOn, test } from 'bun:test'
 import { mkdir, mkdtemp, rm, symlink, utimes, writeFile } from 'node:fs/promises'
-import { readdirSync } from 'node:fs'
+import { existsSync, readdirSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 
@@ -458,7 +458,7 @@ describe('run', () => {
     expect(await cli(dir, ['run', 'core', '--', 'sh', '-c', 'exit 3'])).toBe(3)
     const change = ['run', 'core', '--', 'sh', '-c', 'echo x >>core/b.rs']
     await cli(dir, change)
-    expect(await Bun.file(join(dir, '.git/basalt-proven')).exists()).toBe(false)
+    expect(existsSync(join(dir, '.git/basalt-proven'))).toBe(false)
   })
 
   test('doubt runs: no default branch, a nested repository, an unwritable stamp, a bad config', async () => {

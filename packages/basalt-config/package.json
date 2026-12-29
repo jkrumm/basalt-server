@@ -1,7 +1,7 @@
 {
   "name": "basalt-config",
   "version": "0.0.0",
-  "description": "Oxlint base, format keys, tsconfig base, the tool versions they were tested with, the release tool and the public scan.",
+  "description": "Oxlint base, format keys, tsconfig base, the tool versions they were tested with, the release tool, the path gate and the public scan.",
   "license": "Apache-2.0",
   "repository": {
     "type": "git",
