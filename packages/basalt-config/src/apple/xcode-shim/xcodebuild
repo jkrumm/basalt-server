@@ -1,0 +1,33 @@
+#!/usr/bin/env bash
+# The xcodebuild that basalt-apple-slot puts first on PATH, so that a hand-run step is as narrow as a make target.
+# A call that builds or tests gets -jobs ${APPLE_JOBS:-4} (APPLE_JOBS=0: none), a test call also
+# -collect-test-diagnostics never; a flag the caller names is kept, and every other call passes unchanged.
+# Not reached: `xcrun xcodebuild` and /usr/bin/xcodebuild.
+set -euo pipefail
+
+real="$(xcrun -f xcodebuild)" || exit 1
+[[ ! "$real" -ef "${BASH_SOURCE[0]}" ]] || { echo "xcode-shim: xcrun gave the shim itself: $real" >&2; exit 1; }
+
+builds=0 tests=0 jobs=0 diagnostics=0 target=0 query=0 value=0
+for arg in "$@"; do
+  if (( value )); then value=0; continue; fi
+  case "$arg" in
+    build | build-for-testing | analyze | archive | install | docbuild) builds=1 ;;
+    test | test-without-building) builds=1 tests=1 ;;
+    -jobs) jobs=1 value=1 ;;
+    -collect-test-diagnostics) diagnostics=1 value=1 ;;
+    -scheme | -target) target=1 value=1 ;;
+    -alltargets) target=1 ;;
+    -list | -showBuildSettings | -showdestinations | -showTestPlans | -exportArchive | -create-xcframework | clean) query=1 ;;
+    -project | -workspace | -configuration | -destination | -sdk | -arch | -derivedDataPath | -resultBundlePath | -xcconfig | \
+      -xctestrun | -testPlan | -archivePath | -toolchain | -exportPath | -exportOptionsPlist | -output | -destination-timeout | \
+      -enableCodeCoverage | -clonedSourcePackagesDirPath | -packageCachePath | -testLanguage | -testRegion) value=1 ;;
+  esac
+done
+# A call with -scheme or -target and no action or query builds.
+(( builds || query || !target )) || builds=1
+
+add=()
+if (( builds && !jobs )) && [[ "${APPLE_JOBS:-4}" != 0 ]]; then add+=(-jobs "${APPLE_JOBS:-4}"); fi
+if (( tests && !diagnostics )); then add+=(-collect-test-diagnostics never); fi
+exec "$real" ${add[@]+"${add[@]}"} "$@"

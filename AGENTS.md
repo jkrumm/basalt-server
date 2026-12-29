@@ -4,7 +4,7 @@ One public repo for two npm packages and the app that proves them:
 
 | Path | What |
 |-|-|
-| `packages/basalt-config` | `basalt-config`: oxlint base, format keys, tsconfig base, exact tool versions, release tool, path gate, public scan |
+| `packages/basalt-config` | `basalt-config`: oxlint base, format keys, tsconfig base, exact tool versions, release tool, path gate, public scan, Apple slot wrapper |
 | `packages/server` | `basalt-server`: telemetry bootstrap, lifecycle and health, test kit, Elysia plugins, backend lint preset |
 | `apps/reference` | the reference server, first consumer of both packages |
 

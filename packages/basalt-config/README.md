@@ -1,6 +1,6 @@
 # basalt-config
 
-Oxlint base, format keys, tsconfig base, the tool versions they were tested with, a release tool, a path gate and a public scan. Backend and frontend lint presets
+Oxlint base, format keys, tsconfig base, the tool versions they were tested with, a release tool, a path gate, a public scan and the slot wrapper of Apple repos. Backend and frontend lint presets
 extend this base; nothing in it is specific to either.
 
 Part of the [`basalt-server`](https://github.com/jkrumm/basalt-server) repo, where its
@@ -250,6 +250,19 @@ In a workflow:
 ```
 
 `base` and `select --workflow` need `GH_TOKEN` with `actions: read`, `GITHUB_REPOSITORY` (set in Actions) and the full history (`fetch-depth: 0`).
+
+## Apple slot
+
+`basalt-apple-slot` runs an Apple build, test or device step of a macOS or iOS repo inside the dev host's machine budget. It is one shared wrapper in place of a copy per repo, and it is opt-in: declare `basalt-config` at an exact version and call the bin with `bunx` or through `node_modules/.bin`.
+
+| Call | What it does |
+|-|-|
+| `basalt-apple-slot [--name <step>] <cmd...>` | one Apple job at a time across repos: `factory slot run --again --name <repository>-apple`. A `--name` must end in `-apple`, else exit 2 |
+| `basalt-apple-slot --build <cmd...>` | a command that only compiles or tests inside the checkout: an ordinary macOS slot (`--mac`), named `<repository>-build` unless `--name` says otherwise |
+| `basalt-apple-slot --sim <cmd...>` | boots `APPLE_SIM` (default `SWIFT_SIM`, else iPhone 17) first and shuts it down `APPLE_SIM_QUIET` seconds (600) after the last such step, or `APPLE_SIM_PRESSURE_QUIET` (180) under memory pressure. `KEEP_SIM=1` keeps it up |
+| `basalt-apple-slot --alone <cmd...>` | a measured run: every simulator is shut down first |
+
+Every mode puts a narrow `xcodebuild` first on `PATH`: it adds `-jobs ${APPLE_JOBS:-4}` to a build or test and `-collect-test-diagnostics never` to a test, unless the call names its own, and caps cargo and CMake alike (`APPLE_JOBS=0`: no cap). `xcrun xcodebuild` and `/usr/bin/xcodebuild` bypass it. Where there is no `factory` the command runs bare. Exit 75 means no slot came free in time and nothing ran. The header of [`apple-slot.sh`](src/apple/apple-slot.sh) has the rest.
 
 ## Public scan
 

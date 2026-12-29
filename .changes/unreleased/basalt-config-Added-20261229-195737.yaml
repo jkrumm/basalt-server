@@ -1,0 +1,4 @@
+project: basalt-config
+kind: Added
+body: The bin `basalt-apple-slot` runs an Apple build, test or device step in the dev host's Apple slot, with a job cap on xcodebuild, cargo and CMake.
+time: 2026-12-29T19:57:37.661937+01:00
