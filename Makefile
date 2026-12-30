@@ -59,6 +59,7 @@ check: ## The whole gate; CI runs it, then `make image`
 	@$(call step,pin compare,bun packages/basalt-config/src/pins.ts package.json)
 	@$(call step,public scan,bun scripts/public-scan.ts)
 	@$(call step,openapi.json (make spec),bun scripts/openapi.ts)
+	@$(call step,README pictures (basalt-ui diagram --check),bunx --no-install basalt-ui diagram docs/pictures/overview.ts --out docs/pictures --check)
 	@$(call step,node test kit bundle (make node-kit),bun scripts/node-kit.ts)
 	@$(call step,types of the node test kit without Bun's,bun check --no-script -p tsconfig.node.json)
 	@$(call step,fragment gate,$(MAKE) --no-print-directory check-fragment)
