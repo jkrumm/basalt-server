@@ -1,0 +1,4 @@
+project: basalt-config
+kind: Added
+body: The bin `basalt-swift-standard` writes one SwiftLint and swift-format base into a Swift repo, checks that the repo keeps to it with Swift 6 mode and warnings as errors on each target, and prints the path of a pinned SwiftLint, XcodeGen or Periphery.
+time: 2026-12-30T07:24:21.788286+01:00

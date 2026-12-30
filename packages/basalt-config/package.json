@@ -1,7 +1,7 @@
 {
   "name": "basalt-config",
   "version": "0.0.0",
-  "description": "Oxlint base, format keys, tsconfig base, the tool versions they were tested with, the release tool, the path gate, the public scan, the Apple slot wrapper and the Mac release tool.",
+  "description": "Oxlint base, format keys, tsconfig base, the tool versions they were tested with, the release tool, the path gate, the public scan, the Apple slot wrapper, the Mac release tool and the Swift standard.",
   "license": "Apache-2.0",
   "repository": {
     "type": "git",
@@ -13,13 +13,15 @@
     "basalt-changed": "./src/changed/cli.ts",
     "basalt-mac-release": "./src/apple/mac-release.sh",
     "basalt-public-scan": "./src/public-scan.ts",
-    "basalt-release": "./src/release/cli.ts"
+    "basalt-release": "./src/release/cli.ts",
+    "basalt-swift-standard": "./src/swift/cli.ts"
   },
   "files": [
     "oxlint.json",
     "oxfmt.json",
     "tsconfig.base.json",
-    "src"
+    "src",
+    "swift"
   ],
   "type": "module",
   "exports": {
