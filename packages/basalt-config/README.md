@@ -1,6 +1,6 @@
 # basalt-config
 
-Oxlint base, format keys, tsconfig base, the tool versions they were tested with, a release tool, a path gate, a public scan and the slot wrapper of Apple repos. Backend and frontend lint presets
+Oxlint base, format keys, tsconfig base, the tool versions they were tested with, a release tool, a path gate, a public scan, the slot wrapper of Apple repos and a Mac release tool. Backend and frontend lint presets
 extend this base; nothing in it is specific to either.
 
 Part of the [`basalt-server`](https://github.com/jkrumm/basalt-server) repo, where its
@@ -263,6 +263,58 @@ In a workflow:
 | `basalt-apple-slot --alone <cmd...>` | a measured run: every simulator is shut down first |
 
 Every mode puts a narrow `xcodebuild` first on `PATH`: it adds `-jobs ${APPLE_JOBS:-4}` to a build or test and `-collect-test-diagnostics never` to a test, unless the call names its own, and caps cargo and CMake alike (`APPLE_JOBS=0`: no cap). `xcrun xcodebuild` and `/usr/bin/xcodebuild` bypass it. Where there is no `factory` the command runs bare. Exit 75 means no slot came free in time and nothing ran. The header of [`apple-slot.sh`](src/apple/apple-slot.sh) has the rest.
+
+## Mac release
+
+`basalt-mac-release` takes your built Mac app to a signed (Developer ID), notarized and verified archive, packed for download and update and ready to publish. It is opt-in and needs macOS, Xcode's tools and `jq`. It never builds, publishes or takes a slot, so call it through `basalt-apple-slot`.
+
+Each app has one small file, for example `release.json`:
+
+```json
+{
+  "app": "build/Demo.app",
+  "entitlements": "Demo.entitlements",
+  "profileEnv": "DEMO_PROFILE",
+  "expect": {
+    "entitlements": ["com.apple.security.device.audio-input"],
+    "executables": ["Contents/MacOS/Demo", "Contents/MacOS/demo-cli"]
+  },
+  "versionCommand": ["Contents/MacOS/demo-cli", "--version"],
+  "pack": { "kind": "zip", "update": "sparkle" }
+}
+```
+
+Only `app` is required, and `pack` for the call of that name. Paths are relative to the file. An unknown key is exit 2.
+
+| Key | Means |
+|-|-|
+| `entitlements` | the app's entitlements. Without it the app keeps those it carries. `get-task-allow` is always dropped |
+| `profileEnv` | the variable that holds the provisioning profile, as a path or as base64. While it is empty, the app is signed without the profile and without the entitlements that need one, and `verify --release` refuses it |
+| `expect.entitlements` | the app claims exactly these, so `[]` means none |
+| `expect.executables` | these executables are in the app. Others may be too |
+| `versionCommand` | the last word it prints must be the app's `CFBundleShortVersionString` |
+| `pack.kind` | the download: `zip` or `dmg` |
+| `pack.update` | `none`, `sparkle` (an appcast for the download) or `tauri` (a signed `.app.tar.gz` beside it) |
+
+| Call, each with `--config <file>` | What it does |
+|-|-|
+| `basalt-mac-release sign` | signs the nested code from the inside out, the app last, then runs `verify --developer-id` |
+| `basalt-mac-release notarize [--resume <id>]` | submits the app, waits and staples the ticket. It never signs |
+| `basalt-mac-release verify [--developer-id \| --release]` | checks every piece of code; `--release` also asks for the ticket and Gatekeeper's yes |
+| `basalt-mac-release pack [--out <dir>]` | makes the archives from a stapled app, unpacks each and verifies it again. It prints their paths; `dist` beside the config is the default. `sparkle` also needs `--notes <file>` and `--url-prefix <url>` |
+
+Apple can take hours, and a wait ends after `NOTARY_TIMEOUT` (default 40m). The submission id is printed and stored in `<app>.notary.json` before the wait starts. After a stopped or timed-out run, run the same command again to wait on the same submission, as long as the app is unchanged. `pack` does the same for a dmg.
+
+A credential comes from its variable. If that is empty, it is read with `secrets-run read "$APPLE_CREDENTIALS_ITEM/<field>"`.
+
+| Variable | Field | For |
+|-|-|-|
+| `APPLE_TEAM_ID` | `team-id` | every call, except `verify` without a flag on an ad-hoc app |
+| `ASC_KEY_P8`, `ASC_KEY_ID`, `ASC_ISSUER_ID` | `asc-key-p8`, `asc-key-id`, `asc-issuer-id` | `notarize`, and `pack` of a dmg |
+| `SPARKLE_ED_PRIVATE_KEY`, or a file in `SPARKLE_KEY_FILE` | `sparkle-ed-private-key` | `sparkle`; `SPARKLE_BIN` is the directory of its tools |
+| `TAURI_SIGNING_PRIVATE_KEY`, or a file in `TAURI_SIGNING_PRIVATE_KEY_PATH` | `tauri-signing-private-key` | `tauri`; `TAURI_CLI` is the app's own Tauri CLI, one whose `signer sign` knows `--app-version`, `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` is empty by default |
+
+The signing identity must be on the keychain search list. Set `SIGNING_KEYCHAIN` and `SIGNING_KEYCHAIN_PASS_FILE` together to unlock that keychain first. Output masks the team id and key ids. A key passed in a variable goes into a private file, removed when the run ends.
 
 ## Public scan
 
