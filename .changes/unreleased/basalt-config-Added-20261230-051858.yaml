@@ -1,0 +1,4 @@
+project: basalt-config
+kind: Added
+body: The bin `basalt-mac-release` signs a built Mac app with a Developer ID, notarizes it, verifies it and packs it as a zip or dmg, with a Sparkle or Tauri update, from one small config file.
+time: 2026-12-30T05:18:58.556755+01:00

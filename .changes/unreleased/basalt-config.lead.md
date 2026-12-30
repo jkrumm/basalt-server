@@ -1,3 +1,3 @@
-# One Apple slot wrapper
+# One Mac release tool
 
-basalt-config 2.2.0 adds two opt-in tools that no preset or doctor runs. `basalt-apple-slot` runs an Apple build, test or device step inside the dev host's machine budget, so Apple repos can drop their own wrapper copy, and `basalt-changed` runs only the parts of a repo a change reads.
+basalt-config 2.3.0 adds one opt-in tool that no preset or doctor runs. `basalt-mac-release` signs, notarizes, verifies and packs any Mac app from one small file, so Mac repos can drop their own signing scripts.
