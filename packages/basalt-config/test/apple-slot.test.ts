@@ -9,10 +9,19 @@ const slot = resolve(import.meta.dir, '../src/apple/apple-slot.sh')
 const FACTORY = `#!/usr/bin/env bash
 echo "$*" >>"$STUB/factory.log"
 [[ -z "\${STUB_BUSY:-}" ]] || exit 75
+# What happens while this call waits for its slot: a test leaves a script here, run once.
+if [[ -f "$STUB/while-waiting" ]]; then
+  mv "$STUB/while-waiting" "$STUB/waited"
+  env -u BASALT_APPLE_MEMO -u BASALT_APPLE_RECHECK -u BASALT_APPLE_SLOT bash "$STUB/waited" >/dev/null 2>&1
+fi
 shift 2
 while [[ "$1" != -- ]]; do shift; done
 shift
-exec "$@"
+"$@"
+code=$?
+# What the next holder of the slot would find, as this one gives it up.
+[[ -z "\${STUB_RELEASE:-}" ]] || ls "$HOME/.local/state/basalt-apple-slot/red" >"$STUB/at-release.log"
+exit "$code"
 `
 const XCRUN = `#!/bin/sh
 echo "$*" >>"$STUB/xcrun.log"
@@ -201,4 +210,164 @@ describe('basalt-apple-slot', () => {
     expect(await offs()).toHaveLength(2)
     expect((await run(['--alone', '--sim', 'true'])).code).toBe(2)
   })
+})
+
+describe('basalt-apple-slot in a factory session', () => {
+  const lead = { FACTORY_ROLE: 'lead' }
+  /** Red, and one line in `runs` for every time the command really started. */
+  const red = (code = 1) => [
+    'sh',
+    '-c',
+    `echo x >>"$STUB/runs.log"; echo out; echo err >&2; exit ${code}`,
+  ]
+
+  test(
+    'refuses the same red step on the same files, before any slot, and keeps the index',
+    { timeout: 30_000 },
+    async () => {
+      const { run, log, repo, dir } = await host()
+      await Bun.write(join(repo, 'a.swift'), 'a')
+      await Bun.$`git add a.swift`.cwd(repo)
+      const index = async () =>
+        new Uint8Array(await Bun.file(join(repo, '.git/index')).arrayBuffer())
+      const before = await index()
+      await Bun.write(join(repo, 'b.swift'), 'untracked')
+
+      const first = await run(red(), lead)
+      expect({ code: first.code, stdout: first.stdout }).toEqual({ code: 1, stdout: 'out\nerr' })
+      const second = await run(red(), lead)
+      expect(second.code).toBe(76)
+      expect(second.stderr).toMatch(/exit 1, \d{4}-\d\d-\d\d \d\d:\d\d/)
+      expect(second.stderr).toContain('out\nerr')
+      expect(second.stderr).toContain(join(dir, '.local/state/basalt-apple-slot/red/'))
+      expect(await log('runs')).toHaveLength(1)
+      expect(await log('factory')).toHaveLength(1)
+      expect(await index()).toEqual(before)
+    },
+  )
+
+  test(
+    'runs again on a changed file, a new one, another command, mode or folder',
+    { timeout: 30_000 },
+    async () => {
+      const { run, log, repo } = await host()
+      await Bun.write(join(repo, 'a.swift'), 'a')
+      await run(red(), lead)
+      await Bun.write(join(repo, 'a.swift'), 'b')
+      expect((await run(red(), lead)).code).toBe(1)
+      await Bun.write(join(repo, 'new.swift'), 'n')
+      expect((await run(red(), lead)).code).toBe(1)
+      expect((await run(red(2), lead)).code).toBe(2)
+      expect((await run(['--build', ...red()], lead)).code).toBe(1)
+      await mkdir(join(repo, 'sub'))
+      await Bun.write(join(repo, 'sub/keep'), '')
+      expect((await run(red(), lead)).code).toBe(1)
+      const inSub = Bun.spawn([slot, ...red()], {
+        cwd: join(repo, 'sub'),
+        env: {
+          PATH: '/usr/bin:/bin',
+          HOME: join(repo, '..'),
+          STUB: join(repo, '../stub'),
+          ...lead,
+        },
+        stdout: 'ignore',
+        stderr: 'ignore',
+      })
+      expect(await inSub.exited).toBe(1)
+      expect(await log('runs')).toHaveLength(7)
+    },
+  )
+
+  test(
+    'does not remember an exit that says nothing about the files',
+    { timeout: 30_000 },
+    async () => {
+      const { run, log } = await host()
+      for (const code of [70, 74, 75, 127, 143]) {
+        expect((await run(red(code), lead)).code).toBe(code)
+        expect((await run(red(code), lead)).code).toBe(code)
+      }
+      expect(await log('runs')).toHaveLength(10)
+    },
+  )
+
+  test(
+    'BASALT_APPLE_RERUN and --alone run anyway, and a green run forgets the red one',
+    { timeout: 30_000 },
+    async () => {
+      const { run, log, stub } = await host()
+      const flaky = ['sh', '-c', 'echo x >>"$STUB/runs.log"; test -e "$STUB/green"']
+      await run(flaky, lead)
+      expect((await run(flaky, { ...lead, BASALT_APPLE_RERUN: '1' })).code).toBe(1)
+      expect((await run(['--alone', ...flaky], lead)).code).toBe(1)
+      expect((await run(['--alone', ...flaky], lead)).code).toBe(1)
+      await Bun.write(join(stub, 'green'), '')
+      expect((await run(flaky, { ...lead, BASALT_APPLE_RERUN: '1' })).code).toBe(0)
+      expect((await run(flaky, lead)).code).toBe(0)
+      expect(await log('runs')).toHaveLength(6)
+    },
+  )
+
+  test('a nested step writes no memo of its own', { timeout: 30_000 }, async () => {
+    const { run, dir } = await host()
+    for (const mode of [[], ['--build']]) await run([...mode, slot, ...red()], lead)
+    const memos = await Array.fromAsync(
+      new Bun.Glob('*.rc').scan(join(dir, '.local/state/basalt-apple-slot/red')),
+    )
+    expect(memos).toHaveLength(2)
+  })
+
+  test(
+    'refuses a run whose twin ended red while it waited for the slot',
+    { timeout: 30_000 },
+    async () => {
+      const { run, log, stub, dir } = await host()
+      const step = ['sh', '-c', 'echo x >>"$STUB/runs.log"; exit 1']
+      for (const mode of [[], ['--build']]) {
+        const words = [slot, ...mode, ...step].map((word) => `'${word}'`).join(' ')
+        await Bun.write(join(stub, 'while-waiting'), `FACTORY_ROLE=lead ${words}\n`)
+        expect((await run([...mode, ...step], lead)).code).toBe(76)
+        expect((await run([...mode, ...step], lead)).code).toBe(76)
+      }
+      expect(await log('runs')).toHaveLength(2)
+      const memos = await Array.fromAsync(
+        new Bun.Glob('*.rc').scan(join(dir, '.local/state/basalt-apple-slot/red')),
+      )
+      expect(memos).toHaveLength(2)
+    },
+  )
+
+  test(
+    'writes the memo before the slot is free, a --sim step included',
+    { timeout: 30_000 },
+    async () => {
+      const { run, log } = await host()
+      const memos = async () => (await log('at-release')).filter((name) => name.endsWith('.rc'))
+      let count = 0
+      for (const mode of [[], ['--build'], ['--sim']]) {
+        expect((await run([...mode, ...red()], { ...lead, STUB_RELEASE: '1' })).code).toBe(1)
+        count += 1
+        expect(await memos()).toHaveLength(count)
+      }
+    },
+  )
+
+  test(
+    'runs every time without FACTORY_ROLE, on CI and where the state cannot be written',
+    { timeout: 30_000 },
+    async () => {
+      const { run, log, dir } = await host()
+      const blocked = join(dir, 'file')
+      await Bun.write(blocked, '')
+      for (const env of [
+        {},
+        { ...lead, CI: 'true' },
+        { ...lead, XDG_STATE_HOME: blocked },
+      ] as Record<string, string>[]) {
+        expect((await run(red(), env)).code).toBe(1)
+        expect((await run(red(), env)).code).toBe(1)
+      }
+      expect(await log('runs')).toHaveLength(6)
+    },
+  )
 })
