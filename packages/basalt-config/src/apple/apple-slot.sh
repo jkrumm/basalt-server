@@ -37,7 +37,15 @@
 # Re-entrant: BASALT_APPLE_SLOT marks a running wrapper, so a make target called by another one runs bare. An Apple step
 # inside any other slot (a --build one too) still asks for the class: factory would otherwise run it bare. So never wrap this
 # in a `factory slot run` named `*-apple` of your own: the two would wait for each other.
-# Exit 75 = no slot within the wait (FACTORY_SLOT_WAIT_MS, default 45 min).
+# red once  in a factory session (FACTORY_ROLE set, CI unset) a step that ended red is remembered for 24 h with its log, and the
+#         same call on the same files is refused (exit 76) without asking for a slot: it prints the first run's exit code and
+#         time, the last 40 lines and the log's path. The same call: the git tree of all tracked, changed and untracked files
+#         (ignored ones are not in it), the folder below the repository's root, the mode, the step name and the command, in
+#         any worktree. BASALT_APPLE_RERUN=1 runs it anyway (a flake). Exits 70, 74, 75, 127 and above 128 say nothing about
+#         the files and are not remembered; a green run removes the memo. --alone is never refused, and a nested call writes
+#         no memo of its own. Such a step's stderr joins its stdout. State: $XDG_STATE_HOME/basalt-apple-slot/red/, files
+#         older than 48 h are removed. Without a writable state folder or a git repository, or with submodules, the step runs.
+# Exit 75 = no slot within the wait (FACTORY_SLOT_WAIT_MS, default 45 min). Exit 76 = refused, it already failed on these files.
 set -u
 
 # A package manager installs the bin as a symlink: the shim lies beside the real file.
@@ -52,6 +60,7 @@ self="$here/$(basename "$self")"
 
 usage() { echo "usage: basalt-apple-slot [--sim | --build | --alone] [--name <step>] <cmd…>" >&2; exit 2; }
 
+argv=("$@")
 sim=0 build=0 alone=0 name=""
 while [[ "${1:-}" == --sim || "${1:-}" == --build || "${1:-}" == --alone || "${1:-}" == --name ]]; do
   case "$1" in
@@ -173,6 +182,83 @@ run() {
 # A --build step takes its default name where it is used: only an apple step arms a shutdown under its name.
 if (( !build )) && [[ -z "$name" ]]; then name="$(repo_name)-apple"; fi
 
+# The git tree of every file of the checkout, ignored ones aside, written from a copy of the index: the real one stays as it
+# is. Nothing and a failure where there is no such tree.
+files_tree() {
+  local index tmp
+  index="$(git rev-parse --path-format=absolute --git-path index 2>/dev/null)" || return 1
+  tmp="$(mktemp -d 2>/dev/null)" || return 1
+  (
+    # -p: git trusts a file's stat only if the index is newer than the file, else it compares the content ("racy git"). A
+    # copy with a fresh mtime loses that, and a rewrite of the same size in the second of the first one keeps the old tree.
+    if [[ -e "$index" ]]; then cp -p "$index" "$tmp/index" || exit 1; fi
+    export GIT_INDEX_FILE="$tmp/index"
+    git add -A -- ":/" >/dev/null 2>&1 || exit 1
+    # A submodule enters the tree as its commit only: what changed inside it would not show.
+    if git ls-files -s -- ":/" | grep -q '^160000 '; then exit 1; fi
+    git write-tree 2>/dev/null
+  )
+  local rc=$?
+  rm -rf "$tmp"
+  return "$rc"
+}
+
+# refuse_red <memo>: exit 76 when the run of this key ended red within 24 hours, unless BASALT_APPLE_RERUN=1.
+refuse_red() {
+  [[ "${BASALT_APPLE_RERUN:-}" != 1 && -n "$(find "${1%/*}" -name "${1##*/}.rc" -mmin -1440 2>/dev/null)" ]] || return 0
+  {
+    echo "basalt-apple-slot: this run already failed on these exact files ($(cat "$1.rc")); not repeating it."
+    echo "  Change the code, or set BASALT_APPLE_RERUN=1 to run it anyway (a flake). The last lines of $1.log:"
+    tail -n 40 "$1.log" 2>/dev/null
+  } >&2
+  exit 76
+}
+
+# remember <cmd…>: run the step where it runs, inside its slot if it has one. With a memo to keep (BASALT_APPLE_RECHECK,
+# for this one step and none nested in it) the same run is refused if it ended red while this one waited, and the result is
+# written before the slot is free, so the next holder sees it.
+remember() {
+  local memo="${BASALT_APPLE_RECHECK:-}" rc
+  unset BASALT_APPLE_RECHECK
+  if [[ -z "$memo" ]]; then
+    "$@"
+    return
+  fi
+  refuse_red "$memo"
+  # A subshell, so the traps of a --sim step run when the step ends.
+  ( "$@" ) 2>&1 | tee "$memo.$$"
+  rc=${PIPESTATUS[0]}
+  if (( rc == 0 )); then
+    rm -f "$memo.rc" "$memo.log" "$memo.$$"
+  elif (( rc == 70 || rc == 74 || rc == 75 || rc == 127 || rc > 128 )); then
+    rm -f "$memo.$$"
+  else
+    mv -f "$memo.$$" "$memo.log" && echo "exit $rc, $(date '+%F %H:%M')" >"$memo.rc"
+  fi
+  return "$rc"
+}
+
+# The --build step inside its slot.
+if [[ -n "${BASALT_APPLE_HELD:-}" ]]; then
+  unset BASALT_APPLE_HELD
+  remember "$@"
+  exit $?
+fi
+
+# A factory session does not repeat a red step on unchanged files. Refused here, before any slot is asked for; otherwise the
+# memo's path goes down to where the step runs. BASALT_APPLE_MEMO stays set, so no nested call makes a memo of its own.
+if [[ -n "${FACTORY_ROLE:-}" && -z "${CI:-}" && -z "${BASALT_APPLE_MEMO:-}${BASALT_APPLE_SLOT:-}" ]] && (( !alone )); then
+  memo_dir="${XDG_STATE_HOME:-$HOME/.local/state}/basalt-apple-slot/red"
+  if tree="$(files_tree)" && mkdir -p "$memo_dir" 2>/dev/null; then
+    find "$memo_dir" -type f -mmin +2880 -delete 2>/dev/null
+    memo="$memo_dir/$(printf '%s\0' "$tree" "$(git rev-parse --show-prefix)" "$sim$build" "$name" "$@" | git hash-object --stdin)"
+    refuse_red "$memo"
+    if { : >"$memo.$$" && rm -f "$memo.$$"; } 2>/dev/null; then
+      export BASALT_APPLE_MEMO=1 BASALT_APPLE_RECHECK="$memo"
+    fi
+  fi
+fi
+
 if [[ -n "${BASALT_APPLE_SLOT:-}" ]]; then
   # BASALT_APPLE_SLOT_ENTRY comes only from the re-exec at the end, for the step that first gets the class. A step nested in
   # a running one does not claim it again, so a --sim step's own simulator stays up.
@@ -180,18 +266,22 @@ if [[ -n "${BASALT_APPLE_SLOT:-}" ]]; then
     unset BASALT_APPLE_SLOT_ENTRY
     (( sim )) || claim_sims
   fi
-  run "$@"
+  remember run "$@"
   exit $?
 fi
 
 if ! command -v factory >/dev/null 2>&1; then
   export BASALT_APPLE_SLOT=1   # a script that puts itself in the slot would otherwise do so forever
-  run "$@"
+  remember run "$@"
   exit $?
 fi
 
 # BASALT_APPLE_SLOT stays unset: what the command itself puts in the Apple slot still takes the class.
-if (( build )); then exec factory slot run --mac --again --name "${name:-$(repo_name)-build}" -- "$@"; fi
+if (( build )); then
+  name="${name:-$(repo_name)-build}"
+  if [[ -n "${BASALT_APPLE_RECHECK:-}" ]]; then set -- env BASALT_APPLE_HELD=1 "$self" "$@"; fi
+  exec factory slot run --mac --again --name "$name" -- "$@"
+fi
 
 export BASALT_APPLE_SLOT=1
 # The class is entered by running this wrapper again, so its first step sees BASALT_APPLE_SLOT_ENTRY and claims a pending

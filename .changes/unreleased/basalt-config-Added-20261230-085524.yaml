@@ -1,0 +1,4 @@
+project: basalt-config
+kind: Added
+body: In a factory session, `basalt-apple-slot` no longer repeats a run that already failed on the same files and answers at once with that run's log.
+time: 2026-12-30T08:55:24.389494+01:00

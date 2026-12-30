@@ -262,6 +262,8 @@ In a workflow:
 | `basalt-apple-slot --sim <cmd...>` | boots `APPLE_SIM` (default `SWIFT_SIM`, else iPhone 17) first and shuts it down `APPLE_SIM_QUIET` seconds (600) after the last such step, or `APPLE_SIM_PRESSURE_QUIET` (180) under memory pressure. `KEEP_SIM=1` keeps it up |
 | `basalt-apple-slot --alone <cmd...>` | a measured run: every simulator is shut down first |
 
+In a factory session (`FACTORY_ROLE` set, `CI` unset), `basalt-apple-slot` does not repeat a failed run. For 24 hours, a run with the same folder, mode, step name, command and files (tracked, changed and untracked, not ignored) exits 76 with the first run's exit code, time, last 40 lines and log path. For a flaky test, `BASALT_APPLE_RERUN=1` runs it anyway. `--alone` is never refused. A green run forgets the failure, and exits 70, 74, 75, 127 and above 128 are not remembered. In these sessions, the step's stderr is merged into stdout.
+
 Every mode puts a narrow `xcodebuild` first on `PATH`: it adds `-jobs ${APPLE_JOBS:-4}` to a build or test and `-collect-test-diagnostics never` to a test, unless the call names its own, and caps cargo and CMake alike (`APPLE_JOBS=0`: no cap). `xcrun xcodebuild` and `/usr/bin/xcodebuild` bypass it. Where there is no `factory` the command runs bare. Exit 75 means no slot came free in time and nothing ran. The header of [`apple-slot.sh`](src/apple/apple-slot.sh) has the rest.
 
 ## Mac release

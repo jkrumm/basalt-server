@@ -1,3 +1,3 @@
-# One Swift standard
+# Apple build reruns
 
-basalt-config 2.4.0 adds one opt-in command for Swift repos, `basalt-swift-standard`. It writes shared SwiftLint and swift-format rules, checks that each target has Swift 6 mode and warnings as errors, and fetches pinned tools. No preset or doctor runs it.
+basalt-config 2.5.0 stops `basalt-apple-slot` from repeating a run that already failed on the same files in a factory session. You get that run's log at once.
