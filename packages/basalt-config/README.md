@@ -1,6 +1,6 @@
 # basalt-config
 
-Oxlint base, format keys, tsconfig base, the tool versions they were tested with, a release tool, a path gate, a public scan, the slot wrapper of Apple repos and a Mac release tool. Backend and frontend lint presets
+Oxlint base, format keys, tsconfig base, the tool versions they were tested with, a release tool, a path gate, a public scan, the slot wrapper of Apple repos, a Mac release tool and the lint standard of Swift repos. Backend and frontend lint presets
 extend this base; nothing in it is specific to either.
 
 Part of the [`basalt-server`](https://github.com/jkrumm/basalt-server) repo, where its
@@ -315,6 +315,27 @@ A credential comes from its variable. If that is empty, it is read with `secrets
 | `TAURI_SIGNING_PRIVATE_KEY`, or a file in `TAURI_SIGNING_PRIVATE_KEY_PATH` | `tauri-signing-private-key` | `tauri`; `TAURI_CLI` is the app's own Tauri CLI, one whose `signer sign` knows `--app-version`, `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` is empty by default |
 
 The signing identity must be on the keychain search list. Set `SIGNING_KEYCHAIN` and `SIGNING_KEYCHAIN_PASS_FILE` together to unlock that keychain first. Output masks the team id and key ids. A key passed in a variable goes into a private file, removed when the run ends.
+
+## Swift standard
+
+`basalt-swift-standard` gives every Swift repo one SwiftLint and swift-format base as tracked files, and one command that fails when a repo leaves it. It is opt-in: declare `basalt-config` at an exact version, run `write` and commit both files, so a lint gate needs no network. Your `.swiftlint.yml` sets `parent_config: .swiftlint.base.yml`, your paths and limits. `lineLength` and `indentation` in `.swift-format` stay yours. Run SwiftLint with `--strict`.
+
+| Call | What it does |
+|-|-|
+| `basalt-swift-standard write` | Puts `.swiftlint.base.yml` and `.swift-format` into the working directory. |
+| `basalt-swift-standard check` | Prints one line per finding and exits 1 for a changed base file, a `.swiftlint.yml` without the base as parent, a base rule switched off without a reason, or a target without Swift 6 mode or warnings as errors. |
+| `basalt-swift-standard tool <swiftlint\|xcodegen\|periphery>` | Prints the pinned binary's path, downloading it once into `${XDG_CACHE_HOME:-~/.cache}/basalt-config`. A wrong checksum installs nothing. Only this call uses the network. macOS on Apple silicon only. |
+
+Exceptions: a rule switched off in `.swiftlint.yml` needs `# basalt: <reason>` on its line or in the comment right above. In Swift code, write `// swiftlint:disable:next <rule> - <reason>`.
+
+| Own rule | Finds | Way out |
+|-|-|-|
+| `silent_write` | `try?` on a write, encode, save, move, copy or createDirectory call | `try`, or catch and log which file |
+| `raw_animation` (only where a manifest names `BasaltUI`) | `withAnimation` and `.animation(` | `basaltAnimation`, which respects Reduce Motion |
+| `yield_loop` | A `while` or `repeat` loop over `Task.yield()` | Await the event, or sleep with a deadline |
+| `unchecked_sendable` | `@unchecked Sendable` without a comment on it or above | Say what guards the state, or use a Mutex or an actor |
+
+`check` reads each tracked `Package.swift` and XcodeGen `project.yml` below the working directory as text, so it needs no Swift toolchain. It needs plain literals, such as `swiftSettings: [.treatAllWarnings(as: .error)]`, directly or through a constant. A form it cannot read is a finding. A package target without Swift files is skipped; in `project.yml` the two settings belong in the project's `settings.base`, which covers every target. It does not read exceptions in Swift code or judge a limit you raise (the base has 800 lines a file, 500 a type). A usage error exits 2.
 
 ## Public scan
 
