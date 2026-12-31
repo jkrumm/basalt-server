@@ -14,5 +14,5 @@
   "drizzle-orm": "1.0.0-rc.6",
   "effect": "4.2.2",
   "elysia": "2.0.0-rc.5",
-  "typebox": "1.4.10"
+  "typebox": "1.4.12"
 }
