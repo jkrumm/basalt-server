@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 
 import { type Api, main } from '../src/changed/cli.ts'
-import { matcher, parseConfig, toRegExp } from '../src/changed/select.ts'
+import { findProof, matcher, parseConfig, toRegExp } from '../src/changed/select.ts'
 
 const root = await mkdtemp(join(tmpdir(), 'basalt-changed-'))
 afterAll(() => rm(root, { recursive: true, force: true }))
@@ -235,7 +235,39 @@ async function selection(dir: string, api: Api): Promise<string> {
   return out.join(' ')
 }
 
+describe('findProof', () => {
+  test('a run outside the history proves the ancestor with its tree', async () => {
+    const run = {
+      id: 1,
+      status: 'completed',
+      event: 'pull_request',
+      head_sha: 'rebased-away',
+      head_commit: { tree_id: 'parent-tree' },
+      head_repository: { full_name: 'o/r' },
+    }
+    const proof = await findProof('app', {
+      repository: 'o/r',
+      headTree: 'head-tree',
+      runs: [run],
+      jobsOf: async () => [{ name: 'app', conclusion: 'success' }],
+      isAncestor: () => false,
+      ancestorWithTree: (wanted) => (wanted === 'parent-tree' ? 'parent' : undefined),
+    })
+    expect(proof).toEqual({ sha: 'parent', sameTree: false })
+  })
+})
+
 describe('select --workflow', () => {
+  test('after a rebase merge the diff starts at the ancestor with the tree of the pull request run', async () => {
+    const { dir, head } = await history('core/b.rs')
+    const run = { id: 2, sha: 'f'.repeat(40), tree: tree(dir), event: 'pull_request', jobs: green }
+    await put(dir, 'docs/x.txt')
+    commit(dir)
+    expect(await selection(dir, github(run))).toBe('app=false core=false')
+    expect(await cli(dir, ['base', 'core', '--workflow', 'ci.yml'], { api: github(run) })).toBe(0)
+    expect(out).toEqual([head])
+  })
+
   test('each part reads the diff from its own proven base', async () => {
     const { dir, proven, head } = await history('core/b.rs')
     const api = github(proven, {

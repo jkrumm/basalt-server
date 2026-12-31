@@ -219,13 +219,13 @@ Patterns match as in bash's `[[ $path == $pattern ]]`: a trailing `/` is a direc
 | Call | What it does |
 |-|-|
 | `basalt-changed run <part> [--stamp-extra <text>] -- <command...>` | runs the command when the branch or the working tree changes a file the part reads, against the merge base with origin's default branch. A green run is remembered for 7 days under the file contents, in the git directory all worktrees share; `--stamp-extra` adds what files do not say, such as a toolchain version. With `CI` or `BASALT_CHANGED_ALL` set it always runs |
-| `basalt-changed base <part> --workflow <file> [--job <name>]` | prints the newest commit whose job of that name succeeded and that is an ancestor of `HEAD` or has `HEAD`'s tree; nothing when there is none |
+| `basalt-changed base <part> --workflow <file> [--job <name>]` | prints the commit that the newest successful run of the job proves: its head when that is an ancestor of `HEAD` or has `HEAD`'s tree, else the newest ancestor of `HEAD` with the run's tree; nothing when there is none |
 | `basalt-changed select --workflow <file>` | prints `<part>=true\|false` for `$GITHUB_OUTPUT`, each part from the diff between its own proven commit and `HEAD`; a change of the workflow file selects every part |
 | `basalt-changed select --paths` | the same from a list of changed files on stdin, no network |
 
 Every doubt runs or selects the part: no proven commit, a git or API error, an empty list, a bad entry. A config file that names no part makes `select` exit 1, so let the jobs run when the selecting job fails.
 
-The proof is GitHub's own record of this repository's runs (never a fork's): the newest 100 each from `push` and `pull_request` events. A skipped job is no success, and a matrix job counts when every `<name> (...)` succeeded. A job of a reusable workflow is named `<caller> / <job>`. A `pull_request` run tests the merge of its head with the base branch, so its proof is exact where a branch has to be up to date before it merges.
+The proof is GitHub's own record of this repository's runs (never a fork's): the newest 100 each from `push` and `pull_request` events. A run's head need not be in the branch: after a rebase merge the pull request's run proves the ancestor of `HEAD` with the same tree, and the diff starts there. A skipped job is no success, and a matrix job counts when every `<name> (...)` succeeded. A job of a reusable workflow is named `<caller> / <job>`. A `pull_request` run tests the merge of its head with the base branch, so its proof is exact where a branch has to be up to date before it merges.
 
 In a workflow:
 

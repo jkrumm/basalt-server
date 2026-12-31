@@ -161,6 +161,7 @@ export interface Job {
 }
 
 export interface Proof {
+  /** the run's head, or the ancestor of HEAD that has the run's tree */
   sha: string
   /** whether the proven commit's tree is HEAD's: nothing to diff */
   sameTree: boolean
@@ -173,6 +174,8 @@ export interface ProofPorts {
   runs: Run[]
   jobsOf(runId: number): Promise<Job[]>
   isAncestor(sha: string): boolean
+  /** the newest ancestor of HEAD that has this tree */
+  ancestorWithTree(tree: string): string | undefined
 }
 
 /** Job lookups per part: GitHub's token allows 1000 requests an hour. */
@@ -188,8 +191,9 @@ function succeeded(run: Run, jobs: Job[], name: string): boolean {
 }
 
 /**
- * The newest commit of this repository's own runs whose job succeeded and that is an ancestor of HEAD or has HEAD's
- * tree. The tree comes from the run itself: after a rebase merge the commit may be absent from the checkout.
+ * The commit that the newest of this repository's own successful runs of the job proves: one with HEAD's tree, an
+ * ancestor of HEAD, or an ancestor's tree. The tree comes from the run itself: after a rebase merge the run's commit
+ * may be absent from the checkout, and then the ancestor with its tree stands for it.
  */
 export async function findProof(job: string, ports: ProofPorts): Promise<Proof | null> {
   let lookups = 0
@@ -197,10 +201,15 @@ export async function findProof(job: string, ports: ProofPorts): Promise<Proof |
     if (run.event !== 'push' && run.event !== 'pull_request') continue
     // a fork's run is its author's claim, not ours
     if (run.head_repository?.full_name !== ports.repository) continue
-    const sameTree = run.head_commit?.tree_id === ports.headTree
-    if (!sameTree && !ports.isAncestor(run.head_sha)) continue
+    const tree = run.head_commit?.tree_id
+    const sameTree = tree === ports.headTree
+    const sha =
+      sameTree || ports.isAncestor(run.head_sha)
+        ? run.head_sha
+        : tree && ports.ancestorWithTree(tree)
+    if (!sha) continue
     if (++lookups > LOOKUPS) return null
-    if (succeeded(run, await ports.jobsOf(run.id), job)) return { sha: run.head_sha, sameTree }
+    if (succeeded(run, await ports.jobsOf(run.id), job)) return { sha, sameTree }
   }
   return null
 }
