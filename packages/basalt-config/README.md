@@ -1,6 +1,6 @@
 # basalt-config
 
-Oxlint base, format keys, tsconfig base, the tool versions they were tested with, a release tool, a path gate, a public scan, the slot wrapper of Apple repos, a Mac release tool and the lint standard of Swift repos. Backend and frontend lint presets
+Oxlint base, format keys, tsconfig base, the tool versions they were tested with, a release tool, a path gate, a public scan, the slot wrapper of Apple repos, a Mac release tool, the lint standard of Swift repos and the base of Rust workspaces. Backend and frontend lint presets
 extend this base; nothing in it is specific to either.
 
 Part of the [`basalt-server`](https://github.com/jkrumm/basalt-server) repo, where its
@@ -338,6 +338,30 @@ Exceptions: a rule switched off in `.swiftlint.yml` needs `# basalt: <reason>` o
 | `unchecked_sendable` | `@unchecked Sendable` without a comment on it or above | Say what guards the state, or use a Mutex or an actor |
 
 `check` reads each tracked `Package.swift` and XcodeGen `project.yml` below the working directory as text, so it needs no Swift toolchain. It needs plain literals, such as `swiftSettings: [.treatAllWarnings(as: .error)]`, directly or through a constant. A form it cannot read is a finding. A package target without Swift files is skipped; in `project.yml` the two settings belong in the project's `settings.base`, which covers every target. It does not read exceptions in Swift code or judge a limit you raise (the base has 800 lines a file, 500 a type). A usage error exits 2.
+
+## Rust standard
+
+`basalt-rust` gives every Rust workspace one shared set of lints and tool settings, and fails when a repo leaves it. To opt in, declare `basalt-config` at an exact version, run `basalt-rust write` in the Cargo workspace root and commit the files. No Rust toolchain is needed to run the command.
+
+Cargo and clippy cannot inherit lints across repos, so the repo holds a copy of the files under `rust/` in the package:
+
+- `[workspace.lints.*]` in `Cargo.toml`
+- `clippy.toml` and `deny.toml`
+- `rust-toolchain.toml` (1.101.0, rustfmt and clippy)
+- `.cargo/config.toml` (no dependency version younger than 7 days)
+
+| Call | What it does |
+|-|-|
+| `basalt-rust write` | Adds missing files, keys, base list entries (bans, targets) and each crate's `[lints] workspace = true`. It never removes or changes a value. Where it cannot add without editing a line, it says "add it by hand" and exits 1. |
+| `basalt-rust check` | Prints one line per finding and exits 1. Findings: a missing base file or key; a weaker value without a `# basalt: <reason>` comment on the same line; a crate root (lib, bins, tests, examples, benches, `build.rs`) without `#![forbid(unsafe_code)]`. |
+
+Exceptions: a crate listed in `[workspace.metadata.basalt] unsafe-crates` needs no `forbid`. Your own bans, licences and `allow-git` entries pass, as do stricter values and newer toolchains.
+
+`nextest.toml` is never copied, so pass it on each run. It stops a slow test after 300 s and does not stop a run at the first failure.
+
+```sh
+cargo nextest run --tool-config-file basalt:node_modules/basalt-config/rust/nextest.toml
+```
 
 ## Public scan
 

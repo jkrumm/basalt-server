@@ -4,7 +4,7 @@ One public repo for two npm packages and the app that proves them:
 
 | Path | What |
 |-|-|
-| `packages/basalt-config` | `basalt-config`: oxlint base, format keys, tsconfig base, exact tool versions, release tool, path gate, public scan, Apple slot wrapper, Mac release tool, Swift standard |
+| `packages/basalt-config` | `basalt-config`: oxlint base, format keys, tsconfig base, exact tool versions, release tool, path gate, public scan, Apple slot wrapper, Mac release tool, Swift standard, Rust standard |
 | `packages/server` | `basalt-server`: telemetry bootstrap, lifecycle and health, test kit, Elysia plugins, backend lint preset |
 | `apps/reference` | the reference server, first consumer of both packages |
 
@@ -72,6 +72,7 @@ Run `make consumer-check REPO=<name>` before a release, and on a change to a pre
   compare in `make check` fails when the first two differ. A `toolPins` move releases as a patch whatever its commit type (`docs/release.md`), and its commit adds the changie fragment.
 - The public scan (`packages/basalt-config/src/public-scan.ts`, run here through `scripts/public-scan.ts`) knows shapes only; never give it a list of names. Its tests join their
   red values from parts, so the test file scans clean.
+- `packages/basalt-config/rust/` is the Rust base; `src/rust/cli.ts` judges a new key by presence unless ruled.
 - The Swift base is `packages/basalt-config/swift/`; an own rule there gets good and bad samples in `test/swift.test.ts`, which
   the pinned SwiftLint also reads once `basalt-swift-standard tool swiftlint` has cached it. CI only tries the patterns.
 
