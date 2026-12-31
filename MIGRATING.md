@@ -295,7 +295,7 @@ This file describes the newest source, which can be ahead of the release you ins
    minimumReleaseAgeExcludes = ["basalt-config", "basalt-server"]
    ```
 
-   Both are published by the owner's own pipeline, so the release-age hold need not delay their adoption. Then run
+   Then run
    `bun add basalt-server basalt-config --exact`, and the OpenTelemetry packages at the pinned versions
    (`typebox` comes with Elysia, step 10):
 

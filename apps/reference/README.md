@@ -3,7 +3,7 @@
 A small notes server on Elysia 2, Effect 4, Postgres and Drizzle, with an event stream, a WebSocket, a summary upstream, an OTLP
 relay and a nightly job: the first consumer of both packages, and the example service. It uses every part of
 `basalt-server` (`docs/example.md` lists each with its file and its test) and a test proves the part under the fault it
-exists for. It is private and nothing publishes it.
+exists for.
 Elysia is the edge, Effect the service layer; `docs/spikes/effect.md` at the repository root says what that measured.
 
 ## Run it
