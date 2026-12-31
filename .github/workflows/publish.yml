@@ -32,7 +32,7 @@ jobs:
       # Trusted publishing needs npm 11.5.1 and Node 22.14 or later; this Node bundles npm 11.19.1.
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
-          node-version: 24.22.3
+          node-version: 24.24.0
           package-manager-cache: false
       - name: the tag's commit is on master
         run: git merge-base --is-ancestor "$GITHUB_SHA" origin/master

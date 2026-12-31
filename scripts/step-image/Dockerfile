@@ -10,7 +10,7 @@ FROM ubuntu:24.04
 # The factory passes BUN: the version of package.json's `packageManager`.
 ARG BUN
 # Keep equal to the node-version of .github/workflows/publish.yml.
-ARG NODE=24.22.3
+ARG NODE=24.24.0
 
 # The package's default cluster would be created at build time: no step reads it.
 RUN mkdir -p /etc/postgresql-common && echo "create_main_cluster = false" > /etc/postgresql-common/createcluster.conf
