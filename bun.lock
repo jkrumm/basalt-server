@@ -59,6 +59,7 @@
         "basalt-mac-release": "./src/apple/mac-release.sh",
         "basalt-public-scan": "./src/public-scan.ts",
         "basalt-release": "./src/release/cli.ts",
+        "basalt-rust": "./src/rust/cli.ts",
         "basalt-swift-standard": "./src/swift/cli.ts",
       },
     },

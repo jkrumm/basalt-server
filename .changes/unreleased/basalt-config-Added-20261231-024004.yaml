@@ -1,0 +1,4 @@
+project: basalt-config
+kind: Added
+body: '`basalt-rust write` adds the shared Rust lints, clippy, cargo-deny, toolchain and publish-age settings to a Cargo workspace, and `basalt-rust check` fails when one is missing or weaker without a reason, or a crate root lacks `#![forbid(unsafe_code)]`.'
+time: 2026-12-31T02:40:04.736519+01:00

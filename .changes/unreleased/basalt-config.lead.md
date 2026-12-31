@@ -1,3 +1,3 @@
-# Apple build reruns
+# One Rust standard
 
-basalt-config 2.5.0 stops `basalt-apple-slot` from repeating a run that already failed on the same files in a factory session. You get that run's log at once.
+basalt-config adds `basalt-rust`, which writes one set of lints and Rust tool settings into a Cargo workspace and fails when the repo leaves it.
