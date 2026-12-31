@@ -79,7 +79,7 @@ bar the one in `test/stream.test.ts` that measures Bun's own idle timer.
 | `encodeFrame`, `FEED_BACKLOG` | `test/stream.test.ts` | `test/stream.test.ts` |
 | `createFeed` | `src/index.ts` | `test/stream.test.ts`, `test/socket.test.ts` |
 | `parseTokens` | `src/core/env.ts` | `test/env.test.ts` |
-| `matchToken`, `MIN_TOKEN_LENGTH` | `test/env.test.ts` | `test/env.test.ts` |
+| `matchToken`, `MIN_TOKEN_LENGTH`, `namedToken` | `test/env.test.ts` | `test/env.test.ts` |
 
 ### `basalt-server/lifecycle`
 

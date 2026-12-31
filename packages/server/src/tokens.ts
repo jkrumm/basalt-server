@@ -14,6 +14,14 @@ const NAME = /^[a-z0-9][a-z0-9_-]{0,63}$/i
 const digest = (token: string) => createHash('sha256').update(token).digest()
 
 /**
+ * The named token of a name and its value, with the digest `matchToken` compares. No rule applies here: a caller that
+ * holds one secret need not fit `parseTokens`' name and length rules. `parseTokens` builds its entries with it.
+ */
+export function namedToken(name: string, token: string): NamedToken {
+  return { name, digest: digest(token) }
+}
+
+/**
  * Parses `name:token` pairs separated by commas. A message points at an entry by its position, led by `key` (the
  * variable the value came from) when given, and never quotes an entry: a mistyped entry may be the token itself.
  */
@@ -38,7 +46,7 @@ export function parseTokens(value: string, key?: string): NamedToken[] {
     }
     if (names.has(name)) throw new Error(`${at} repeats a name`)
     names.add(name)
-    return { name, digest: digest(token) }
+    return namedToken(name, token)
   })
 }
 

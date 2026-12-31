@@ -1,0 +1,4 @@
+project: basalt-server
+kind: Added
+body: '`namedToken(name, token)` builds a NamedToken from a name and a secret, so a server with one shared secret needs no `name:token` text.'
+time: 2026-12-31T05:37:10.569886+01:00
