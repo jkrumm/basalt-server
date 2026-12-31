@@ -20,6 +20,7 @@ REPO="${BASALT_REFERENCE_REPO:-$(cd "$(dirname "$0")/.." && pwd)}"
 ROOT="${BASALT_REFERENCE_ROOT:-$HOME/.basalt-reference}"
 RELEASES="$ROOT/releases"
 CURRENT="$ROOT/current"
+ERR_LOG="$HOME/Library/Logs/basalt-reference.err.log" # the plist's StandardErrorPath
 MARKER="$ROOT/deployed-sha"
 PLIST="$HOME/Library/LaunchAgents/$LABEL.plist"
 BASE_URL=http://127.0.0.1:7741 # the plist's PORT
@@ -58,6 +59,26 @@ switch_current() { # <sha>
   rm -f "$next" && ln -s "releases/$1" "$next" || return 1
   # BSD mv needs -h and GNU mv -T to replace a link to a directory instead of moving into it.
   mv -fh "$next" "$CURRENT" 2>/dev/null || mv -fT "$next" "$CURRENT"
+}
+
+log_size() { if [[ -f "$ERR_LOG" ]]; then wc -c <"$ERR_LOG" | tr -d ' '; else echo 0; fi; }
+
+# The error log keeps the lines of earlier runs: only what it gained since it had <size> bytes can name this failure.
+print_new_errors() { # <size>
+  local size from=$1
+  if [[ ! -f "$ERR_LOG" ]]; then
+    log "there is no error log at $ERR_LOG" >&2
+    return
+  fi
+  size=$(log_size)
+  if ((size == from)); then
+    log "the error log is unchanged since the switch: $ERR_LOG" >&2
+    return
+  fi
+  # A log smaller than before was truncated or rotated: all of it is new.
+  ((size > from)) || from=0
+  log "new in $ERR_LOG since the switch:" >&2
+  tail -c "+$((from + 1))" "$ERR_LOG" | tail -n 20 >&2
 }
 
 # launchd does not respawn a job within its minimum runtime of the last start: a restart that early leaves the
@@ -116,9 +137,9 @@ prune() { # <live sha> <previous sha>
   done
 }
 
-roll_back() { # <failed sha> <previous sha>
+roll_back() { # <failed sha> <previous sha> <error log size before the switch>
   echo "[deploy] ERROR: $1 did not answer healthy within ${HEALTH_WAIT_SECS}s; last answer: $(health || echo none)" >&2
-  tail -n 20 "$HOME/Library/Logs/basalt-reference.err.log" >&2 2>/dev/null
+  print_new_errors "$3"
   if [[ -n "$2" ]]; then
     switch_current "$2" || die "could not switch current back to $2"
     restart || die "current is back on $2, but the service did not restart"
@@ -135,7 +156,7 @@ roll_back() { # <failed sha> <previous sha>
 }
 
 deploy() {
-  local sha previous=""
+  local sha previous="" logged
   if [[ -z "${DRY_RUN:-}" ]]; then
     git -C "$REPO" fetch --quiet origin master || die "git fetch origin master failed"
   fi
@@ -159,9 +180,10 @@ deploy() {
   build_release "$sha" || die "building release $sha failed; nothing was switched"
 
   log "switching to $sha"
+  logged=$(log_size)
   switch_current "$sha" || die "could not point current at $sha"
   if ! { restart && wait_healthy "$sha"; }; then
-    roll_back "$sha" "$previous"
+    roll_back "$sha" "$previous" "$logged"
   fi
 
   echo "$sha" >"$MARKER.next" && mv -f "$MARKER.next" "$MARKER" || die "$sha runs, but writing $MARKER failed"
