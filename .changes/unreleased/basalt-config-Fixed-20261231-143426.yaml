@@ -1,0 +1,4 @@
+project: basalt-config
+kind: Fixed
+body: basalt-changed finds its proven commit again after a rebase merge, so a change that follows one no longer selects parts it does not read.
+time: 2026-12-31T14:34:26.140033+01:00

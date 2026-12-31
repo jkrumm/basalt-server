@@ -260,6 +260,15 @@ function prover(root: string, workflow: string, io: Io): (job: string) => Promis
   const jobs = new Map<number, Promise<Job[]>>()
   let listed: Promise<Run[]> | undefined
   let api: Api
+  let trees: Map<string, string> | undefined
+  const history = (): Map<string, string> =>
+    // oldest first, so that the newest commit of a tree is the one kept
+    new Map(
+      git(root, ['log', '--reverse', '--topo-order', '--format=%T %H', 'HEAD'])
+        .split('\n')
+        .filter(Boolean)
+        .map((line) => line.split(' ') as [tree: string, sha: string]),
+    )
   return async (job) => {
     if (!repository) throw new Error('GITHUB_REPOSITORY is not set')
     api ??= io.api ?? githubApi(io.env)
@@ -292,6 +301,7 @@ function prover(root: string, workflow: string, io: Io): (job: string) => Promis
           return false
         }
       },
+      ancestorWithTree: (tree) => (trees ??= history()).get(tree),
     })
   }
 }
