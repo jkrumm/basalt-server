@@ -3,7 +3,13 @@
  * `basalt-server/versions.json`: a server owns one copy, and two copies break the types.
  */
 export { bearer, type BearerOptions, type Door } from './bearer.ts'
-export { matchToken, MIN_TOKEN_LENGTH, parseTokens, type NamedToken } from '../tokens.ts'
+export {
+  matchToken,
+  MIN_TOKEN_LENGTH,
+  namedToken,
+  parseTokens,
+  type NamedToken,
+} from '../tokens.ts'
 export { optionalJson } from './body.ts'
 export { healthRoutes } from './health.ts'
 export { readSignedCookie, type SignedCookieOptions } from './session.ts'

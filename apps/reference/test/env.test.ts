@@ -1,4 +1,4 @@
-import { matchToken, MIN_TOKEN_LENGTH } from 'basalt-server/tokens'
+import { matchToken, MIN_TOKEN_LENGTH, namedToken } from 'basalt-server/tokens'
 import { expect, test } from 'bun:test'
 import { parseEnv } from '../src/core/env.ts'
 
@@ -138,4 +138,13 @@ test('a token of the minimum length is accepted, and only that token matches its
   expect([matchToken(tokens, token), matchToken(tokens, 'd'.repeat(40))]).toEqual(['ci', 'ops'])
   expect(matchToken(tokens, token.slice(1))).toBeUndefined()
   expect(() => parseEnv({ ...required, API_TOKENS: `ci:${token.slice(1)}` })).toThrow(/^API_TOKENS/)
+})
+
+test('namedToken names a token of any length, and matchToken finds only that token', () => {
+  const shared = namedToken('shared', 'short')
+  expect([
+    matchToken([shared], 'short'),
+    matchToken([shared], 'shor'),
+    matchToken([shared], 'shortx'),
+  ]).toEqual(['shared', undefined, undefined])
 })
