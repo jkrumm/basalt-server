@@ -177,6 +177,30 @@ describe('deploy', () => {
   )
 
   test(
+    'prints only what the error log gained since the switch',
+    async () => {
+      const errLog = join(tmp, 'home/Library/Logs/basalt-reference.err.log')
+      await Bun.write(errLog, 'old failure\n')
+      await commit()
+      expect((await deploy()).code).toBe(0)
+      await breakRelease(await commit())
+      const quiet = await deploy()
+      expect(quiet.err).toContain('the error log is unchanged since the switch')
+      expect(quiet.err).not.toContain('old failure')
+      // The restart of the broken release writes a line.
+      await Bun.write(
+        join(tmp, 'bin/launchctl'),
+        `#!/bin/sh\n[ "$1" = kickstart ] && echo 'new failure' >>"$HOME/Library/Logs/basalt-reference.err.log"\n${STUBS.launchctl}\n`,
+      )
+      await breakRelease(await commit())
+      const noisy = await deploy()
+      expect(noisy.err).toContain('new failure')
+      expect(noisy.err).not.toContain('old failure')
+    },
+    TIMEOUT_MS,
+  )
+
+  test(
     'unloads a first release that never answers',
     async () => {
       await breakRelease(await commit())
