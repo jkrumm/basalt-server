@@ -1,3 +1,3 @@
-# The 422 names its fields
+# A named token and bounded migrations
 
-A form can now show the server's refusal at the field that caused it. A request body that fails its schema now answers 422 with `fieldErrors`, mapping field name (such as `lines[0].qty`) to message, and the response never includes the sent value.
+`namedToken(name, token)` builds a `NamedToken` from one shared secret. `migrateOnStart` ends a migration statement that waits more than 10 s for a lock or runs longer than 10 min, naming the limit (`lockTimeoutMs`, `statementTimeoutMs`; 0 disables).
