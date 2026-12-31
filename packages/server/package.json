@@ -69,8 +69,8 @@
     "@opentelemetry/api": "1.10.0"
   },
   "devDependencies": {
-    "@effect/opentelemetry": "4.2.1",
-    "@effect/sql-pg": "4.2.1",
+    "@effect/opentelemetry": "4.2.2",
+    "@effect/sql-pg": "4.2.2",
     "@elysia/openapi": "2.0.0-rc.1",
     "@opentelemetry/context-async-hooks": "3.2.0",
     "@opentelemetry/core": "3.2.0",
@@ -83,7 +83,7 @@
     "@opentelemetry/sdk-trace": "3.2.0",
     "basalt-config": "2.0.0",
     "drizzle-orm": "1.0.0-rc.6",
-    "effect": "4.2.1",
+    "effect": "4.2.2",
     "elysia": "2.0.0-rc.5",
     "exact-mirror": "1.2.8",
     "fast-check": "4.11.0",
@@ -91,8 +91,8 @@
     "typebox": "1.4.10"
   },
   "peerDependencies": {
-    "@effect/opentelemetry": "4.2.1",
-    "@effect/sql-pg": "4.2.1",
+    "@effect/opentelemetry": "4.2.2",
+    "@effect/sql-pg": "4.2.2",
     "@elysia/openapi": "2.0.0-rc.1",
     "@opentelemetry/context-async-hooks": "3.2.0",
     "@opentelemetry/core": "3.2.0",
@@ -105,7 +105,7 @@
     "@opentelemetry/sdk-trace": "3.2.0",
     "basalt-config": "^2.0.0",
     "drizzle-orm": "1.0.0-rc.6",
-    "effect": "4.2.1",
+    "effect": "4.2.2",
     "elysia": "2.0.0-rc.5",
     "typebox": "1.4.10"
   },
