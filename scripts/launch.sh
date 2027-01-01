@@ -14,7 +14,12 @@ sha="${release:t}"
 tpl="$HOME/.basalt-reference/env.tpl"
 [[ -f "$tpl" ]] || refuse "$tpl is missing"
 command -v pg_isready >/dev/null || refuse "pg_isready is not on PATH"
-pg_isready -q -h "${PGHOST:-/tmp}" || refuse "Postgres does not accept connections"
+# A login starts Postgres and this agent together, and launchd retries a refusal only after 60 s: wait for it here.
+tries=0
+until pg_isready -q -h "${PGHOST:-/tmp}"; do
+  (( ++tries < 60 )) || refuse "Postgres does not accept connections"
+  sleep 1
+done
 exports=$(secrets-run export --env-file="$tpl" 2>/dev/null) || refuse "a reference in $tpl does not resolve"
 eval "$exports"
 [[ -n "${API_TOKEN:-}" ]] || refuse "$tpl gives no API_TOKEN"
