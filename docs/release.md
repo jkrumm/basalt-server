@@ -27,7 +27,7 @@ The codes are those of `basalt-release`; `make` shows a failing recipe as `Error
 ## Version
 
 From the conventional commits that touch `packages/<dir>` since the package's last tag, `*.test.ts`, `*.test.tsx` and
-the package's own `test/` and `tests/` aside: `!` or `BREAKING CHANGE:` is a major (a minor while the major is 0), `feat` a minor, `fix`, `perf` and a revert a patch, and a commit that moves a `toolPins` entry of the manifest is a patch whatever its type. The first release is 1.0.0. A
+the package's own `test/` and `tests/` aside: `!` or `BREAKING CHANGE:` is a major (a minor while the major is 0), `feat` a minor, `fix`, `perf` and a revert a patch, and a commit that moves a `toolPins` entry of the manifest is a patch whatever its type. The first release is 1.0.0, or the `firstVersion` its manifest names (an exact x.y.z, such as `0.1.0`). A
 `private` package is not released. The tree holds `0.0.0`: the tag is the version, written into the manifest by the
 publish job.
 

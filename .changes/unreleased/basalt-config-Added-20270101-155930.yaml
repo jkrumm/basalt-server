@@ -1,0 +1,4 @@
+project: basalt-config
+kind: Added
+body: A package's manifest can name the version of its first release with firstVersion, so a package can start at 0.1.0.
+time: 2027-01-01T15:59:30.268594+01:00
