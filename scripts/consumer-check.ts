@@ -452,17 +452,17 @@ async function gate(
   const manifests = await useTarballs(worktree, base, pkg, packed, pins, set, left, options.log)
   const installed = await run(['bun', 'install'], base, options)
   if (installed !== 0) throw new Error(`bun install exited ${installed}`)
-  // The edit must not turn the server's own format check red: sort the keys the way it does.
-  const formatter = join(base, 'node_modules/.bin/oxfmt')
-  if (existsSync(formatter)) {
-    // oxfmt exits 2 when every path is ignored: a server that ignores its manifests has nothing to sort.
-    const formatted = await run(
-      [formatter, '--no-error-on-unmatched-pattern', ...manifests],
-      base,
-      options,
-    )
-    if (formatted !== 0) throw new Error(`oxfmt on the edited manifests exited ${formatted}`)
-  }
+  // The edit must not turn the server's own format check red: format as that check does, with the
+  // server's oxfmt, else with Bun's own formatter, which reads the same config.
+  const oxfmt = join(base, 'node_modules/.bin/oxfmt')
+  const formatter = existsSync(oxfmt) ? [oxfmt] : ['bun', 'fmt', '--no-script']
+  // Both exit 2 when every path is ignored: a server that ignores its manifests has nothing to format.
+  const formatted = await run(
+    [...formatter, '--no-error-on-unmatched-pattern', ...manifests],
+    base,
+    options,
+  )
+  if (formatted !== 0) throw new Error(`formatting the edited manifests exited ${formatted}`)
   return run(['make', target], worktree, options)
 }
 
