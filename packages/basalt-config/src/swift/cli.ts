@@ -73,11 +73,11 @@ function open(cwd: string): Repo {
 const named = (repo: Repo, name: string): string[] =>
   repo.files.filter((file) => basename(file) === name)
 
-/** The base for this repo: raw_animation only where a manifest names the package that has basaltAnimation. */
+/** The base for this repo: raw_animation only where a manifest names BasaltCore, which has basaltAnimation, or BasaltUI. */
 function lintBase(repo: Repo): string {
   const base = shipped('swiftlint.base.yml')
   const manifests = [...named(repo, 'Package.swift'), ...named(repo, 'project.yml')]
-  if (manifests.some((file) => /\bBasaltUI\b/.test(repo.read(file)))) return base
+  if (manifests.some((file) => /\bBasalt(?:Core|UI)\b/.test(repo.read(file)))) return base
   return base.slice(0, base.indexOf(RAW_ANIMATION) + 1)
 }
 

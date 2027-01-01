@@ -1,0 +1,4 @@
+project: basalt-config
+kind: Fixed
+body: basalt-swift-standard keeps raw_animation where a manifest names BasaltCore, not only BasaltUI; run basalt-swift-standard write again to take it.
+time: 2027-01-01T07:30:58.410394+01:00
