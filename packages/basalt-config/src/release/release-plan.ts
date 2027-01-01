@@ -1,7 +1,8 @@
 /**
  * The release rule. A version line per package, tagged `<package>@<version>`: a package's next version comes from
  * the conventional commits that touch its directory since its last tag (breaking: major, or minor while the major
- * is 0; feat: minor; fix, perf or revert: patch), and its first release is 1.0.0. A package marked `private` is not
+ * is 0; feat: minor; fix, perf or revert: patch), and its first release is 1.0.0, or the `firstVersion` its manifest
+ * names (an exact x.y.z). A package marked `private` is not
  * released. The same code previews on a developer's machine and decides in the release workflow.
  *
  * It is the `plan` verb of `basalt-release` (cli.ts has the usage). With `--require` it exits 1 unless exactly
@@ -27,6 +28,8 @@ export type Plan = { name: string; sha: string; previous: string | null } & (
     }
 )
 
+const FIRST_VERSION = '1.0.0'
+
 const RANK = { major: 3, minor: 2, patch: 1 } as const
 type Level = keyof typeof RANK
 
@@ -48,15 +51,33 @@ export function nextVersion(previous: string, level: Level): string {
   return `${major}.${minor}.${patch + 1}`
 }
 
-/** The package's directory under `packages/` and its manifest, as `sha` holds them. */
-function findPackage(repo: string, name: string, sha: string): { dir: string; private: boolean } {
+/** The version a package's first release takes: the manifest's `firstVersion`, else 1.0.0. */
+function firstVersionOf(manifest: object): string {
+  if (!('firstVersion' in manifest)) return FIRST_VERSION
+  const version = manifest.firstVersion
+  if (typeof version !== 'string' || !/^\d+\.\d+\.\d+$/.test(version)) {
+    throw new Error(`firstVersion must be an exact x.y.z version, not ${JSON.stringify(version)}`)
+  }
+  return version
+}
+
+/** The package's directory under `packages/`, its manifest's privacy and first version, as `sha` holds them. */
+function findPackage(
+  repo: string,
+  name: string,
+  sha: string,
+): { dir: string; private: boolean; firstVersion: string } {
   const names: string[] = []
   for (const dir of lines(git(repo, ['ls-tree', '-d', '--name-only', sha, 'packages/']))) {
     const manifest: unknown = JSON.parse(git(repo, ['show', `${sha}:${dir}/package.json`]))
     if (typeof manifest !== 'object' || manifest === null || !('name' in manifest)) continue
     names.push(String(manifest.name))
     if (manifest.name === name) {
-      return { dir, private: 'private' in manifest && manifest.private === true }
+      return {
+        dir,
+        private: 'private' in manifest && manifest.private === true,
+        firstVersion: firstVersionOf(manifest),
+      }
     }
   }
   throw new Error(`no package "${name}" under packages/: it is one of ${names.join(', ')}`)
@@ -142,7 +163,7 @@ export function plan(repo: string, name: string, ref = 'HEAD'): Plan {
   }
 
   const bump: Bump = previous === null ? 'first' : level
-  const version = previous === null ? '1.0.0' : nextVersion(previous, level)
+  const version = previous === null ? found.firstVersion : nextVersion(previous, level)
   const waiting = pending(repo, name, sha, since)
   const refusal = refusalFor(name, bump, waiting.fragments.length, waiting.lead !== null)
   const notes = waiting.fragments.length === 0 ? '' : renderNotes(repo, name, sha, version, waiting)

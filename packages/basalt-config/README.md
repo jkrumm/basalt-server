@@ -169,7 +169,7 @@ is optional: no preset or check of basalt-config asks a repo to use it.
   version as its last argument. When it fails, the tool says so and keeps its exit code.
 
 The next version comes from the conventional commits that touch the package since its last tag, `<package>@<version>`.
-The first release is 1.0.0. A breaking change is a major, or a minor while the major is 0. `feat` is a minor. `fix`,
+The first release is 1.0.0, or the `firstVersion` the package's manifest names (an exact x.y.z, such as `0.1.0`). A breaking change is a major, or a minor while the major is 0. `feat` is a minor. `fix`,
 `perf`, a revert and a moved `toolPins` entry in the package's manifest are a patch. Commits that touch only `*.test.ts`,
 `*.test.tsx` or the package's own `test/` and `tests/` release nothing.
 

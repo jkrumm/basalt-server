@@ -198,6 +198,34 @@ describe('plan', () => {
   )
 
   test(
+    'a manifest that names firstVersion starts there, and one that does not is refused',
+    async () => {
+      const repo = await newRepo()
+      await commit(repo, 'feat: first words', {
+        'packages/basalt-config/package.json':
+          '{ "name": "basalt-config", "firstVersion": "0.1.0" }',
+        'packages/basalt-config/index.ts': '1',
+        ...fragment('one', 'The first sentence.'),
+        [LEAD]: 'What the package is for.\n',
+      })
+      expect(due(plan(repo, 'basalt-config'))).toMatchObject({
+        previous: null,
+        version: '0.1.0',
+        bump: 'first',
+        refusal: null,
+      })
+
+      await commit(repo, 'feat: not an exact version', {
+        'packages/basalt-config/package.json': '{ "name": "basalt-config", "firstVersion": "0.1" }',
+      })
+      expect(() => plan(repo, 'basalt-config')).toThrow(
+        'firstVersion must be an exact x.y.z version, not "0.1"',
+      )
+    },
+    TIMEOUT_MS,
+  )
+
+  test(
     'a later release takes what was added since the tag, from the commits on its path',
     async () => {
       const repo = await newRepo()
