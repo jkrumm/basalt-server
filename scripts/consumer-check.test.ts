@@ -656,7 +656,7 @@ check-server:
 
       expect(code).toBe(1)
       expect(lines.at(-1)).toBe(
-        'consumer check: fail (an install at the root never reaches basalt-server: pass PKG=server); scratch worktree removed',
+        'consumer check: fail (the root does not declare basalt-server: pass PKG=server); scratch worktree removed',
       )
       expect(existsSync(marker)).toBe(false)
     },
@@ -678,9 +678,112 @@ check-server:
 
       expect(code).toBe(1)
       expect(lines.at(-1)).toBe(
-        'consumer check: fail (an install at the root never reaches basalt-server: pass PKG=server); scratch worktree removed',
+        'consumer check: fail (the root does not declare basalt-server: pass PKG=server); scratch worktree removed',
       )
       expect(existsSync(marker)).toBe(false)
+    },
+    TIMEOUT_MS,
+  )
+})
+
+describe('a root run in a workspace', () => {
+  const workspace = (dependencies: object) => ({
+    'package.json': JSON.stringify({ private: true, workspaces: ['apps/*'], dependencies }),
+    'apps/api/package.json': JSON.stringify({
+      name: 'api',
+      dependencies: { 'basalt-server': '9999.0.0' },
+    }),
+  })
+
+  test(
+    'is refused before the install when only a workspace declares a packed package',
+    async () => {
+      const { name, marker } = await server('ws-member', workspace({ 'basalt-config': '1.2.3' }))
+
+      const { code, lines } = await consumerCheck([name])
+
+      expect(code).toBe(1)
+      expect(lines.at(-1)).toBe(
+        'consumer check: fail (the root does not declare basalt-server: pass PKG=apps/api); scratch worktree removed',
+      )
+      expect(existsSync(marker)).toBe(false)
+    },
+    TIMEOUT_MS,
+  )
+
+  test(
+    'adds no package the root did not declare when no workspace declares it either',
+    async () => {
+      const { name } = await server('ws-root-only', {
+        'package.json': JSON.stringify({
+          private: true,
+          workspaces: ['apps/*'],
+          dependencies: { 'basalt-config': '1.2.3' },
+        }),
+        Makefile: `check:
+\t@test -d node_modules/basalt-config
+\t@test "$$(grep -c '"basalt-server"' package.json)" = 1
+`,
+      })
+
+      const { code, lines } = await consumerCheck([name])
+
+      expect(lines.at(-1)).toBe('consumer check: pass; scratch worktree removed')
+      expect(code).toBe(0)
+    },
+    TIMEOUT_MS,
+  )
+
+  test(
+    'leaves out what the locked release of an undeclared package installed',
+    async () => {
+      const packed = join(root, 'ws-left', 'basalt-server')
+      await Bun.write(
+        join(packed, 'package.json'),
+        JSON.stringify({
+          name: 'basalt-server',
+          version: '3.0.0',
+          peerDependencies: { sdk: '1.0.0' },
+          peerDependenciesMeta: { sdk: { optional: true } },
+        }),
+      )
+      const locked = ['basalt-server@2.0.0', '', { dependencies: { sdk: '1.0.0' } }, 'sha512-x']
+      const { name } = await server('ws-locked', {
+        'package.json': JSON.stringify({
+          name: 'ws-locked',
+          private: true,
+          workspaces: ['apps/*'],
+          dependencies: { 'basalt-config': '1.2.3' },
+        }),
+        'bun.lock': JSON.stringify({
+          lockfileVersion: 1,
+          workspaces: { '': { name: 'ws-locked' } },
+          packages: { 'basalt-server': locked },
+        }),
+        Makefile: 'check:\n\t@! grep -q sdk package.json\n',
+      })
+
+      const { code, lines } = await consumerCheck([name], {
+        packageDirs: [join(root, 'packages', 'basalt-config'), packed],
+      })
+
+      expect(lines.at(-1)).toBe('consumer check: pass; scratch worktree removed')
+      expect(code).toBe(0)
+    },
+    TIMEOUT_MS,
+  )
+
+  test(
+    'is refused when nothing declares a packed package',
+    async () => {
+      const { name } = await server('ws-none', {
+        'package.json': JSON.stringify({ private: true, workspaces: ['apps/*'] }),
+      })
+
+      const { code, lines } = await consumerCheck([name])
+
+      expect(code).toBe(1)
+      expect(lines.at(-1)).toContain('nothing in this workspace declares')
     },
     TIMEOUT_MS,
   )
