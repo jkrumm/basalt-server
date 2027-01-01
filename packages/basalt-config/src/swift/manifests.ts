@@ -230,6 +230,26 @@ function blocks(spec: Node, target: Node): unknown[] {
   return [target['settings'], ...templates(target), spec['settings']]
 }
 
+/** OTHER_SWIFT_FLAGS of one level, a string or a list, as its words. */
+const words = (value: unknown) => list(value).join(' ').split(/\s+/)
+const INHERITED = /^\$(\(inherited\)|\{inherited\}|inherited)$/
+
+/**
+ * True where OTHER_SWIFT_FLAGS of a target in one configuration holds -warnings-as-errors. The target's own level,
+ * templates included, replaces the project's flags unless it names $(inherited).
+ */
+function flagged(spec: Node, target: Node, config: string): boolean {
+  const read = (block: unknown) => setting(spec, block, 'OTHER_SWIFT_FLAGS', config)
+  const own = blocks(spec, target)
+    .slice(0, -1)
+    .map(read)
+    .find((value) => value !== undefined)
+  const flags = own === undefined ? [] : words(own)
+  if (own === undefined || flags.some((word) => INHERITED.test(word)))
+    flags.push(...words(read(spec['settings'])))
+  return flags.includes('-warnings-as-errors')
+}
+
 /** What each target of an XcodeGen spec lacks; a YAML file without targets is none. */
 export function projectFindings(path: string, read: (path: string) => string): string[] {
   const spec = load(path, read)
@@ -239,18 +259,16 @@ export function projectFindings(path: string, read: (path: string) => string): s
     const target = node(value)
     if ('legacy' in target) return []
     const all = blocks(spec, target)
-    const every = (key: string, good: (value: string) => boolean) =>
-      configs.every((config) =>
-        good(
-          String(
-            all.map((block) => setting(spec, block, key, config)).find((v) => v !== undefined),
-          ),
-        ),
-      )
+    const first = (key: string, config: string) =>
+      String(all.map((block) => setting(spec, block, key, config)).find((v) => v !== undefined))
     return missing(name, {
-      mode: every('SWIFT_VERSION', (text) => Number.parseFloat(text) >= 6),
+      mode: configs.every((config) => Number.parseFloat(first('SWIFT_VERSION', config)) >= 6),
       modeFix: 'SWIFT_VERSION: "6.0"',
-      warnings: every('SWIFT_TREAT_WARNINGS_AS_ERRORS', (text) => /^(yes|true)$/i.test(text)),
+      warnings: configs.every(
+        (config) =>
+          /^(yes|true)$/i.test(first('SWIFT_TREAT_WARNINGS_AS_ERRORS', config)) ||
+          flagged(spec, target, config),
+      ),
       warningsFix: 'SWIFT_TREAT_WARNINGS_AS_ERRORS: YES',
     })
   })
