@@ -333,7 +333,7 @@ Exceptions: a rule switched off in `.swiftlint.yml` needs `# basalt: <reason>` o
 | Own rule | Finds | Way out |
 |-|-|-|
 | `silent_write` | `try?` on a write, encode, save, move, copy or createDirectory call | `try`, or catch and log which file |
-| `raw_animation` (only where a manifest names `BasaltUI`) | `withAnimation` and `.animation(` | `basaltAnimation`, which respects Reduce Motion |
+| `raw_animation` (only where a manifest names `BasaltCore` or `BasaltUI`) | `withAnimation` and `.animation(` | `basaltAnimation`, which respects Reduce Motion |
 | `yield_loop` | A `while` or `repeat` loop over `Task.yield()` | Await the event, or sleep with a deadline |
 | `unchecked_sendable` | `@unchecked Sendable` without a comment on it or above | Say what guards the state, or use a Mutex or an actor |
 

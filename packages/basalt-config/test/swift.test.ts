@@ -149,6 +149,16 @@ describe('write', () => {
     expect(await cli(dir, ['check'])).toBe(0)
   })
 
+  test('brings raw_animation where a manifest names only BasaltCore', async () => {
+    const dir = await repo({
+      'App/project.yml': `${PROJECT}packages:\n  BasaltCore: { path: ../core }\n`,
+    })
+    expect(await cli(dir, ['write'])).toBe(0)
+    const base = readFileSync(join(dir, '.swiftlint.base.yml'), 'utf8')
+    expect(customRules(base)).toContain('raw_animation')
+    expect(await cli(dir, ['check'])).toBe(0)
+  })
+
   test('leaves a .swift-format it cannot parse alone, and writes nothing', async () => {
     const dir = await repo({ '.swift-format': '{ // mine' })
     expect(await cli(dir, ['write'])).toBe(1)
