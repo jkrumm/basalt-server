@@ -462,6 +462,22 @@ describe('the shared .swift-format', () => {
   ] as const
   const { rules } = JSON.parse(shipped('swift-format.json')) as { rules: Record<string, boolean> }
 
+  // Needs no toolchain: the gate may have none. swift-format 6.4 has 43 rules and leaves these off by default.
+  test('names the whole rule map, off only where swift-format is', () => {
+    expect(Object.keys(rules)).toHaveLength(43)
+    expect(Object.keys(rules).filter((rule) => !rules[rule])).toEqual([
+      'AllPublicDeclarationsHaveDocumentation',
+      'AlwaysUseLiteralForEmptyCollectionInit',
+      'BeginDocumentationCommentWithOneLineSummary',
+      'NoEmptyLinesOpeningClosingBraces',
+      'NoLeadingUnderscores',
+      'OmitExplicitReturns',
+      'UseEarlyExits',
+      'UseWhereClausesInForLoops',
+      'ValidateDocumentationComments',
+    ])
+  })
+
   // Runs where a Swift toolchain brings swift-format.
   test.skipIf(!Bun.which('swift'))('keeps every default rule and adds three', async () => {
     const dir = await mkdtemp(join(root, 'format-'))
