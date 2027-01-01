@@ -209,6 +209,24 @@ describe('consumer check', () => {
   )
 
   test(
+    'formats what it edited with bun fmt when the server has no oxfmt bin',
+    async () => {
+      // With a config, bun fmt sorts a package.json: the dependencies the check appends are out of order.
+      const { name } = await server('bun-fmt', {
+        'package.json': JSON.stringify({ private: true, devDependencies: {} }),
+        'oxfmt.config.ts': 'export default {}\n',
+        Makefile: 'check:\n\t@bun fmt --no-script --check package.json\n',
+      })
+
+      const { code, lines } = await consumerCheck([name])
+
+      expect(lines.at(-1)).toBe('consumer check: pass; scratch worktree removed')
+      expect(code).toBe(0)
+    },
+    TIMEOUT_MS,
+  )
+
+  test(
     'does not fail on oxfmt finding no manifest to format, when the server ignores them',
     async () => {
       // Stands in for oxfmt: an ignored path is no target, so it exits 2 unless told the pattern may be unmatched.
