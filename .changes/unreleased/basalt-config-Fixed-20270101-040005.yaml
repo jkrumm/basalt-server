@@ -1,0 +1,4 @@
+project: basalt-config
+kind: Fixed
+body: The shared .swift-format of basalt-swift-standard keeps swift-format's default rules instead of switching all of them off; run basalt-swift-standard write again to take it.
+time: 2027-01-01T04:00:05.34187+01:00
