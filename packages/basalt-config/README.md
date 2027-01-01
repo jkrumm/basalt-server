@@ -337,7 +337,7 @@ Exceptions: a rule switched off in `.swiftlint.yml` needs `# basalt: <reason>` o
 | `yield_loop` | A `while` or `repeat` loop over `Task.yield()` | Await the event, or sleep with a deadline |
 | `unchecked_sendable` | `@unchecked Sendable` without a comment on it or above | Say what guards the state, or use a Mutex or an actor |
 
-`check` reads each tracked `Package.swift` and XcodeGen `project.yml` below the working directory as text, so it needs no Swift toolchain. It needs plain literals, such as `swiftSettings: [.treatAllWarnings(as: .error)]`, directly or through a constant. A form it cannot read is a finding. A package target without Swift files is skipped; in `project.yml` the two settings belong in the project's `settings.base`, which covers every target. It does not read exceptions in Swift code or judge a limit you raise (the base has 800 lines a file, 500 a type). A usage error exits 2.
+`check` reads each tracked `Package.swift` and XcodeGen `project.yml` below the working directory as text, so it needs no Swift toolchain. It needs plain literals, such as `swiftSettings: [.treatAllWarnings(as: .error)]`, directly or through a constant. A form it cannot read is a finding. A package target without Swift files is skipped; in `project.yml` the two settings belong in the project's `settings.base`, which covers every target. Warnings as errors may also be `-warnings-as-errors` in `OTHER_SWIFT_FLAGS` (a string or a list), which keeps `SWIFT_WARNINGS_AS_WARNINGS_GROUPS` in force; a target that sets that key without `$(inherited)` replaces the project's flags. It does not read exceptions in Swift code or judge a limit you raise (the base has 800 lines a file, 500 a type). A usage error exits 2.
 
 ## Rust standard
 

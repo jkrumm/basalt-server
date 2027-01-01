@@ -321,6 +321,19 @@ describe('check: project.yml', () => {
     ).toEqual([])
   })
 
+  test('the compiler flag in OTHER_SWIFT_FLAGS counts, as a string or a list', async () => {
+    const bare = PROJECT.replace(flag, '')
+    const inBase = (flags: string) =>
+      bare.replace('  base:\n', `  base:\n    OTHER_SWIFT_FLAGS: ${flags}\n`)
+    const string = '$(inherited) -warnings-as-errors -Wwarning DeprecatedDeclaration'
+    expect(await project(inBase(string))).toEqual([])
+    expect(await project(inBase('[$(inherited), -warnings-as-errors]'))).toEqual([])
+    expect(await project(inBase('-no-warnings-as-errors'))).toHaveLength(2)
+    const own = (flags: string) => `${inBase(string)}      OTHER_SWIFT_FLAGS: ${flags}\n`
+    expect(await project(own('$(inherited) -DX'))).toEqual([])
+    expect(await project(own('-DX'))).toEqual(['target Widget is without warnings as errors'])
+  })
+
   test('templates, setting groups and included files count', async () => {
     const bare = PROJECT.replace(flag, '')
     const groups = `settingGroups:\n  strict:\n    SWIFT_TREAT_WARNINGS_AS_ERRORS: true\n`
