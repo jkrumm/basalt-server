@@ -320,7 +320,7 @@ The signing identity must be on the keychain search list. Set `SIGNING_KEYCHAIN`
 
 ## Swift standard
 
-`basalt-swift-standard` gives every Swift repo one SwiftLint and swift-format base as tracked files, and one command that fails when a repo leaves it. It is opt-in: declare `basalt-config` at an exact version, run `write` and commit both files, so a lint gate needs no network. Your `.swiftlint.yml` sets `parent_config: .swiftlint.base.yml`, your paths and limits. `lineLength` and `indentation` in `.swift-format` stay yours. Run SwiftLint with `--strict`.
+`basalt-swift-standard` gives every Swift repo one SwiftLint and swift-format base as tracked files, and one command that fails when a repo leaves it. It is opt-in: declare `basalt-config` at an exact version, run `write` and commit both files, so a lint gate needs no network. Your `.swiftlint.yml` sets `parent_config: .swiftlint.base.yml`, your paths and limits. The `.swift-format` keeps every default swift-format rule and adds `NeverForceUnwrap`, `NeverUseForceTry` and `NeverUseImplicitlyUnwrappedOptionals`; `lineLength` and `indentation` in it stay yours. Run SwiftLint with `--strict`.
 
 | Call | What it does |
 |-|-|

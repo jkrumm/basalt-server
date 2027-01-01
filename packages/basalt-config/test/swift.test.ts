@@ -453,6 +453,36 @@ describe('the own rules', () => {
   })
 })
 
+// A "rules" key replaces swift-format's whole rule map: a rule it does not name is off.
+describe('the shared .swift-format', () => {
+  const ADDED = [
+    'NeverForceUnwrap',
+    'NeverUseForceTry',
+    'NeverUseImplicitlyUnwrappedOptionals',
+  ] as const
+  const { rules } = JSON.parse(shipped('swift-format.json')) as { rules: Record<string, boolean> }
+
+  // Runs where a Swift toolchain brings swift-format.
+  test.skipIf(!Bun.which('swift'))('keeps every default rule and adds three', async () => {
+    const dir = await mkdtemp(join(root, 'format-'))
+    const swift = (...args: string[]) =>
+      Bun.spawnSync(['swift', 'format', ...args], { cwd: dir, stdout: 'pipe', stderr: 'pipe' })
+    const defaults = JSON.parse(swift('dump-configuration').stdout.toString()) as {
+      rules: Record<string, boolean>
+    }
+    const off = Object.keys(defaults.rules).filter((rule) => defaults.rules[rule] && !rules[rule])
+    expect(off).toEqual([])
+    for (const rule of ADDED) expect(rules[rule]).toBe(true)
+
+    await writeFile(join(dir, '.swift-format'), shipped('swift-format.json'))
+    await writeFile(join(dir, 'planted.swift'), 'let planted = 1;\nlet Bad_Name = 2\n')
+    const lint = swift('lint', '--strict', 'planted.swift')
+    expect(lint.exitCode).not.toBe(0)
+    for (const rule of ['DoNotUseSemicolons', 'AlwaysUseLowerCamelCase'])
+      expect(lint.stderr.toString()).toContain(rule)
+  })
+})
+
 describe('tool', () => {
   // A zip with app/bin/tool, a two-line shell script without the executable bit.
   const ZIP =
