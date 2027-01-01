@@ -7,7 +7,9 @@
  * A dev-host tool: it needs the server checked out under $HOME/SourceRoot.
  *
  * A package-dir with its own bun.lock is installed there, not at the root: no root install reaches
- * it, and a root run that cannot reach such a package is refused. make-target is the part of the
+ * it, and a root run that cannot reach such a package is refused. In a workspace the root gets only
+ * the packages it declares itself (an added one reads as an unused dependency there): a root run is
+ * refused, naming PKG, when only a workspace declares one, or when nothing declares any. make-target is the part of the
  * server's gate to run, for a server whose `check` also builds what the packages never reach: a full
  * gate costs minutes and over 1 GiB, so name the target that covers the package-dir. A target that
  * runs nothing is refused.
@@ -238,34 +240,50 @@ function declares(manifest: Manifest, names: string[]): boolean {
   })
 }
 
+/** True when the root names workspaces, which Bun installs with it. */
+function isWorkspaceRoot(root: Manifest): boolean {
+  return root['workspaces'] !== undefined
+}
+
+function inWorkspaces(root: Manifest, dir: string): boolean {
+  const field = root['workspaces']
+  const patterns: unknown = isRecord(field) ? field['packages'] : field
+  if (!Array.isArray(patterns)) return false
+  return patterns.some((pattern) => typeof pattern === 'string' && new Bun.Glob(pattern).match(dir))
+}
+
 /**
- * A root without workspaces that does not declare a packed package, which a package with its own
- * lockfile declares: the gate would run in full and never load that tarball, so it is refused.
+ * A run at a root that does not declare a packed package, which a directory below it declares: a
+ * workspace, where adding it to the root reads as an unused dependency, or a package with its own
+ * lockfile, which no root install reaches. Refused, naming that directory. A workspace where nothing
+ * declares a packed package is refused too: the gate would never load a tarball.
  */
-async function refuseUnreached(worktree: string, names: string[]): Promise<void> {
+async function refuseRootRun(worktree: string, names: string[]): Promise<void> {
   const path = join(worktree, 'package.json')
   if (!existsSync(path)) return
   const root = await readManifest(path)
-  if (root['workspaces'] !== undefined) return
   const missing = names.filter((name) => !declares(root, [name]))
   if (missing.length === 0) return
   const tracked = await git(worktree, 'ls-files', '--', '*/package.json')
-  const unreached = new Set<string>()
+  if (tracked.code !== 0) throw new Error(`git ls-files failed: ${tracked.output}`)
+  const found = new Set<string>()
   const dirs: string[] = []
   for (const file of tracked.output.split('\n').filter(Boolean)) {
     const dir = dirname(file)
-    if (installRoot(worktree, dir) === worktree) continue
+    const ownInstall = installRoot(worktree, dir) !== worktree
+    if (!ownInstall && !inWorkspaces(root, dir)) continue
     const manifest = await readManifest(join(worktree, file))
     const named = missing.filter((name) => declares(manifest, [name]))
     if (named.length === 0) continue
     dirs.push(dir)
-    for (const name of named) unreached.add(name)
+    for (const name of named) found.add(name)
   }
-  if (dirs.length === 0) return
+  if (dirs.length === 0) {
+    if (!isWorkspaceRoot(root) || missing.length < names.length) return
+    throw new Error(`nothing in this workspace declares ${names.join(', ')}: pass PKG=<dir>`)
+  }
   const choices = dirs.map((dir) => `PKG=${dir}`).join(' or ')
-  throw new Error(
-    `an install at the root never reaches ${[...unreached].join(', ')}: pass ${choices}`,
-  )
+  throw new Error(`the root does not declare ${[...found].join(', ')}: pass ${choices}`)
 }
 
 /** The tool pins the packed base holds, from its own manifest in the tree; none when no base is packed. */
@@ -366,7 +384,11 @@ function alignToolPins(manifest: Manifest, pins: Record<string, string>): void {
  * (MIGRATING.md), so its scratch copy does too, at the peer's version. Read before the install,
  * which rewrites the lockfile.
  */
-async function leftToServer(base: string, packageDirs: string[]): Promise<Record<string, string>> {
+async function leftToServer(
+  base: string,
+  packageDirs: string[],
+  takes: (name: string) => boolean,
+): Promise<Record<string, string>> {
   const path = join(base, 'bun.lock')
   if (!existsSync(path)) return {}
   const lock: unknown = Bun.JSONC.parse(await Bun.file(path).text())
@@ -377,7 +399,7 @@ async function leftToServer(base: string, packageDirs: string[]): Promise<Record
     const manifest = await readManifest(join(dir, 'package.json'))
     const peers = manifest['peerDependencies']
     const meta = manifest['peerDependenciesMeta']
-    if (!isRecord(peers) || !isRecord(meta)) continue
+    if (!isRecord(peers) || !isRecord(meta) || !takes(String(manifest['name']))) continue
     const kept = isRecord(manifest['dependencies']) ? manifest['dependencies'] : {}
     for (const [id, ...rest] of entries) {
       if (typeof id !== 'string' || !id.startsWith(`${String(manifest['name'])}@`)) continue
@@ -401,7 +423,7 @@ async function useTarballs(
   packed: Packed[],
   pins: Record<string, string>,
   set: Record<string, string> | undefined,
-  left: Record<string, string>,
+  packageDirs: string[],
   log: (line: string) => void,
 ): Promise<string[]> {
   const rootPath = join(base, 'package.json')
@@ -413,6 +435,11 @@ async function useTarballs(
   const target = pkgPath === rootPath ? root : await readManifest(pkgPath)
   for (const manifest of new Set([root, target]))
     alignToolPins(manifest, wantedPins(manifest, pins, set))
+  // A workspace root takes no package it did not declare, nor what such a package leaves to its
+  // server; PKG naming a workspace adds to that one.
+  const addsNothing = target === root && isWorkspaceRoot(root)
+  const takes = (name: string) => !addsNothing || declares(root, [name])
+  const left = await leftToServer(base, packageDirs, takes)
   const undeclared = Object.entries(left).filter(
     ([name]) => !declares(root, [name]) && !declares(target, [name]),
   )
@@ -423,7 +450,9 @@ async function useTarballs(
   }
   const overrides = isRecord(root['overrides']) ? { ...root['overrides'] } : {}
   for (const { manifest, tarball } of packed) {
-    declare(target, manifest.name, `file:${tarball}`)
+    if (takes(manifest.name)) {
+      declare(target, manifest.name, `file:${tarball}`)
+    }
     // Bun reads overrides from the root only; they make a dependency between the packages resolve
     // to the tarball, not npm.
     overrides[manifest.name] = `file:${tarball}`
@@ -447,9 +476,9 @@ async function gate(
 ): Promise<number> {
   const base = installRoot(worktree, pkg)
   const names = packed.map(({ manifest }) => manifest.name)
-  if (resolve(worktree, pkg) === worktree) await refuseUnreached(worktree, names)
-  const left = await leftToServer(base, options.packageDirs)
-  const manifests = await useTarballs(worktree, base, pkg, packed, pins, set, left, options.log)
+  if (resolve(worktree, pkg) === worktree) await refuseRootRun(worktree, names)
+  const { packageDirs, log } = options
+  const manifests = await useTarballs(worktree, base, pkg, packed, pins, set, packageDirs, log)
   const installed = await run(['bun', 'install'], base, options)
   if (installed !== 0) throw new Error(`bun install exited ${installed}`)
   // The edit must not turn the server's own format check red: format as that check does, with the
