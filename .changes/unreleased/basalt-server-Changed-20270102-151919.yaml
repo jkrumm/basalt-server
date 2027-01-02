@@ -1,0 +1,4 @@
+project: basalt-server
+kind: Changed
+body: effect-tools.json leads with @effect/tsgo 0.80.0, oxlint 1.99.0 and oxlint-tsgolint 7.1.2000; the 0.74.4 set stays supported.
+time: 2027-01-02T15:19:19.912536+01:00

@@ -11,8 +11,8 @@
     "@types/node": "26.6.12",
     "basalt-ui": "3.56.0",
     "changie": "1.27.0",
-    "oxlint": "1.96.0",
-    "oxlint-tsgolint": "7.0.2009",
+    "oxlint": "1.99.0",
+    "oxlint-tsgolint": "7.1.2000",
     "typescript": "7.0.2"
   },
   "packageManager": "bun@1.5.0"

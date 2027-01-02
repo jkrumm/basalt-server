@@ -41,7 +41,7 @@
   },
   "toolPins": {
     "bun": "1.5.0",
-    "oxlint": "1.96.0",
+    "oxlint": "1.99.0",
     "typescript": "7.0.2"
   }
 }
