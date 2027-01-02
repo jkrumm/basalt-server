@@ -16,7 +16,7 @@ Pin the tools in `toolPins` in `package.json`. A peer dependency would install a
 | Tool | Version | Where a repo declares it |
 |-|-|-|
 | `bun` | 1.5.0 | `packageManager` as `bun@1.5.0`, and `@types/bun` |
-| `oxlint` | 1.96.0 | `devDependencies` |
+| `oxlint` | 1.99.0 | `devDependencies` |
 | `typescript` | 7.0.2 | `devDependencies` |
 
 `oxfmt` and `oxlint-tsgolint` are no pins of the base: a repo that formats or lints type-aware takes the versions its
